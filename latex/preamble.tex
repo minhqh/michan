@@ -1,0 +1,51 @@
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage[vietnamese]{babel}
+
+% --- CÁC THƯ VIỆN CẦN THIẾT CHO BÌA VÀ HEADER ---
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{fancyhdr}
+\usepackage{color}
+\usepackage{lastpage}
+\usepackage{setspace}
+% --- CẤU HÌNH HEADER & FOOTER ---
+\setlength{\headheight}{40pt}
+\pagestyle{fancy}
+\fancyhead{} % Xóa mặc định
+\fancyhead[L]{
+ \begin{tabular}{rl}
+    \begin{picture}(25,15)(0,0)
+    % Lưu ý: Đảm bảo file ảnh logo nằm cùng thư mục hoặc chỉnh lại đường dẫn
+    \put(0,-8){\includegraphics[width=13mm, height=10mm]{figures/01_logobachkhoa.png}}
+   \end{picture}&
+    \begin{tabular}{l}
+        \textbf{\bf \ttfamily Trường Đại Học Bách Khoa}\\
+        \textbf{\bf \ttfamily Khoa Khoa Học Và Kỹ Thuật Máy Tính}
+    \end{tabular}   
+ \end{tabular}
+}
+\fancyhead[R]{} % Góc phải header để trống
+\fancyfoot{} % Xóa mặc định
+\fancyfoot[L]{\scriptsize \ttfamily \textcolor{blue}{Đồ án Đa ngành hướng Trí tuệ Nhân tạo, HK261, Năm học 2026-2027}}
+\fancyfoot[R]{\scriptsize \ttfamily Trang {\thepage}/\pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\footrulewidth}{0.3pt}
+
+\usepackage{geometry}
+\geometry{
+    a4paper,
+    left=3cm,
+    right=2cm,
+    top=2.5cm,
+    bottom=2.5cm,
+}
+
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    citecolor=red,
+}

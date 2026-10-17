@@ -193,3 +193,24 @@ mlruns/
 exports/
 *.txt
 !exports/.gitkeep
+
+# =========================
+# LATEX BUILD ARTIFACTS
+# =========================
+*.aux
+*.fls
+*.fdb_latexmk
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.bbl
+*.blg
+*.nav
+*.snm
+*.vrb
+*.xdv
+*.synctex(busy)
+*.lof
+*.lot
+*.lol

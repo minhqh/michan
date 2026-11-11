@@ -1,0 +1,1427 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mi-chan Backend Identity and System Settings",
+    "version": "0.2.0-draft",
+    "description": "Planning artifact synchronized 2026-11-10 with accepted USR-14–USR-18. G-ID/G-SPAM/G-EDGE resolved as user policy; no implementation or integration evidence. TECH HTTP contract remains for FE/BE review. Gateway receipt/order/retry remains DRAFT under TBD-05/PROP-004; DEP-01 WebSocket transport outside this API."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000",
+      "description": "Local validation only; deployment dùng HTTPS"
+    }
+  ],
+  "security": [
+    {
+      "BearerSession": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "identity"
+    },
+    {
+      "name": "settings"
+    }
+  ],
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "login",
+        "tags": [
+          "identity"
+        ],
+        "security": [],
+        "summary": "Đăng nhập bằng username/password",
+        "description": "Không tạo tài khoản. Sai username/password cùng INVALID_CREDENTIALS. USR-14: expires_at = login time + 3600s, tuyệt đối, không refresh; restart không reset. USR-15: token chỉ ở login thành công, FE memory/reload login; không log/cache token. USR-16/17: global 300 + login 10 trên cùng IP, rolling 60s, admission atomic; 429 RATE_LIMITED.",
+        "x-requirements": [
+          "FR-001",
+          "FR-004",
+          "FR-015"
+        ],
+        "x-sources": [
+          "SRS-01",
+          "SRS-04",
+          "USR-10",
+          "USR-11",
+          "USR-16",
+          "USR-17",
+          "USR-14",
+          "USR-15",
+          "USR-18"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
+          "policy_gate": "G-SPAM / TBD-07",
+          "policy_status": "accepted",
+          "budgets": [
+            "global",
+            "login"
+          ]
+        },
+        "x-policy-gates": {
+          "G-ID": "resolved-USR-14/15",
+          "G-SPAM": "resolved-USR-16/17",
+          "G-EDGE": "resolved-USR-18"
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "getCurrentUser",
+        "tags": [
+          "identity"
+        ],
+        "summary": "Đọc danh tính/quyền hiện hành",
+        "x-requirements": [
+          "FR-001",
+          "FR-002",
+          "FR-015"
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                },
+                "example": {
+                  "user_id": "11111111-1111-4111-8111-111111111111",
+                  "username": "minh",
+                  "role": "ADMIN",
+                  "created_at": "2026-11-08T00:00:00Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
+          "policy_gate": "G-SPAM / TBD-07",
+          "policy_status": "accepted",
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "x-policy-gates": {
+          "G-ID": "resolved-USR-14/15",
+          "G-SPAM": "resolved-USR-16/17",
+          "G-EDGE": "resolved-USR-18"
+        },
+        "x-sources": [
+          "USR-16",
+          "USR-17",
+          "USR-14",
+          "USR-15"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "tags": [
+          "identity"
+        ],
+        "summary": "Thu hồi phiên hiện tại",
+        "description": "Accepted USR-14/18: phiên hợp lệ thu hồi ngay riêng phiên hiện tại, thành công 204. Token thiếu/sai/hết hạn/revoked → 401 SESSION_INVALID sau các gate chống spam áp dụng. Không thu hồi phiên khác. Logout dùng chung writes budget, không có ngoại lệ miễn spam.",
+        "x-requirements": [
+          "FR-001",
+          "FR-015"
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã thu hồi, không body."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
+          "policy_gate": "G-SPAM / TBD-07",
+          "policy_status": "accepted",
+          "budgets": [
+            "global",
+            "writes"
+          ]
+        },
+        "x-policy-gates": {
+          "G-ID": "resolved-USR-14/15",
+          "G-SPAM": "resolved-USR-16/17",
+          "G-EDGE": "resolved-USR-18"
+        },
+        "x-sources": [
+          "USR-16",
+          "USR-17",
+          "USR-14",
+          "USR-15",
+          "USR-18"
+        ]
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "operationId": "listUsers",
+        "tags": [
+          "identity"
+        ],
+        "summary": "Admin liệt kê tài khoản để quản lý role",
+        "description": "TECH hỗ trợ FR-004, không mở API logs. Sắp created_at rồi user_id.",
+        "x-roles": [
+          "ADMIN"
+        ],
+        "x-requirements": [
+          "FR-002",
+          "FR-004",
+          "FR-015"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
+          "policy_gate": "G-SPAM / TBD-07",
+          "policy_status": "accepted",
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "x-policy-gates": {
+          "G-ID": "resolved-USR-14/15",
+          "G-SPAM": "resolved-USR-16/17",
+          "G-EDGE": "resolved-USR-18"
+        },
+        "x-sources": [
+          "USR-16",
+          "USR-17"
+        ]
+      },
+      "post": {
+        "operationId": "createUser",
+        "tags": [
+          "identity"
+        ],
+        "summary": "Admin tạo tài khoản",
+        "description": "Không public signup/reset. Unique strip().casefold(); duplicate → USERNAME_CONFLICT. Không trả password/hash.",
+        "x-roles": [
+          "ADMIN"
+        ],
+        "x-requirements": [
+          "FR-002",
+          "FR-003",
+          "FR-015"
+        ],
+        "x-sources": [
+          "SRS-01",
+          "SRS-04",
+          "USR-03",
+          "USR-10",
+          "USR-16",
+          "USR-17",
+          "USR-14",
+          "USR-15",
+          "USR-18"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
+          "policy_gate": "G-SPAM / TBD-07",
+          "policy_status": "accepted",
+          "budgets": [
+            "global",
+            "writes"
+          ]
+        },
+        "x-policy-gates": {
+          "G-ID": "resolved-USR-14/15",
+          "G-SPAM": "resolved-USR-16/17",
+          "G-EDGE": "resolved-USR-18"
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/role": {
+      "patch": {
+        "operationId": "changeUserRole",
+        "tags": [
+          "identity"
+        ],
+        "summary": "Admin đổi role",
+        "description": "LAST_ADMIN_CONFLICT nếu sẽ mất Admin cuối, kể cả cạnh tranh. Actual change revoke mọi phiên user đích atomically; rejected không revoke. USR-18 same-role → 200, không sửa user hoặc revoke phiên. Admin tự đổi role hợp lệ nhận 200, request kế tiếp token cũ 401.",
+        "x-roles": [
+          "ADMIN"
+        ],
+        "x-requirements": [
+          "FR-002",
+          "FR-004",
+          "FR-015"
+        ],
+        "x-sources": [
+          "SRS-04",
+          "USR-11",
+          "USR-13",
+          "USR-16",
+          "USR-17",
+          "USR-18"
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleChangeRequest"
+              },
+              "example": {
+                "role": "HOME_USER"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
+          "policy_gate": "G-SPAM / TBD-07",
+          "policy_status": "accepted",
+          "budgets": [
+            "global",
+            "writes"
+          ]
+        },
+        "x-policy-gates": {
+          "G-ID": "resolved-USR-14/15",
+          "G-SPAM": "resolved-USR-16/17",
+          "G-EDGE": "resolved-USR-18"
+        }
+      }
+    },
+    "/api/v1/system-settings": {
+      "get": {
+        "operationId": "readSystemSettings",
+        "tags": [
+          "settings"
+        ],
+        "summary": "Home User/Admin đọc toàn bộ cấu hình",
+        "description": "Sáu cấu hình, metadata và sync status; không có online/device state. USR-18: DB mới chưa bootstrap →503 SETUP_REQUIRED; dữ liệu khởi tạo thiếu/hỏng →503 DATA_INTEGRITY_ERROR, không seed/reset.",
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-requirements": [
+          "FR-005",
+          "FR-008",
+          "FR-009",
+          "FR-013",
+          "FR-014",
+          "FR-015"
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettings"
+                },
+                "example": {
+                  "automation_mode": "Suggest",
+                  "temperature_threshold": 32,
+                  "away_mode": false,
+                  "confirm_override_enabled": true,
+                  "max_sensor_age_seconds": 30,
+                  "suggestion_ttl_seconds": 60,
+                  "settings_version": 1,
+                  "updated_by": "11111111-1111-4111-8111-111111111111",
+                  "updated_at": "2026-11-08T00:00:00Z",
+                  "gateway_sync": {
+                    "gateway_id": "gateway-01",
+                    "status": "PENDING",
+                    "desired_gateway_version": 1,
+                    "acknowledged_gateway_version": null,
+                    "last_ack_at": null
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
+          "policy_gate": "G-SPAM / TBD-07",
+          "policy_status": "accepted",
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "x-policy-gates": {
+          "G-ID": "resolved-USR-14/15",
+          "G-SPAM": "resolved-USR-16/17",
+          "G-EDGE": "resolved-USR-18"
+        },
+        "x-sources": [
+          "USR-16",
+          "USR-17",
+          "USR-18"
+        ]
+      },
+      "patch": {
+        "operationId": "patchSystemSettings",
+        "tags": [
+          "settings"
+        ],
+        "summary": "Admin cập nhật một phần, atomic",
+        "description": "expected_version phải khớp. Stale → 409 SETTINGS_VERSION_CONFLICT trước xét no-op, yêu cầu đọc lại rồi quyết định sửa; không auto-merge. USR-18: nonempty same-value patch hiện hành → 200, giữ values/metadata/version/sync và không notify; unknown/missing required/empty/version-only → 422. Offline save 200, PENDING khác SYNCED. Không rule/AI/command/manual-override mutation.",
+        "x-roles": [
+          "ADMIN"
+        ],
+        "x-requirements": [
+          "FR-006",
+          "FR-007",
+          "FR-008",
+          "FR-009",
+          "FR-010",
+          "FR-011",
+          "FR-012",
+          "FR-013",
+          "FR-015"
+        ],
+        "x-sources": [
+          "SRS-02",
+          "SRS-06",
+          "SRS-08",
+          "SRS-09",
+          "SRS-10",
+          "USR-02",
+          "USR-07",
+          "USR-09",
+          "USR-12",
+          "USR-16",
+          "USR-17",
+          "USR-18"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatch"
+              },
+              "example": {
+                "expected_version": 1,
+                "temperature_threshold": 33.5
+              }
+            }
+          },
+          "description": "U1: parse raw JSON numeric tokens losslessly before any float conversion or validation; temperature remains a JSON number. See research R05 and contract README. FastAPI automatic body decoding must not run first."
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
+          "policy_gate": "G-SPAM / TBD-07",
+          "policy_status": "accepted",
+          "budgets": [
+            "global",
+            "writes"
+          ]
+        },
+        "x-policy-gates": {
+          "G-ID": "resolved-USR-14/15",
+          "G-SPAM": "resolved-USR-16/17",
+          "G-EDGE": "resolved-USR-18"
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Opaque random token, DB-backed revocation; không JWT/OAuth2."
+      }
+    },
+    "schemas": {
+      "Role": {
+        "type": "string",
+        "enum": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "description": "HOME_USER ↔ Home User; ADMIN ↔ Admin trong SRS."
+      },
+      "User": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "role",
+          "created_at"
+        ]
+      },
+      "UserList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/User"
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "limit",
+          "offset",
+          "total"
+        ]
+      },
+      "LoginRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "description": "USR-15: sau trim 1–64 Unicode code point, không control character; lookup/uniqueness strip().casefold() theo USR-10. Giới hạn 64 áp dụng sau trim, không phải raw JSON string; không tự bỏ dấu/NFKC.",
+            "x-post-trim-min-length": 1,
+            "x-post-trim-max-length": 64
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "writeOnly": true,
+            "description": "USR-15: 8–128 Unicode code point; cho phép khoảng trắng, không trim/normalize/truncate; không bắt buộc tổ hợp ký tự. Không trả hoặc ghi log password/hash."
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "description": "Closed object: unknown hoặc thiếu trường bắt buộc →422 VALIDATION_ERROR, không echo input. USR-15/18."
+      },
+      "LoginResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "minLength": 40,
+            "description": "Opaque secret chỉ trả tại login thành công; FE giữ bộ nhớ trang, reload cần login theo USR-15; không log token/Authorization."
+          },
+          "token_type": {
+            "type": "string",
+            "const": "bearer"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$",
+            "description": "USR-14: tuyệt đối login time + 3600s, now >= expires_at mất hiệu lực; không refresh/gia hạn hoặc reset qua restart."
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_at",
+          "user"
+        ]
+      },
+      "CreateUserRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "description": "USR-15: sau trim 1–64 Unicode code point, không control character; lookup/uniqueness strip().casefold() theo USR-10. Giới hạn 64 áp dụng sau trim, không phải raw JSON string; không tự bỏ dấu/NFKC.",
+            "x-post-trim-min-length": 1,
+            "x-post-trim-max-length": 64
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "writeOnly": true,
+            "description": "USR-15: 8–128 Unicode code point; cho phép khoảng trắng, không trim/normalize/truncate; không bắt buộc tổ hợp ký tự. Không trả hoặc ghi log password/hash."
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "username",
+          "password",
+          "role"
+        ],
+        "description": "Closed object: unknown hoặc thiếu trường bắt buộc →422 VALIDATION_ERROR, không echo input. USR-15/18."
+      },
+      "RoleChangeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "description": "USR-18: unknown/missing role →422; cùng role hợp lệ →200 không revoke; actual change vẫn bảo toàn Admin cuối và revoke toàn bộ phiên đích atomically."
+      },
+      "SettingsPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Bản đã đọc, bắt buộc kể cả no-op; stale → 409.",
+            "x-strict-json-integer": true
+          },
+          "automation_mode": {
+            "type": "string",
+            "enum": [
+              "Suggest",
+              "Auto"
+            ]
+          },
+          "temperature_threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 50,
+            "multipleOf": 0.1,
+            "description": "°C; JSON number hữu hạn [0,50], bội chính xác 0.1, không bool/string/null. Xét giá trị token gốc trước float/validation; không round/quantize để chấp nhận. 32.10 = 32.1; 50.00000000000000001, 32.100000000000000000000000000001, ±1e-10000 bị từ chối; 0e-10000 hợp lệ. Raw-HTTP coverage bắt buộc; multipleOf trên float không đủ."
+          },
+          "away_mode": {
+            "type": "boolean"
+          },
+          "confirm_override_enabled": {
+            "type": "boolean"
+          },
+          "max_sensor_age_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "Strict JSON integer; không nhận 30.0, bool, chuỗi số.",
+            "x-strict-json-integer": true
+          },
+          "suggestion_ttl_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "Strict JSON integer; không nhận 60.0, bool, chuỗi số.",
+            "x-strict-json-integer": true
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "minProperties": 2,
+        "description": "Admin-only. Atomic partial patch; omitted unchanged; null/unknown/missing required/empty/version-only →422. Ít nhất một setting ngoài expected_version. USR-18 same-value current-version →200 giữ values/metadata/version/sync, không notify; stale →409 trước xét no-op."
+      },
+      "GatewaySync": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "SYNCED"
+            ],
+            "description": "SYNCED là receipt hiện hành, không phải online/command success."
+          },
+          "desired_gateway_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "acknowledged_gateway_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "last_ack_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "pattern": "Z$"
+          }
+        },
+        "required": [
+          "gateway_id",
+          "status",
+          "desired_gateway_version",
+          "acknowledged_gateway_version",
+          "last_ack_at"
+        ],
+        "description": "TECH draft receipt representation pending G-GW/TBD-05; accepted saved-vs-received distinction USR-07. Not evidence of real Gateway agreement.",
+        "x-proposed": [
+          "TBD-05",
+          "PROP-004"
+        ]
+      },
+      "SystemSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "automation_mode": {
+            "type": "string",
+            "enum": [
+              "Suggest",
+              "Auto"
+            ]
+          },
+          "temperature_threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 50,
+            "multipleOf": 0.1,
+            "description": "°C; JSON number hữu hạn, không bool/string/null. Không làm tròn 32.15; 32.10 = 32.1."
+          },
+          "away_mode": {
+            "type": "boolean"
+          },
+          "confirm_override_enabled": {
+            "type": "boolean"
+          },
+          "max_sensor_age_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "Strict JSON integer; không nhận 30.0, bool, chuỗi số.",
+            "x-strict-json-integer": true
+          },
+          "suggestion_ttl_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "Strict JSON integer; không nhận 60.0, bool, chuỗi số.",
+            "x-strict-json-integer": true
+          },
+          "settings_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updated_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "gateway_sync": {
+            "$ref": "#/components/schemas/GatewaySync"
+          }
+        },
+        "required": [
+          "automation_mode",
+          "temperature_threshold",
+          "away_mode",
+          "confirm_override_enabled",
+          "max_sensor_age_seconds",
+          "suggestion_ttl_seconds",
+          "settings_version",
+          "updated_by",
+          "updated_at",
+          "gateway_sync"
+        ]
+      },
+      "ValidationIssue": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "required",
+              "invalid_type",
+              "out_of_range",
+              "invalid_precision",
+              "invalid_value",
+              "unknown_field",
+              "empty_patch"
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "code"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "about:blank"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "description": "Request path, không query/secret."
+          },
+          "code": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationIssue"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "request_id"
+        ],
+        "description": "RFC 9457; không echo input, password, hash, Bearer, SQL/trace."
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "JSON sai cú pháp.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "BadRequest",
+              "status": 400,
+              "detail": "JSON sai cú pháp.",
+              "instance": "/api/v1/system-settings",
+              "code": "INVALID_JSON",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Sau các gate chống spam áp dụng: thiếu/sai/hết hạn/revoked session, kể cả logout →401 SESSION_INVALID; login credential sai dùng INVALID_CREDENTIALS. USR-14/18; WWW-Authenticate: Bearer cho SESSION_INVALID.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Unauthorized",
+              "status": 401,
+              "detail": "Thiếu/sai/hết hạn/revoked session; login dùng INVALID_CREDENTIALS.",
+              "instance": "/api/v1/system-settings",
+              "code": "SESSION_INVALID",
+              "request_id": "example-request-id"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string",
+              "const": "Bearer"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Vai trò không được phép.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Forbidden",
+              "status": 403,
+              "detail": "Vai trò không được phép.",
+              "instance": "/api/v1/system-settings",
+              "code": "FORBIDDEN",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Không tìm thấy user đích.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "NotFound",
+              "status": 404,
+              "detail": "Không tìm thấy user đích.",
+              "instance": "/api/v1/system-settings",
+              "code": "USER_NOT_FOUND",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Xung đột nghiệp vụ; mã theo operation.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "Xung đột nghiệp vụ; mã theo operation.",
+              "instance": "/api/v1/system-settings",
+              "code": "SETTINGS_VERSION_CONFLICT",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "Validation": {
+        "description": "422 VALIDATION_ERROR cho sai kiểu/miền/precision, field lạ/thiếu bắt buộc, PATCH rỗng hoặc chỉ expected_version; không echo input hoặc thay đổi một phần. USR-18; raw-number rules U1 giữ nguyên.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Validation",
+              "status": 422,
+              "detail": "Payload/query sai kiểu, thiếu trường hoặc ngoài miền.",
+              "instance": "/api/v1/system-settings",
+              "code": "VALIDATION_ERROR",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "USR-16/17: vượt bất kỳ ngân sách áp dụng →429 RATE_LIMITED, không debit ngân sách nào/không kéo dài chặn/không side effect nghiệp vụ. Retry-After bắt buộc, làm tròn lên thời gian chờ mọi ngân sách đang áp dụng có chỗ nếu không có request mới. Xét IP/login trước auth; user budget trước RBAC/validation.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "status": {
+                      "const": 429
+                    },
+                    "code": {
+                      "const": "RATE_LIMITED"
+                    }
+                  }
+                }
+              ]
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "RateLimited",
+              "status": 429,
+              "detail": "Request vượt ngân sách áp dụng; gửi yêu cầu mới sau thời gian Retry-After.",
+              "instance": "/api/v1/system-settings",
+              "code": "RATE_LIMITED",
+              "request_id": "example-request-id"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": true,
+            "description": "Bắt buộc: delay-seconds nguyên >=1; ceil(max thời gian chờ ngân sách áp dụng), không auto replay."
+          },
+          "Cache-Control": {
+            "required": true,
+            "description": "USR-17: phản hồi giới hạn không được cache.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "x-policy-status": "accepted-USR-16/17"
+      },
+      "Unavailable": {
+        "description": "503: ABUSE_CONTROL_UNAVAILABLE khi counter lỗi (fail closed trước nghiệp vụ, USR-17); SETUP_REQUIRED khi hệ thống mới chưa bootstrap; DATA_INTEGRITY_ERROR khi dữ liệu khởi tạo thiếu/hỏng hoặc bootstrap dở dang (USR-18), không seed/reset/sửa tự động; CONFIGURATION_ERROR khi env không phù hợp; STORAGE_UNAVAILABLE khi DB unavailable/hết retry.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "status": {
+                      "const": 503
+                    },
+                    "code": {
+                      "enum": [
+                        "ABUSE_CONTROL_UNAVAILABLE",
+                        "SETUP_REQUIRED",
+                        "DATA_INTEGRITY_ERROR",
+                        "CONFIGURATION_ERROR",
+                        "STORAGE_UNAVAILABLE"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Unavailable",
+              "status": 503,
+              "detail": "Database không khả dụng; không thay dữ liệu bằng mặc định.",
+              "instance": "/api/v1/system-settings",
+              "code": "STORAGE_UNAVAILABLE",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "Internal": {
+        "description": "Lỗi không dự kiến, không lộ nội bộ.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Internal",
+              "status": 500,
+              "detail": "Lỗi không dự kiến, không lộ nội bộ.",
+              "instance": "/api/v1/system-settings",
+              "code": "INTERNAL_ERROR",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-contract-status": "draft-requires-FE-review",
+  "x-strict-validation-note": "JSON Schema integer không phân biệt lexical 30/30.0. Trường x-strict-json-integer cần HTTP tests, schema-only validation không đủ.",
+  "x-abuse-protection": {
+    "requirement": "FR-015",
+    "source": "CONST-01; USR-16/USR-17",
+    "scope": "All eight documented operations including accepted logout; login-only is insufficient.",
+    "policy_gate": "G-SPAM / TBD-07 — RESOLVED",
+    "unresolved": [],
+    "approved_thresholds": true,
+    "policy_reference": "x-abuse-policy"
+  },
+  "x-policy-decisions": {
+    "G-ID": {
+      "status": "accepted",
+      "sources": [
+        "USR-14",
+        "USR-15"
+      ]
+    },
+    "G-SPAM": {
+      "status": "accepted",
+      "sources": [
+        "USR-16",
+        "USR-17"
+      ]
+    },
+    "G-EDGE": {
+      "status": "accepted",
+      "sources": [
+        "USR-18"
+      ]
+    }
+  },
+  "x-abuse-policy": {
+    "sources": [
+      "FR-015",
+      "CONST-01",
+      "USR-16",
+      "USR-17"
+    ],
+    "window_seconds": 60,
+    "window_kind": "sliding",
+    "topology": "one worker; in-memory atomic admission",
+    "budgets": {
+      "global": {
+        "key": "trusted client IP",
+        "limit": 300
+      },
+      "login": {
+        "key": "trusted client IP",
+        "limit": 10
+      },
+      "reads": {
+        "key": "user_id",
+        "limit": 120
+      },
+      "writes": {
+        "key": "user_id",
+        "limit": 20
+      }
+    },
+    "order": [
+      "IP/login precheck without debit",
+      "authentication outside counter lock",
+      "atomic recheck and commit all applicable budgets, including IP-only admission before returning invalid-session errors",
+      "RBAC",
+      "payload/path/query validation and business"
+    ],
+    "blocked": "429 RATE_LIMITED; mandatory Retry-After ceil seconds until all currently applicable budgets have room absent new traffic; no budget debit or block extension; no business side effects",
+    "admitted_failures": "Count applicable budgets even if subsequent authorization, validation or business processing fails. Invalid authentication counts IP/login; no user budget without a valid identity.",
+    "restart": "Reset only counters; renewed budget before 60s explicitly accepted USR-17; persistent settings and sessions unchanged",
+    "unavailable": "503 ABUSE_CONTROL_UNAVAILABLE, fail closed",
+    "client": "No automatic replay or cache of blocked requests; independent of FE debounce; never auto-change expected_version",
+    "ip_source": "Connection peer after trusted-proxy handling; never trust forwarded IP headers from untrusted clients"
+  }
+}

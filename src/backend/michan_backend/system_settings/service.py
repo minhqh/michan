@@ -1,0 +1,100 @@
+"""Settings persistence and DRAFT-MOCK Gateway callbacks."""
+import logging
+
+from pydantic import ValidationError
+from michan_backend.common.db import write_transaction, without_mutation
+from michan_backend.common.errors import Problem
+from michan_backend.identity.repository import valid_session
+from michan_backend.identity.security import token_digest
+from . import repository
+from .gateway_port import (
+    GatewayAdapterPort, GatewayConnectionContext, GatewayReceipt, GatewaySnapshot,
+    InvalidGatewayConnection, ReceiptResult,
+)
+
+
+class SettingsService:
+    def __init__(self, sessions, clock, config, gateway_port: GatewayAdapterPort | None = None):
+        self.sessions, self.clock, self.config = sessions, clock, config
+        self.gateway_port = gateway_port
+
+    def read(self, token):
+        with self.sessions() as session:
+            auth, user = valid_session(session, token_digest(token), self.clock.utcnow())
+            if user.role not in {"HOME_USER","ADMIN"}:
+                raise Problem("FORBIDDEN")
+            return repository.public_settings(repository.read_snapshot(session, self.config.gateway_id))
+
+    def patch(self, token, changes):
+        def apply(session):
+            auth, actor = valid_session(session, token_digest(token), self.clock.utcnow())
+            if actor.role != "ADMIN":
+                raise Problem("FORBIDDEN")
+            row = repository.read_snapshot(session, self.config.gateway_id)
+            if row["settings_version"] != changes.expected_version:
+                raise Problem("SETTINGS_VERSION_CONFLICT")
+            values = changes.storage_values()
+            if all(row[name] == value for name,value in values.items()):
+                return without_mutation((repository.public_settings(row), False))
+            previous_desired = row["desired_gateway_version"]
+            updated = repository.conditional_update(session, row, values, actor.user_id, self.clock.utcnow())
+            projection_changed = updated["desired_gateway_version"] != previous_desired
+            return repository.public_settings(updated), projection_changed
+        result, projection_changed = write_transaction(
+            self.sessions, apply, max_attempts=self.config.db_tx_max_attempts)
+        if projection_changed and self.gateway_port is not None:
+            try:
+                self.gateway_port.notify_settings_available(self.config.gateway_id)
+            except Exception:
+                # The durable desired version drives recovery after a lost hint.
+                logging.getLogger("michan_backend").warning("Gateway settings notification unavailable")
+        return result
+
+    def read_latest_gateway_snapshot(self, gateway_id: str) -> GatewaySnapshot:
+        if gateway_id != self.config.gateway_id:
+            raise InvalidGatewayConnection()
+        with self.sessions() as session:
+            return repository.gateway_snapshot(repository.read_snapshot(session, gateway_id))
+
+    def _connection_gate(self, context: GatewayConnectionContext):
+        if (self.gateway_port is None or not isinstance(context, GatewayConnectionContext)
+                or context.gateway_id != self.config.gateway_id):
+            raise InvalidGatewayConnection()
+        return self.gateway_port.current_connection(context)
+
+    def gateway_connection_ready(self, context: GatewayConnectionContext) -> GatewaySnapshot:
+        def ready(session):
+            row = repository.read_snapshot(session, self.config.gateway_id)
+            snapshot = repository.gateway_snapshot(row)
+            if row["acknowledged_gateway_version"] is None:
+                return without_mutation(snapshot)
+            repository.clear_receipt(session)
+            return snapshot
+        # Adapter holds its current-connection lock through the DB commit.
+        with self._connection_gate(context):
+            return write_transaction(self.sessions, ready, max_attempts=self.config.db_tx_max_attempts)
+
+    def record_gateway_receipt(self, context: GatewayConnectionContext, payload: dict) -> ReceiptResult:
+        try:
+            receipt = GatewayReceipt.model_validate(payload)
+        except ValidationError:
+            return "invalid"
+        if receipt.gateway_id != self.config.gateway_id:
+            return "invalid"
+
+        def acknowledge(session):
+            row = repository.read_snapshot(session, self.config.gateway_id)
+            desired = row["desired_gateway_version"]
+            if receipt.config_version < desired:
+                return without_mutation("stale")
+            if receipt.config_version > desired:
+                return without_mutation("invalid")
+            if row["acknowledged_gateway_version"] == desired:
+                return without_mutation("duplicate")
+            repository.record_receipt(session, desired, self.clock.utcnow())
+            return "accepted"
+        try:
+            with self._connection_gate(context):
+                return write_transaction(self.sessions, acknowledge, max_attempts=self.config.db_tx_max_attempts)
+        except InvalidGatewayConnection:
+            return "invalid"

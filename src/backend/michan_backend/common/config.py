@@ -1,4 +1,4 @@
-"""Environment contract; accepted policy is deliberately not configurable."""
+"""Environment settings and fixed session and rate limits."""
 from ipaddress import ip_network
 from typing import ClassVar
 from urllib.parse import urlsplit
@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 
 class Settings(BaseSettings):
@@ -43,7 +44,7 @@ class Settings(BaseSettings):
                 valid = url.drivername == "postgresql+psycopg" and bool(url.database) and bool(url.host)
             if not valid:
                 raise ValueError
-        except Exception:
+        except (ArgumentError, ValueError):
             raise ValueError("Use a SQLite file or PostgreSQL psycopg database URL") from None
         return value
 
@@ -63,7 +64,7 @@ class Settings(BaseSettings):
                 valid = (url.scheme in {"http", "https"} and url.hostname and
                          not url.username and not url.password and not url.path and
                          not url.query and not url.fragment and "*" not in value)
-                url.port
+                _ = url.port  # Access validates the port range.
             except ValueError:
                 valid = False
             if not valid:
@@ -75,14 +76,14 @@ class Settings(BaseSettings):
     def fixed_ttl(cls, value: object) -> int:
         if type(value) is int and value == 3600 or type(value) is str and value == "3600":
             return 3600
-        raise ValueError("SESSION_TTL_SECONDS must be 3600 (USR-14)")
+        raise ValueError("SESSION_TTL_SECONDS must be 3600 seconds")
 
     @field_validator("web_concurrency", "uvicorn_workers", mode="before")
     @classmethod
     def single_worker(cls, value: object) -> int:
         if type(value) is int and value == 1 or type(value) is str and value == "1":
             return 1
-        raise ValueError("Only one worker is supported (USR-17)")
+        raise ValueError("Only one worker is supported")
 
     @field_validator("forwarded_allow_ips")
     @classmethod

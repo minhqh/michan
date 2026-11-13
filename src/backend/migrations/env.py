@@ -1,8 +1,16 @@
 from alembic import context
+
 from michan_backend.common.config import Settings
 from michan_backend.common.db import Base, create_database_engine
-from michan_backend.identity import models as identity_models
-from michan_backend.system_settings import models as settings_models
+from michan_backend.dashboard import (
+    models as dashboard_models,  # noqa: F401 - Register dashboard tables in Base.metadata.
+)
+from michan_backend.identity import (
+    models as identity_models,  # noqa: F401 - Register identity tables in Base.metadata.
+)
+from michan_backend.system_settings import (
+    models as settings_models,  # noqa: F401 - Register settings tables in Base.metadata.
+)
 
 config = context.config
 target_metadata = Base.metadata

@@ -29,7 +29,7 @@ class SystemSettings(Base):
 
 
 class GatewaySyncState(Base):
-    """Draft receipt persistence only; no Gateway protocol implementation."""
+    """Persist the Gateway's desired settings version and most recent acknowledgement."""
     __tablename__ = "gateway_sync_state"
     __table_args__ = (
         CheckConstraint("settings_id = 1", name="singleton"),

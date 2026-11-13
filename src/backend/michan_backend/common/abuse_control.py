@@ -1,4 +1,4 @@
-"""Exact rolling-window admission shared by all eight identity/settings operations."""
+"""Exact rolling-window admission shared by all mounted API operations."""
 from collections import deque
 from threading import Lock
 
@@ -9,6 +9,8 @@ OPERATION_GROUPS = {
     "login": "login", "getCurrentUser": "reads", "logout": "writes",
     "listUsers": "reads", "createUser": "writes", "changeUserRole": "writes",
     "readSystemSettings": "reads", "patchSystemSettings": "writes",
+    "listGateways": "reads", "listDevices": "reads", "readLatestSensors": "reads",
+    "listSensorLogs": "reads",
 }
 LIMITS = {
     "global": Settings.GLOBAL_IP_LIMIT, "login": Settings.LOGIN_IP_LIMIT,
@@ -73,7 +75,7 @@ class AbuseControl:
                     self._commit(updated)
             except Problem:
                 raise
-            except Exception:
+            except Exception:  # noqa: BLE001 - Fail closed if admission accounting fails.
                 self._unavailable = True
                 raise Problem("ABUSE_CONTROL_UNAVAILABLE") from None
 

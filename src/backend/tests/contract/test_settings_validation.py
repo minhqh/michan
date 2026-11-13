@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from tests.auth_support import bearer, login, business_snapshot
+from tests.auth_support import bearer, business_snapshot, login
 from tests.settings_support import PATH, patch
 
 BAD_NUMBERS = ["50.00000000000000001", "49.999999999999999999999999999999",

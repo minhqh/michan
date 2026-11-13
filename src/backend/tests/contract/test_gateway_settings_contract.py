@@ -1,4 +1,4 @@
-"""DRAFT-MOCK: TBD-05/PROP-004, pending BE connection/HW agreement."""
+"""DRAFT-MOCK settings snapshots, receipts and authenticated Gateway connection callbacks."""
 import json
 from decimal import Decimal
 
@@ -23,7 +23,7 @@ def test_latest_projection_has_only_gateway_contract_fields(auth_app):
 
 
 def receipt_payload():
-    return dict(type="settings.applied", schema_version=1, gateway_id="test-gateway", config_version=1)
+    return {"type": "settings.applied", "schema_version": 1, "gateway_id": "test-gateway", "config_version": 1}
 
 
 @pytest.mark.parametrize("field,value", [
@@ -60,8 +60,8 @@ def test_snapshot_validates_exact_projection_without_float_input(value):
 
 def test_snapshot_json_number_round_trip_and_closed_schema():
     from michan_backend.system_settings.gateway_port import GatewaySnapshot
-    payload = dict(type="settings.snapshot", schema_version=1, gateway_id="test-gateway",
-                   config_version=7, settings=dict(automation_mode="Auto", temperature_threshold=Decimal("33.50")))
+    payload = {"type": "settings.snapshot", "schema_version": 1, "gateway_id": "test-gateway",
+                   "config_version": 7, "settings": {"automation_mode": "Auto", "temperature_threshold": Decimal("33.50")}}
     snapshot = GatewaySnapshot.model_validate(payload)
     wire = json.loads(snapshot.model_dump_json(), parse_float=Decimal)
     assert wire["settings"]["temperature_threshold"] == Decimal("33.5")
@@ -79,15 +79,18 @@ def test_snapshot_json_number_round_trip_and_closed_schema():
 ])
 def test_snapshot_rejects_invalid_envelope(field, value):
     from michan_backend.system_settings.gateway_port import GatewaySnapshot
-    payload = dict(type="settings.snapshot", schema_version=1, gateway_id="test-gateway",
-                   config_version=1, settings=dict(automation_mode="Suggest", temperature_threshold=32))
+    payload = {"type": "settings.snapshot", "schema_version": 1, "gateway_id": "test-gateway",
+                   "config_version": 1, "settings": {"automation_mode": "Suggest", "temperature_threshold": 32}}
     payload[field] = value
     with pytest.raises(ValidationError):
         GatewaySnapshot.model_validate(payload)
 
 
 def test_default_app_rejects_connection_callbacks_without_adapter(auth_app, db_engine):
-    from michan_backend.system_settings.gateway_port import GatewayConnectionContext, InvalidGatewayConnection
+    from michan_backend.system_settings.gateway_port import (
+        GatewayConnectionContext,
+        InvalidGatewayConnection,
+    )
     from tests.auth_support import business_snapshot
     service = auth_app.state.settings_service
     context = GatewayConnectionContext("test-gateway", "self-declared")

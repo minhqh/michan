@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from jsonschema import Draft202012Validator, FormatChecker
 import pytest
+from jsonschema import Draft202012Validator, FormatChecker
 from sqlalchemy import func, select
 
 from michan_backend.identity.models import AuthSession
@@ -120,11 +120,12 @@ def test_empty_login_body_is_missing_required(auth_client):
     assert response.status_code == 422 and response.json()["code"] == "VALIDATION_ERROR"
 
 def test_input_and_output_models_hide_secrets_in_repr():
-    from michan_backend.identity.schemas import LoginRequest, LoginResponse
     from datetime import UTC, datetime
+
+    from michan_backend.identity.schemas import LoginRequest, LoginResponse
     request = LoginRequest(username="Minh", password=PASSWORD)
     assert PASSWORD not in repr(request)
     response = LoginResponse(access_token="sentinel-token-" + "x"*40, expires_at=datetime.now(UTC),
-                             user=dict(user_id="11111111-1111-4111-8111-111111111111",
-                                       username="Minh", role="ADMIN", created_at=datetime.now(UTC)))
+                             user={"user_id": "11111111-1111-4111-8111-111111111111",
+                                       "username": "Minh", "role": "ADMIN", "created_at": datetime.now(UTC)})
     assert "sentinel-token" not in repr(response)

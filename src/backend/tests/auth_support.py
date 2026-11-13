@@ -1,5 +1,4 @@
 """Test accounts are explicit fixtures, not a production bootstrap path."""
-from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -7,9 +6,9 @@ from fastapi.testclient import TestClient
 from pwdlib import PasswordHash
 from sqlalchemy import insert, select, update
 
-from michan_backend.common.db import MutationGuard, write_transaction
-from michan_backend.identity.models import User, AuthSession
-from michan_backend.system_settings.models import SystemSettings, GatewaySyncState
+from michan_backend.common.db import MutationGuard
+from michan_backend.identity.models import AuthSession, User
+from michan_backend.system_settings.models import GatewaySyncState, SystemSettings
 
 PASSWORD = "  mật khẩu thử nghiệm  "
 
@@ -25,14 +24,14 @@ def accounts(db_engine, fake_clock, fixture_hash):
     now = fake_clock.utcnow()
     with db_engine.begin() as conn:
         conn.execute(insert(User), [
-            dict(user_id=admin, username="Minh", username_normalized="minh", password_hash=fixture_hash, role="ADMIN", created_at=now),
-            dict(user_id=home, username="Nhà", username_normalized="nhà", password_hash=fixture_hash, role="HOME_USER", created_at=now),
+            {"user_id": admin, "username": "Minh", "username_normalized": "minh", "password_hash": fixture_hash, "role": "ADMIN", "created_at": now},
+            {"user_id": home, "username": "Nhà", "username_normalized": "nhà", "password_hash": fixture_hash, "role": "HOME_USER", "created_at": now},
         ])
-        conn.execute(insert(SystemSettings), dict(settings_id=1, automation_mode="Suggest",
-            temperature_threshold_tenths=320, away_mode=False, confirm_override_enabled=True,
-            max_sensor_age_seconds=30, suggestion_ttl_seconds=60, settings_version=1,
-            updated_by=admin, updated_at=now))
-        conn.execute(insert(GatewaySyncState), dict(settings_id=1, gateway_id="test-gateway", desired_gateway_version=1))
+        conn.execute(insert(SystemSettings), {"settings_id": 1, "automation_mode": "Suggest",
+            "temperature_threshold_tenths": 320, "away_mode": False, "confirm_override_enabled": True,
+            "max_sensor_age_seconds": 30, "suggestion_ttl_seconds": 60, "settings_version": 1,
+            "updated_by": admin, "updated_at": now})
+        conn.execute(insert(GatewaySyncState), {"settings_id": 1, "gateway_id": "test-gateway", "desired_gateway_version": 1})
         conn.execute(update(MutationGuard).values(initialized_at=now))
     return {"admin": admin, "home": home}
 

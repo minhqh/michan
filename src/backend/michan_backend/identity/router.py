@@ -10,7 +10,15 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse, Response
 
 from michan_backend.common.errors import Problem, problem_responses
-from .schemas import LoginRequest, LoginResponse, UserResponse, CreateUserRequest, RoleChangeRequest, UserList
+
+from .schemas import (
+    CreateUserRequest,
+    LoginRequest,
+    LoginResponse,
+    RoleChangeRequest,
+    UserList,
+    UserResponse,
+)
 
 router = APIRouter(prefix="/api/v1/auth", tags=["identity"])
 users_router = APIRouter(prefix="/api/v1/users", tags=["identity"])
@@ -19,7 +27,7 @@ NO_STORE = {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}
 
 
 async def admit_request(request: Request, operation: str, *, allowed_roles=None):
-    """Reusable for US2/US3: verified user grouping before RBAC/validation."""
+    """Charge applicable IP and authenticated-user budgets before role and input checks."""
     control = request.app.state.abuse_control
     if control is None:
         raise Problem("ABUSE_CONTROL_UNAVAILABLE")
@@ -32,7 +40,7 @@ async def admit_request(request: Request, operation: str, *, allowed_roles=None)
             token = credentials.credentials
         try:
             principal = await run_in_threadpool(request.app.state.identity.authenticate, token)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - Debit the IP quota before re-raising the authentication error.
             # Even a rejected auth request must finish IP-only admission.
             auth_error = error
     control.admit(ip, operation, user_id=principal.user_id if principal else None)
@@ -84,7 +92,7 @@ async def login(request: Request):
             responses={**problem_responses(401, 429, 500, 503), 200: {"headers": NO_STORE}},
             openapi_extra={"security": [{"BearerSession": []}]})
 async def me(request: Request):
-    principal, token = await admit_request(request, "getCurrentUser")
+    principal, _token = await admit_request(request, "getCurrentUser")
     response = UserResponse(**principal.public_user())
     return JSONResponse(response.model_dump(mode="json"), headers={"Cache-Control": "no-store"})
 
@@ -93,7 +101,7 @@ async def me(request: Request):
              responses={**problem_responses(401, 429, 500, 503), 204: {"headers": NO_STORE}},
              openapi_extra={"security": [{"BearerSession": []}]})
 async def logout(request: Request):
-    principal, token = await admit_request(request, "logout")
+    _principal, token = await admit_request(request, "logout")
     await run_in_threadpool(request.app.state.identity.logout, token)
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
@@ -105,7 +113,7 @@ async def logout(request: Request):
                       {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}},
                   ]})
 async def list_users(request: Request):
-    principal, token = await admit_request(request, "listUsers", allowed_roles={"ADMIN"})
+    _principal, token = await admit_request(request, "listUsers", allowed_roles={"ADMIN"})
     try:
         raw_limit = request.query_params.get("limit", "20")
         raw_offset = request.query_params.get("offset", "0")
@@ -126,7 +134,7 @@ async def list_users(request: Request):
                    openapi_extra={"security": [{"BearerSession": []}], "requestBody": {
                        "required": True, "content": {"application/json": {"schema": CreateUserRequest.model_json_schema()}}}})
 async def create_user(request: Request):
-    principal, token = await admit_request(request, "createUser", allowed_roles={"ADMIN"})
+    _principal, token = await admit_request(request, "createUser", allowed_roles={"ADMIN"})
     body = await read_body(request, CreateUserRequest)
     data = await run_in_threadpool(request.app.state.identity.create_user, token, body.username,
                                   body.password.get_secret_value(), body.role)
@@ -142,7 +150,7 @@ async def create_user(request: Request):
                                    "requestBody": {"required": True, "content": {
                                        "application/json": {"schema": RoleChangeRequest.model_json_schema()}}}})
 async def change_role(request: Request):
-    principal, token = await admit_request(request, "changeUserRole", allowed_roles={"ADMIN"})
+    _principal, token = await admit_request(request, "changeUserRole", allowed_roles={"ADMIN"})
     try:
         user_id = str(UUID(request.path_params["user_id"]))
     except ValueError:

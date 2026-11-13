@@ -1,8 +1,7 @@
-from concurrent.futures import ThreadPoolExecutor
 import os
-from pathlib import Path
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import pytest
@@ -11,9 +10,9 @@ from pydantic import SecretStr
 from sqlalchemy import insert, select, update
 
 from michan_backend.common.db import MutationGuard
-from michan_backend.identity.models import User, AuthSession
-from michan_backend.system_settings.models import SystemSettings, GatewaySyncState
-from tests.auth_support import PASSWORD, bearer, login, business_snapshot
+from michan_backend.identity.models import User
+from michan_backend.system_settings.models import GatewaySyncState, SystemSettings
+from tests.auth_support import PASSWORD, business_snapshot, login
 from tests.contract.test_users_api import create
 
 pytestmark = pytest.mark.database
@@ -51,10 +50,14 @@ def test_bootstrap_defaults_once_and_login_create_account(app_factory, db_engine
 def test_bootstrap_failure_rolls_back_every_table(app_factory, db_engine, database_fault):
     app = app_factory()
     before = business_snapshot(db_engine)
-    with database_fault(lambda sql: sql.startswith("INSERT INTO gateway_sync_state"),
-                        lambda: RuntimeError("injected failure")):
-        with pytest.raises(RuntimeError):
-            bootstrap(app)
+    with (
+        database_fault(
+            lambda sql: sql.startswith("INSERT INTO gateway_sync_state"),
+            lambda: RuntimeError("injected failure"),
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        bootstrap(app)
     assert business_snapshot(db_engine) == before
     assert bootstrap(app) is True
 
@@ -64,8 +67,8 @@ def test_bootstrap_rejects_partial_or_damaged_state_without_repair(app_factory, 
     app = app_factory()
     if damage == "partial":
         with db_engine.begin() as conn:
-            conn.execute(insert(User), dict(user_id="partial", username="partial", username_normalized="partial",
-                password_hash="fixture", role="ADMIN", created_at=app.state.clock.utcnow()))
+            conn.execute(insert(User), {"user_id": "partial", "username": "partial", "username_normalized": "partial",
+                "password_hash": "fixture", "role": "ADMIN", "created_at": app.state.clock.utcnow()})
     else:
         bootstrap(app)
         with db_engine.begin() as conn:
@@ -116,8 +119,9 @@ def test_two_cli_invocations_share_guard(database_settings, db_engine, barrier_f
 
 def test_two_cli_processes_initialize_only_once(database_settings, db_engine):
     # Both child processes use the selected test engine and the same isolated schema.
-    from tests.conftest import BACKEND
     import re
+
+    from tests.conftest import BACKEND
     env = dict(os.environ, DATABASE_URL=database_settings.database_url.get_secret_value(),
                GATEWAY_ID=database_settings.gateway_id, CORS_ORIGINS="[]",
                BOOTSTRAP_ADMIN_PASSWORD=PASSWORD)
@@ -131,7 +135,7 @@ def test_two_cli_processes_initialize_only_once(database_settings, db_engine):
         barrier.wait()
         return subprocess.run([sys.executable, "-m", "michan_backend.cli", "bootstrap-admin"],
                               cwd=BACKEND, env={**env, "BOOTSTRAP_ADMIN_USERNAME": f"first-{index}"},
-                              capture_output=True, text=True, timeout=40,
+                              check=False, capture_output=True, text=True, timeout=40,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(run, range(2)))
@@ -144,8 +148,9 @@ def test_two_cli_processes_initialize_only_once(database_settings, db_engine):
 
 
 def test_cli_refuses_echo_fallback_and_password_argv(database_settings, db_engine, monkeypatch, capsys):
-    from michan_backend import cli
     import warnings
+
+    from michan_backend import cli
     monkeypatch.setattr("builtins.input", lambda prompt: "First")
     def no_terminal(prompt):
         warnings.warn("Cannot control echo.", cli.getpass.GetPassWarning)
@@ -177,6 +182,7 @@ def test_bootstrap_rejects_fractional_persisted_integer(app_factory, db_engine, 
     if db_engine.dialect.name != "sqlite":
         pytest.skip("SQLite dynamic typing corruption case; PostgreSQL enforces integer storage")
     from sqlalchemy import text
+
     from michan_backend.common.db import DataIntegrityError
     app = app_factory()
     bootstrap(app)

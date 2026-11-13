@@ -3,10 +3,10 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
 
 import pytest
-from tests.auth_support import login, business_snapshot
-from tests.settings_support import get_settings, patch
-from tests.integration.gateway_fixtures import gateway_adapter
+
+from tests.auth_support import business_snapshot, login
 from tests.contract.test_gateway_settings_contract import receipt_payload
+from tests.settings_support import get_settings, patch
 
 pytestmark = pytest.mark.gateway_mock
 
@@ -90,10 +90,14 @@ def test_receipt_database_failure_rolls_back(auth_client, gateway_adapter, db_en
     login(auth_client)
     context = gateway_adapter.connect("current")
     before = business_snapshot(db_engine)
-    with database_fault(lambda sql: sql.startswith("UPDATE gateway_sync_state"),
-                        lambda: OperationalError("private", {}, RuntimeError("fault"))):
-        with pytest.raises(OperationalError):
-            gateway_adapter.receive(context)
+    with (
+        database_fault(
+            lambda sql: sql.startswith("UPDATE gateway_sync_state"),
+            lambda: OperationalError("private", {}, RuntimeError("fault")),
+        ),
+        pytest.raises(OperationalError),
+    ):
+        gateway_adapter.receive(context)
     assert business_snapshot(db_engine) == before
 
 
@@ -163,10 +167,14 @@ def test_ready_clears_receipt_only_after_successful_transaction(auth_client, gat
     current = gateway_adapter.connect("first")
     assert gateway_adapter.receive(current) == "accepted"
     before = business_snapshot(db_engine)
-    with database_fault(lambda sql: sql.startswith("UPDATE gateway_sync_state"),
-                        lambda: OperationalError("private", {}, RuntimeError("fault"))):
-        with pytest.raises(OperationalError):
-            gateway_adapter.connect("second")
+    with (
+        database_fault(
+            lambda sql: sql.startswith("UPDATE gateway_sync_state"),
+            lambda: OperationalError("private", {}, RuntimeError("fault")),
+        ),
+        pytest.raises(OperationalError),
+    ):
+        gateway_adapter.connect("second")
     assert business_snapshot(db_engine) == before
     assert len(gateway_adapter.sent) == 1
 

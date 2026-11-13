@@ -18,28 +18,38 @@ def resolve(document, node):
 
 def contract_shape(document, node):
     """Compare wire constraints independently of component names and nullable syntax."""
-    node = resolve(document, node)
-    if "anyOf" in node and len(node["anyOf"]) == 2:
-        non_null = [item for item in node["anyOf"] if item != {"type": "null"}]
-        if len(non_null) == 1:
-            item = non_null[0]
-            node = {**item, "type": [item["type"], "null"]}
-    shape = {key: node[key] for key in (
-        "type", "const", "format", "pattern", "minLength", "maxLength", "minimum",
-        "maximum", "multipleOf", "minProperties", "additionalProperties",
-    ) if key in node}
-    if shape.get("format") == "password":  # An input-display annotation.
+    if isinstance(node, bool):
+        return node
+    if "$ref" in node:
+        target = contract_shape(document, resolve(document, node))
+        siblings = contract_shape(document, {k: v for k, v in node.items() if k != "$ref"})
+        return {"allOf": [target, siblings]} if siblings else target
+    annotations = {"title", "description", "example", "examples", "default", "writeOnly", "readOnly"}
+    shape = {k: v for k, v in node.items() if k not in annotations and not k.startswith("x-")}
+    if shape.get("format") == "password":
         del shape["format"]
-    for key in ("required", "enum"):
-        if key in node:
-            shape[key] = sorted(node[key])
-    if "allOf" in node:
-        shape["allOf"] = [contract_shape(document, item) for item in node["allOf"]]
-    if "items" in node:
-        shape["items"] = contract_shape(document, node["items"])
-    if "properties" in node:
-        shape["properties"] = {name: contract_shape(document, prop)
-                               for name, prop in node["properties"].items()}
+    for key in ("properties", "patternProperties"):
+        if key in shape:
+            shape[key] = {name: contract_shape(document, field) for name, field in shape[key].items()}
+    for key in ("items", "additionalProperties", "not", "contains", "if", "then", "else"):
+        if key in shape:
+            shape[key] = contract_shape(document, shape[key])
+    for key in ("allOf", "anyOf", "oneOf"):
+        if key in shape:
+            shape[key] = sorted((contract_shape(document, item) for item in shape[key]), key=repr)
+    # Normalize the two equivalent nullable spellings emitted by OpenAPI and Pydantic.
+    members = shape.get("anyOf", [])
+    if set(shape) == {"anyOf"} and len(members) == 2 and {"type": "null"} in members:
+        value = next((m for m in members if m != {"type": "null"}), {})
+        if isinstance(value, dict) and isinstance(value.get("type"), str):
+            shape = dict(value, type=[value["type"], "null"])
+            if "const" in shape:
+                shape["enum"] = [shape.pop("const"), None]
+            elif "enum" in shape:
+                shape["enum"] = [*shape["enum"], None]
+    for key in ("required", "enum", "type"):
+        if isinstance(shape.get(key), list):
+            shape[key] = sorted(shape[key], key=repr)
     return shape
 
 
@@ -54,8 +64,9 @@ def compare_media(expected, actual, generated):
                                      format_checker=FormatChecker()).validate(entry["example"])
 
 
-def test_all_operations_match_reviewed_contract(auth_app):
+def test_all_operations_match_openapi_contract(auth_app):
     schema = auth_app.api.openapi()
+    assert sum(map(len, schema["paths"].values())) == 12
     assert schema["paths"].keys() == DOCUMENT["paths"].keys()
     methods = set()
     for path, operations in DOCUMENT["paths"].items():
@@ -77,6 +88,7 @@ def test_all_operations_match_reviewed_contract(auth_app):
             for status, entry in op["responses"].items():
                 expected = resolve(DOCUMENT, entry)
                 response = actual["responses"][status]
+                assert response.get("headers", {}).keys() == expected.get("headers", {}).keys()
                 for header, policy in expected.get("headers", {}).items():
                     assert response["headers"][header]["schema"] == policy["schema"]
                 compare_media(expected.get("content", {}), response.get("content", {}), schema)

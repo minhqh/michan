@@ -1,20 +1,22 @@
 """Real database fixtures; PostgreSQL is opt-in, never a SQLite fallback."""
-from contextlib import contextmanager
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Barrier
 from uuid import uuid4
 
+import pytest
 from alembic import command
 from alembic.config import Config
-import pytest
 from sqlalchemy import event
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 from michan_backend.common.config import Settings
 from michan_backend.common.db import create_database_engine, session_factory
 from tests.fakes.clock import FakeClock
-from tests.auth_support import fixture_hash, accounts, auth_app, auth_client
+
+pytest_plugins = ("tests.auth_support", "tests.integration.gateway_fixtures")
 
 BACKEND = Path(__file__).resolve().parents[1]
 
@@ -39,7 +41,7 @@ def require_test_postgres(url_text):
             (url.database.startswith("test_") or url.database.endswith("_test")) and
             url != make_url(os.environ.get("DATABASE_URL", "sqlite+pysqlite:///unused.db"))
         )
-    except Exception:
+    except (ArgumentError, ValueError):
         valid = False
     if not valid:
         raise ValueError("A dedicated PostgreSQL test database named test_* or *_test is required")
@@ -47,7 +49,7 @@ def require_test_postgres(url_text):
 
 
 @pytest.fixture
-def database_settings(tmp_path):
+def database_settings(tmp_path, request):
     kind = os.environ.get("TEST_DATABASE_KIND", "sqlite")
     if kind == "sqlite":
         url = "sqlite+pysqlite:///" + (tmp_path / "backend.db").as_posix()
@@ -56,7 +58,7 @@ def database_settings(tmp_path):
     else:
         raise ValueError("TEST_DATABASE_KIND must be sqlite or postgresql")
     return Settings(_env_file=None, database_url=url, gateway_id="test-gateway",
-                    cors_origins=["http://localhost:5173"], db_busy_timeout_ms=100)
+                    cors_origins=["http://localhost:5173"], db_busy_timeout_ms=getattr(request, "param", 100))
 
 
 @pytest.fixture
@@ -130,3 +132,11 @@ def app_factory(database_settings, db_engine, fake_clock):
     # Import after database-only fixtures have migrated; no dependency on auth mocks.
     from michan_backend.main import create_app
     return lambda: create_app(database_settings, engine=db_engine, clock=fake_clock)
+
+
+@pytest.fixture
+def dashboard(accounts, db_sessions, fake_clock, database_settings):
+    from tests.dashboard_support import manifest, service
+    result = service(db_sessions, fake_clock, database_settings)
+    assert result.provision(manifest()) == "CREATED"
+    return result

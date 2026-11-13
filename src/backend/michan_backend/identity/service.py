@@ -3,11 +3,18 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from uuid import uuid4
 
-from michan_backend.common.db import write_transaction, DataIntegrityError
+from michan_backend.common.db import DataIntegrityError, write_transaction
 from michan_backend.common.errors import Problem
+
 from . import repository
 from .models import User
-from .security import hash_password, new_token, normalize_username, token_digest, verify_password
+from .security import (
+    hash_password,
+    new_token,
+    normalize_username,
+    token_digest,
+    verify_password,
+)
 
 
 @dataclass(frozen=True)
@@ -19,7 +26,7 @@ class Principal:
     created_at: datetime
 
     def public_user(self):
-        return dict(user_id=self.user_id, username=self.username, role=self.role, created_at=self.created_at)
+        return {"user_id": self.user_id, "username": self.username, "role": self.role, "created_at": self.created_at}
 
 
 @dataclass(frozen=True)
@@ -60,8 +67,8 @@ class IdentityService:
             token = new_token()
             repository.create_session(session, session_id=str(uuid4()), user_id=current.user_id,
                                       digest=token_digest(token), created_at=issued, expires_at=expiry)
-            return LoginResult(token, expiry, dict(user_id=current.user_id, username=current.username,
-                                                  role=current.role, created_at=current.created_at))
+            return LoginResult(token, expiry, {"user_id": current.user_id, "username": current.username,
+                                                  "role": current.role, "created_at": current.created_at})
         return write_transaction(self.sessions, create, max_attempts=self.settings.db_tx_max_attempts)
 
     def authenticate(self, token: str | None) -> Principal:
@@ -81,15 +88,19 @@ class IdentityService:
         digest = token_digest(token)
         def revoke(session):
             now = self.clock.utcnow()
-            auth, user = repository.valid_session(session, digest, now)
+            auth, _user = repository.valid_session(session, digest, now)
             repository.revoke_session(session, auth.session_id, now)
         write_transaction(self.sessions, revoke, max_attempts=self.settings.db_tx_max_attempts)
 
 
     def bootstrap_admin(self, username: str, password: str) -> bool:
-        from .security import display_username
-        from michan_backend.system_settings.models import SystemSettings, GatewaySyncState
         from michan_backend.common.db import MutationGuard, without_mutation
+        from michan_backend.system_settings.models import (
+            GatewaySyncState,
+            SystemSettings,
+        )
+
+        from .security import display_username
         display = display_username(username)
         normalized = normalize_username(username)
         encoded = hash_password(password)
@@ -117,14 +128,15 @@ class IdentityService:
         return write_transaction(self.sessions, initialize, max_attempts=self.settings.db_tx_max_attempts)
 
     def _require_admin_session(self, session, token):
-        auth, actor = repository.valid_session(session, token_digest(token), self.clock.utcnow())
+        _auth, actor = repository.valid_session(session, token_digest(token), self.clock.utcnow())
         if actor.role != "ADMIN":
             raise Problem("FORBIDDEN")
         return actor
 
     def create_user(self, token: str, username: str, password: str, role: str):
-        from .security import display_username
         from sqlalchemy.exc import IntegrityError
+
+        from .security import display_username
         if role not in {"HOME_USER", "ADMIN"}:
             raise Problem("VALIDATION_ERROR")
         display, normalized = display_username(username), normalize_username(username)
@@ -146,8 +158,8 @@ class IdentityService:
         with self.sessions() as session:
             self._require_admin_session(session, token)  # Read revalidation; no write guard needed.
             users, total = repository.list_users(session, limit, offset)
-            return dict(items=[repository.public_user(user) for user in users],
-                        total=total, limit=limit, offset=offset)
+            return {"items": [repository.public_user(user) for user in users],
+                        "total": total, "limit": limit, "offset": offset}
 
     def change_role(self, token: str, user_id: str, role: str):
         from michan_backend.common.db import without_mutation

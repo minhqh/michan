@@ -1,12 +1,12 @@
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update, text
+from sqlalchemy import text, update
 
+from michan_backend.common.db import MutationGuard, create_database_engine
 from michan_backend.main import create_app
-from michan_backend.common.db import create_database_engine, MutationGuard
-from michan_backend.system_settings.models import SystemSettings, GatewaySyncState
-from tests.auth_support import login, bearer, business_snapshot
-from tests.settings_support import PATH, CHANGES, get_settings, patch
+from michan_backend.system_settings.models import GatewaySyncState, SystemSettings
+from tests.auth_support import bearer, business_snapshot, login
+from tests.settings_support import CHANGES, PATH, get_settings, patch
 
 
 @pytest.mark.parametrize("values", [{key:value} for key,value in CHANGES.items()] + [CHANGES])
@@ -88,7 +88,7 @@ def test_corrupt_sqlite_storage_is_not_coerced_into_valid_settings(auth_client, 
 
 def test_historical_receipt_survives_restart_without_claiming_online(auth_client, db_engine, app_factory, fake_clock):
     token = login(auth_client)["access_token"]
-    # Persisted receipt fixture only; no US4 receipt handler or Gateway transport.
+    # Seed an acknowledged version to check which receipt fields survive restart.
     with db_engine.begin() as conn:
         conn.execute(update(GatewaySyncState).values(acknowledged_gateway_version=1,
                                                     last_ack_at=fake_clock.utcnow()))

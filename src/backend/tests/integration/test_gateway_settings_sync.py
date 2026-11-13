@@ -3,12 +3,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from michan_backend.main import create_app
 from michan_backend.common.db import create_database_engine
+from michan_backend.main import create_app
 from michan_backend.system_settings.models import SystemSettings
-from tests.auth_support import login, business_snapshot
-from tests.settings_support import patch, get_settings
-from tests.integration.gateway_fixtures import gateway_adapter
+from tests.auth_support import business_snapshot, login
+from tests.settings_support import get_settings, patch
 
 pytestmark = pytest.mark.gateway_mock
 

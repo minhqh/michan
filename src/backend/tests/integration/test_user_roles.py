@@ -1,8 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.auth_support import PASSWORD, bearer, login, business_snapshot
-from tests.contract.test_users_api import create, change
+from tests.auth_support import bearer, business_snapshot, login
+from tests.contract.test_users_api import change, create
 
 pytestmark = pytest.mark.database
 

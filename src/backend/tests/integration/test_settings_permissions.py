@@ -1,9 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.auth_support import bearer, login, business_snapshot, PASSWORD
-from tests.settings_support import PATH, CHANGES, get_settings, patch
-from tests.contract.test_users_api import create, change
+from tests.auth_support import PASSWORD, bearer, business_snapshot, login
+from tests.contract.test_users_api import change, create
+from tests.settings_support import CHANGES, PATH, get_settings, patch
 
 
 @pytest.mark.parametrize("actor", ["anonymous","home","admin"])

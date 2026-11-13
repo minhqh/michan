@@ -4,9 +4,10 @@ from datetime import datetime
 from sqlalchemy import exists, select, update
 from sqlalchemy.orm import Session
 
-from michan_backend.common.db import MutationGuard, DataIntegrityError
+from michan_backend.common.db import DataIntegrityError, MutationGuard
 from michan_backend.common.errors import Problem
-from .models import User, AuthSession
+
+from .models import AuthSession, User
 
 
 def ensure_identity_ready(session: Session):
@@ -14,7 +15,10 @@ def ensure_identity_ready(session: Session):
     if guard is None:
         raise DataIntegrityError()
     if guard.initialized_at is None:
-        from michan_backend.system_settings.models import SystemSettings, GatewaySyncState
+        from michan_backend.system_settings.models import (
+            GatewaySyncState,
+            SystemSettings,
+        )
         if any(session.scalar(select(exists().select_from(model)))
                for model in (User, AuthSession, SystemSettings, GatewaySyncState)):
             raise DataIntegrityError()
@@ -50,13 +54,13 @@ def revoke_session(session: Session, session_id: str, now: datetime):
 
 
 def revoke_user_sessions(session: Session, user_id: str, now: datetime):
-    """Building block only; the US2 role-change use case owns the transaction."""
+    """Revoke the user's active sessions within the caller's transaction."""
     session.execute(update(AuthSession).where(AuthSession.user_id == user_id,
                     AuthSession.revoked_at.is_(None)).values(revoked_at=now))
 
 
 def public_user(user):
-    return dict(user_id=user.user_id, username=user.username, role=user.role, created_at=user.created_at)
+    return {"user_id": user.user_id, "username": user.username, "role": user.role, "created_at": user.created_at}
 
 
 def insert_user(session, display, normalized, password_hash, role, now):
@@ -89,14 +93,14 @@ def is_username_conflict(error):
 
 
 def has_business_rows(session):
-    from michan_backend.system_settings.models import SystemSettings, GatewaySyncState
+    from michan_backend.system_settings.models import GatewaySyncState, SystemSettings
     return any(session.scalar(select(exists().select_from(model)))
                for model in (User, AuthSession, SystemSettings, GatewaySyncState))
 
 
 def check_bootstrap_integrity(session, gateway_id):
     """A repeated bootstrap checks completeness; it never repairs or resets."""
-    from michan_backend.system_settings.models import SystemSettings, GatewaySyncState
+    from michan_backend.system_settings.models import GatewaySyncState, SystemSettings
     settings = session.get(SystemSettings, 1)
     sync = session.get(GatewaySyncState, 1)
     if settings is None or sync is None or admin_count(session) < 1:

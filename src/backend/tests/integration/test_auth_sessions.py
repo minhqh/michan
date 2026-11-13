@@ -2,11 +2,11 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update, event
+from sqlalchemy import event, select, update
 
 from michan_backend.common.db import MutationGuard, write_transaction
-from michan_backend.identity.models import User, AuthSession
-from tests.auth_support import PASSWORD, bearer, login, business_snapshot
+from michan_backend.identity.models import AuthSession, User
+from tests.auth_support import PASSWORD, bearer, business_snapshot, login
 
 pytestmark = pytest.mark.database
 
@@ -46,7 +46,7 @@ def test_role_comes_from_database_and_bulk_revocation_invalidates_tokens(auth_cl
     from michan_backend.identity.repository import revoke_user_sessions
     tokens = [login(auth_client)["access_token"] for _ in range(2)]
     other = login(auth_client, "Nhà")["access_token"]
-    # Fixture-only role mutation: US2's Admin use case/API is NOT implemented here.
+    # Change the stored role directly to test role lookup independently of revocation.
     def change(session):
         session.execute(update(User).where(User.user_id == accounts["admin"]).values(role="HOME_USER"))
     write_transaction(db_sessions, change)

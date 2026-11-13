@@ -1,5 +1,7 @@
 from copy import deepcopy
+
 import pytest
+
 from tests.auth_support import login
 from tests.settings_support import CHANGES, patch
 
@@ -27,7 +29,7 @@ def test_settings_leave_external_device_locks_and_consumers_alone(auth_app, auth
                          confirm_override_enabled=enabled)
         assert response.status_code == 200 and response.json()["confirm_override_enabled"] is enabled
         assert locks == before
-    from michan_backend.system_settings import service, repository
+    from michan_backend.system_settings import repository, service
     # Confirm the product module has no downstream controller dependency wiring.
     assert not any(name in vars(service) or name in vars(repository)
                    for name in ("command_service","rule_engine","ai_service","manual_override_service"))

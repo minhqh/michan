@@ -1,7 +1,8 @@
-"""DRAFT-MOCK boundary for TBD-05/PROP-004. Transport authentication belongs to DEP-01."""
+"""DRAFT-MOCK settings snapshots and receipts. The transport adapter authenticates the Gateway."""
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import ContextManager, Literal, Protocol
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_serializer
 
@@ -50,7 +51,7 @@ ReceiptResult = Literal["accepted", "duplicate", "stale", "invalid"]
 
 
 class GatewayAdapterPort(Protocol):
-    def current_connection(self, context: GatewayConnectionContext) -> ContextManager[None]:
+    def current_connection(self, context: GatewayConnectionContext) -> AbstractContextManager[None]:
         """Validate identity/current connection and hold replacement until callback finishes."""
         ...
 

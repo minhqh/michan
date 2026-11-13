@@ -4,7 +4,7 @@
 - Luôn tạo branch riêng để làm việc
 - Mọi thay đổi phải thông qua Pull Request (PR)
 - Chỉ Leader mới merge code
-# Hướng dẫn sử dụng Git & GitHub 
+# Hướng dẫn sử dụng Git & GitHub
 ##  1. Sao chép dự án về máy (Clone)
 
 Chỉ clone lần đầu tiên thôi, từ lần sau chỉ cần pull về.
@@ -39,7 +39,7 @@ Tiến hành chạy các file mà mình có sửa đổi.
 
 ## 5.Lưu thay đổi và đặt tên commit (add & commit)
 Sau khi hoàn thành code tiến hành chạy thử đảm bảo ổn
-Lưu tất cả file cần thay đổi 
+Lưu tất cả file cần thay đổi
 ```bash
 # Thêm tất cả các file đã chỉnh sửa
 git add .
@@ -93,7 +93,7 @@ Sau khi push:
 1. Vào GitHub
 2. Bấm "Compare & pull request"
 
-    Nếu không thấy "Compare & pull request" thì qua mục Pull requests và chọn New pull request 
+    Nếu không thấy "Compare & pull request" thì qua mục Pull requests và chọn New pull request
 3. Chọn base: main, compare: branch của bạn
 4. Tạo PR và chờ review
 5. Chờ CI Check

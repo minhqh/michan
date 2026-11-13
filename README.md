@@ -23,8 +23,8 @@
 Hệ thống được chia làm 4 lớp chính:
 
 1. **Lớp Thiết bị (Edge/Hardware Layer):** Mạch Microbit V2, Cảm biến (DHT11, Cửa từ, LDR), Cơ cấu chấp hành (Quạt, RC Servo, Đèn LED).
-2. **Lớp Trạm trung chuyển (IoT Gateway):** Script Python giao tiếp Serial với Microbit và đóng vai trò MQTT Client giao tiếp với Cloud.
-3. **Lớp Đám mây (Cloud/Server Layer):** Sử dụng Adafruit IO làm MQTT Broker. Backend xử lý logic nghiệp vụ và lưu trữ dữ liệu (MySQL/MongoDB).
+2. **Lớp Trạm trung chuyển (IoT Gateway):** Script Python giao tiếp Serial UART với Microbit và đóng vai trò WebSocket client kết nối trực tiếp tới Backend để gửi dữ liệu cảm biến, nhận lệnh điều khiển và chuyển tiếp ACK thực thi từ Microbit.
+3. **Lớp Đám mây (Cloud/Server Layer):** Backend cung cấp HTTP API cho Frontend và WebSocket server cho Gateway và Frontend, xử lý logic nghiệp vụ và lưu trữ dữ liệu (SQLite/PostgreSQL qua SQLAlchemy). Hệ thống không sử dụng MQTT broker hoặc Adafruit IO.
 4. **Lớp Giao diện (Application Layer):** Web Dashboard tương tác trực tiếp với người dùng và thu âm lệnh giọng nói.
 
 ---
@@ -37,20 +37,22 @@ michan/
 ├── latex/                # Chứa mã nguồn LaTeX dùng để biên dịch quyển báo cáo cuối kỳ.
 ├── scripts/
 ├── src/
-|   ├── backend/          # Chứa source code API Server, giao tiếp DB và xử lý MQTT (Node.js/Python).
+|   ├── backend/          # Chứa API Server, WebSocket server, logic nghiệp vụ và truy cập Database.
 |   ├── frontend/         # Chứa source code Web Dashboard, tích hợp Web Speech API & Chart.
 |   ├── core-ai/          # Chứa Dataset, mã nguồn tiền xử lý NLP, Model training và AI API.
 |   └── hardware/         # Chứa code Makecode/Python cho Microbit và Python Gateway script.
 ├── .gitignore            # Cấu hình bỏ qua các file không cần thiết khi push lên Git.
-├── CONTRIBUTE.md         # Hướng dẫn quy trình làm việc nhóm, commit code và review chéo.
+├── CONTRIBUTING.md         # Hướng dẫn quy trình làm việc nhóm, commit code và review chéo.
 └── README.md             # Tài liệu tổng quan dự án (File này).
 ```
 
+Contract của 12 HTTP operation và hướng dẫn chạy thử backend nằm trong [tài liệu API](src/backend/contracts/README.md).
+
 ## Công nghệ sử dụng (Tech Stack)
 
-- IoT & Hardware: Microbit V2, Python/Makecode, MQTT (Adafruit IO), Giao thức UART.
+- IoT & Hardware: Microbit V2, Python/Makecode, Serial UART giữa Microbit và Gateway, WebSocket giữa Gateway và Backend.
 
-- Backend: Node.js (Express) / Python (FastAPI), MySQL / MongoDB.
+- Backend: Python, FastAPI/Pydantic, SQLAlchemy, Alembic; SQLite file hoặc PostgreSQL được chọn qua cấu hình môi trường. Đổi database URL không tự chuyển dữ liệu.
 
 - Frontend: HTML/CSS/JS (Hoặc ReactJS/VueJS), Chart.js/Echarts, Web Speech API, Text-to-Speech.
 
@@ -59,7 +61,7 @@ michan/
 ## Hướng dẫn đóng góp (Contributing)
 
 Dự án này áp dụng mô hình Agile/Cross-functional. Các thành viên trong nhóm bắt buộc phải làm việc chéo (pair-programming) để hiểu rõ luồng hệ thống.
-Vui lòng đọc kỹ file CONTRIBUTE.md để biết thêm về:
+Xem [hướng dẫn đóng góp](CONTRIBUTING.md) để biết thêm về:
 
 Chuẩn đặt tên biến, tên API.
 
@@ -71,9 +73,9 @@ Quy trình tạo Pull Request (PR) và Code Review.
 
 - [Tên thành viên 1] - BA, QA & Scrum Master
 
-- [Tên thành viên 2] - Kỹ sư Phần cứng & Edge
+- [Tên thành viên 2] - Kỹ sư Phần cứng, Edge & IoT Gateway
 
-- [Tên thành viên 3] - Kỹ sư Backend & IoT Gateway
+- [Tên thành viên 3] - Kỹ sư Backend
 
 - [Tên thành viên 4] - Kỹ sư Frontend (UI/UX)
 

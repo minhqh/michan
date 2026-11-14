@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Mi-chan Backend Identity and System Settings",
-    "version": "0.2.0-draft",
-    "description": "Planning artifact synchronized 2026-11-10 with accepted USR-14–USR-18. G-ID/G-SPAM/G-EDGE resolved as user policy; no implementation or integration evidence. TECH HTTP contract remains for FE/BE review. Gateway receipt/order/retry remains DRAFT under TBD-05/PROP-004; DEP-01 WebSocket transport outside this API."
+    "title": "Mi-chan backend HTTP API",
+    "version": "0.5.0-draft",
+    "description": "Authentication, account administration, system settings and dashboard reads. The dashboard operations in this document are available for integration. FE contract review and UAT are pending."
   },
   "servers": [
     {
@@ -22,6 +22,9 @@
     },
     {
       "name": "settings"
+    },
+    {
+      "name": "dashboard"
     }
   ],
   "paths": {
@@ -33,23 +36,7 @@
         ],
         "security": [],
         "summary": "Đăng nhập bằng username/password",
-        "description": "Không tạo tài khoản. Sai username/password cùng INVALID_CREDENTIALS. USR-14: expires_at = login time + 3600s, tuyệt đối, không refresh; restart không reset. USR-15: token chỉ ở login thành công, FE memory/reload login; không log/cache token. USR-16/17: global 300 + login 10 trên cùng IP, rolling 60s, admission atomic; 429 RATE_LIMITED.",
-        "x-requirements": [
-          "FR-001",
-          "FR-004",
-          "FR-015"
-        ],
-        "x-sources": [
-          "SRS-01",
-          "SRS-04",
-          "USR-10",
-          "USR-11",
-          "USR-16",
-          "USR-17",
-          "USR-14",
-          "USR-15",
-          "USR-18"
-        ],
+        "description": "Đăng nhập bằng tài khoản hiện có. Sai username hoặc password đều trả INVALID_CREDENTIALS. Phiên hết hạn đúng 3600 giây sau đăng nhập, kể cả khi backend khởi động lại. Token chỉ xuất hiện khi đăng nhập thành công. FE giữ token trong bộ nhớ trang và yêu cầu đăng nhập lại khi tải lại trang. Không ghi log hoặc cache token. Mỗi lần thử dùng đồng thời hai hạn mức trên cùng IP trong cửa sổ trượt 60 giây (300 request tổng cộng, 10 lần đăng nhập). Vượt một trong hai trả 429 RATE_LIMITED.",
         "requestBody": {
           "required": true,
           "content": {
@@ -100,18 +87,10 @@
         },
         "x-abuse-protection": {
           "required": true,
-          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
-          "policy_gate": "G-SPAM / TBD-07",
-          "policy_status": "accepted",
           "budgets": [
             "global",
             "login"
           ]
-        },
-        "x-policy-gates": {
-          "G-ID": "resolved-USR-14/15",
-          "G-SPAM": "resolved-USR-16/17",
-          "G-EDGE": "resolved-USR-18"
         }
       }
     },
@@ -122,11 +101,6 @@
           "identity"
         ],
         "summary": "Đọc danh tính/quyền hiện hành",
-        "x-requirements": [
-          "FR-001",
-          "FR-002",
-          "FR-015"
-        ],
         "responses": {
           "200": {
             "description": "Thành công",
@@ -140,6 +114,14 @@
                   "username": "minh",
                   "role": "ADMIN",
                   "created_at": "2026-11-08T00:00:00Z"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
                 }
               }
             }
@@ -159,25 +141,11 @@
         },
         "x-abuse-protection": {
           "required": true,
-          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
-          "policy_gate": "G-SPAM / TBD-07",
-          "policy_status": "accepted",
           "budgets": [
             "global",
             "reads"
           ]
-        },
-        "x-policy-gates": {
-          "G-ID": "resolved-USR-14/15",
-          "G-SPAM": "resolved-USR-16/17",
-          "G-EDGE": "resolved-USR-18"
-        },
-        "x-sources": [
-          "USR-16",
-          "USR-17",
-          "USR-14",
-          "USR-15"
-        ]
+        }
       }
     },
     "/api/v1/auth/logout": {
@@ -187,14 +155,18 @@
           "identity"
         ],
         "summary": "Thu hồi phiên hiện tại",
-        "description": "Accepted USR-14/18: phiên hợp lệ thu hồi ngay riêng phiên hiện tại, thành công 204. Token thiếu/sai/hết hạn/revoked → 401 SESSION_INVALID sau các gate chống spam áp dụng. Không thu hồi phiên khác. Logout dùng chung writes budget, không có ngoại lệ miễn spam.",
-        "x-requirements": [
-          "FR-001",
-          "FR-015"
-        ],
+        "description": "Thu hồi ngay phiên hiện tại và trả 204. Các phiên khác vẫn hợp lệ. Logout dùng chung hạn mức writes. Sau khi kiểm tra hạn mức áp dụng, token thiếu, sai, hết hạn hoặc đã thu hồi trả 401 SESSION_INVALID.",
         "responses": {
           "204": {
-            "description": "Đã thu hồi, không body."
+            "description": "Đã thu hồi, không body.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -211,26 +183,11 @@
         },
         "x-abuse-protection": {
           "required": true,
-          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
-          "policy_gate": "G-SPAM / TBD-07",
-          "policy_status": "accepted",
           "budgets": [
             "global",
             "writes"
           ]
-        },
-        "x-policy-gates": {
-          "G-ID": "resolved-USR-14/15",
-          "G-SPAM": "resolved-USR-16/17",
-          "G-EDGE": "resolved-USR-18"
-        },
-        "x-sources": [
-          "USR-16",
-          "USR-17",
-          "USR-14",
-          "USR-15",
-          "USR-18"
-        ]
+        }
       }
     },
     "/api/v1/users": {
@@ -240,14 +197,9 @@
           "identity"
         ],
         "summary": "Admin liệt kê tài khoản để quản lý role",
-        "description": "TECH hỗ trợ FR-004, không mở API logs. Sắp created_at rồi user_id.",
+        "description": "Trả danh sách tài khoản theo thứ tự created_at rồi user_id. Kết quả chỉ chứa thông tin tài khoản.",
         "x-roles": [
           "ADMIN"
-        ],
-        "x-requirements": [
-          "FR-002",
-          "FR-004",
-          "FR-015"
         ],
         "parameters": [
           {
@@ -302,23 +254,11 @@
         },
         "x-abuse-protection": {
           "required": true,
-          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
-          "policy_gate": "G-SPAM / TBD-07",
-          "policy_status": "accepted",
           "budgets": [
             "global",
             "reads"
           ]
-        },
-        "x-policy-gates": {
-          "G-ID": "resolved-USR-14/15",
-          "G-SPAM": "resolved-USR-16/17",
-          "G-EDGE": "resolved-USR-18"
-        },
-        "x-sources": [
-          "USR-16",
-          "USR-17"
-        ]
+        }
       },
       "post": {
         "operationId": "createUser",
@@ -329,22 +269,6 @@
         "description": "Không public signup/reset. Unique strip().casefold(); duplicate → USERNAME_CONFLICT. Không trả password/hash.",
         "x-roles": [
           "ADMIN"
-        ],
-        "x-requirements": [
-          "FR-002",
-          "FR-003",
-          "FR-015"
-        ],
-        "x-sources": [
-          "SRS-01",
-          "SRS-04",
-          "USR-03",
-          "USR-10",
-          "USR-16",
-          "USR-17",
-          "USR-14",
-          "USR-15",
-          "USR-18"
         ],
         "requestBody": {
           "required": true,
@@ -394,18 +318,10 @@
         },
         "x-abuse-protection": {
           "required": true,
-          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
-          "policy_gate": "G-SPAM / TBD-07",
-          "policy_status": "accepted",
           "budgets": [
             "global",
             "writes"
           ]
-        },
-        "x-policy-gates": {
-          "G-ID": "resolved-USR-14/15",
-          "G-SPAM": "resolved-USR-16/17",
-          "G-EDGE": "resolved-USR-18"
         }
       }
     },
@@ -416,22 +332,9 @@
           "identity"
         ],
         "summary": "Admin đổi role",
-        "description": "LAST_ADMIN_CONFLICT nếu sẽ mất Admin cuối, kể cả cạnh tranh. Actual change revoke mọi phiên user đích atomically; rejected không revoke. USR-18 same-role → 200, không sửa user hoặc revoke phiên. Admin tự đổi role hợp lệ nhận 200, request kế tiếp token cũ 401.",
+        "description": "Trả LAST_ADMIN_CONFLICT nếu thay đổi sẽ hạ quyền Admin cuối cùng, kể cả khi có yêu cầu đồng thời. Khi role thay đổi, backend thu hồi mọi phiên của tài khoản đích trong cùng giao dịch. Yêu cầu bị từ chối giữ nguyên các phiên. Gửi lại role hiện tại trả 200 và giữ nguyên tài khoản cùng các phiên. Admin tự đổi role thành công nhận 200, yêu cầu kế tiếp dùng token cũ nhận 401.",
         "x-roles": [
           "ADMIN"
-        ],
-        "x-requirements": [
-          "FR-002",
-          "FR-004",
-          "FR-015"
-        ],
-        "x-sources": [
-          "SRS-04",
-          "USR-11",
-          "USR-13",
-          "USR-16",
-          "USR-17",
-          "USR-18"
         ],
         "parameters": [
           {
@@ -498,18 +401,10 @@
         },
         "x-abuse-protection": {
           "required": true,
-          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
-          "policy_gate": "G-SPAM / TBD-07",
-          "policy_status": "accepted",
           "budgets": [
             "global",
             "writes"
           ]
-        },
-        "x-policy-gates": {
-          "G-ID": "resolved-USR-14/15",
-          "G-SPAM": "resolved-USR-16/17",
-          "G-EDGE": "resolved-USR-18"
         }
       }
     },
@@ -520,18 +415,10 @@
           "settings"
         ],
         "summary": "Home User/Admin đọc toàn bộ cấu hình",
-        "description": "Sáu cấu hình, metadata và sync status; không có online/device state. USR-18: DB mới chưa bootstrap →503 SETUP_REQUIRED; dữ liệu khởi tạo thiếu/hỏng →503 DATA_INTEGRITY_ERROR, không seed/reset.",
+        "description": "Trả sáu cấu hình, metadata và trạng thái đồng bộ với Gateway. Trạng thái kết nối và thiết bị nằm ngoài response này. DB mới chưa bootstrap trả 503 SETUP_REQUIRED. Dữ liệu khởi tạo thiếu hoặc hỏng trả 503 DATA_INTEGRITY_ERROR. Backend giữ nguyên dữ liệu ở cả hai trường hợp.",
         "x-roles": [
           "HOME_USER",
           "ADMIN"
-        ],
-        "x-requirements": [
-          "FR-005",
-          "FR-008",
-          "FR-009",
-          "FR-013",
-          "FR-014",
-          "FR-015"
         ],
         "responses": {
           "200": {
@@ -577,24 +464,11 @@
         },
         "x-abuse-protection": {
           "required": true,
-          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
-          "policy_gate": "G-SPAM / TBD-07",
-          "policy_status": "accepted",
           "budgets": [
             "global",
             "reads"
           ]
-        },
-        "x-policy-gates": {
-          "G-ID": "resolved-USR-14/15",
-          "G-SPAM": "resolved-USR-16/17",
-          "G-EDGE": "resolved-USR-18"
-        },
-        "x-sources": [
-          "USR-16",
-          "USR-17",
-          "USR-18"
-        ]
+        }
       },
       "patch": {
         "operationId": "patchSystemSettings",
@@ -602,34 +476,9 @@
           "settings"
         ],
         "summary": "Admin cập nhật một phần, atomic",
-        "description": "expected_version phải khớp. Stale → 409 SETTINGS_VERSION_CONFLICT trước xét no-op, yêu cầu đọc lại rồi quyết định sửa; không auto-merge. USR-18: nonempty same-value patch hiện hành → 200, giữ values/metadata/version/sync và không notify; unknown/missing required/empty/version-only → 422. Offline save 200, PENDING khác SYNCED. Không rule/AI/command/manual-override mutation.",
+        "description": "expected_version cũ trả 409 SETTINGS_VERSION_CONFLICT trước khi so sánh giá trị. Client cần đọc lại cấu hình và quyết định thay đổi. Patch hợp lệ gửi lại giá trị hiện tại trả 200, giữ nguyên giá trị, metadata, version và trạng thái đồng bộ, không gửi thông báo. Trường lạ, thiếu trường bắt buộc, body rỗng hoặc chỉ có version trả 422. Lưu khi Gateway offline vẫn trả 200. PENDING cho biết Gateway chưa xác nhận phiên bản hiện tại. Thao tác này chỉ sửa cấu hình, không cập nhật rule, AI, command hoặc manual override.",
         "x-roles": [
           "ADMIN"
-        ],
-        "x-requirements": [
-          "FR-006",
-          "FR-007",
-          "FR-008",
-          "FR-009",
-          "FR-010",
-          "FR-011",
-          "FR-012",
-          "FR-013",
-          "FR-015"
-        ],
-        "x-sources": [
-          "SRS-02",
-          "SRS-06",
-          "SRS-08",
-          "SRS-09",
-          "SRS-10",
-          "USR-02",
-          "USR-07",
-          "USR-09",
-          "USR-12",
-          "USR-16",
-          "USR-17",
-          "USR-18"
         ],
         "requestBody": {
           "required": true,
@@ -644,7 +493,7 @@
               }
             }
           },
-          "description": "U1: parse raw JSON numeric tokens losslessly before any float conversion or validation; temperature remains a JSON number. See research R05 and contract README. FastAPI automatic body decoding must not run first."
+          "description": "Đọc trực tiếp token số từ JSON để giữ nguyên độ chính xác trước khi kiểm tra kiểu và miền giá trị. temperature_threshold dùng JSON number. Bộ giải mã không được chuyển số sang float trước bước kiểm tra."
         },
         "responses": {
           "200": {
@@ -684,18 +533,539 @@
         },
         "x-abuse-protection": {
           "required": true,
-          "source": "FR-015 / CONST-01 / USR-16 / USR-17",
-          "policy_gate": "G-SPAM / TBD-07",
-          "policy_status": "accepted",
           "budgets": [
             "global",
             "writes"
           ]
+        }
+      }
+    },
+    "/api/v1/gateways": {
+      "get": {
+        "operationId": "listGateways",
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "listGateways",
+        "security": [
+          {
+            "BearerSession": []
+          }
+        ],
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-query-policy": "Admission and auth before parsing; reject unknown or repeated parameters; no GET body.",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
         },
-        "x-policy-gates": {
-          "G-ID": "resolved-USR-14/15",
-          "G-SPAM": "resolved-USR-16/17",
-          "G-EDGE": "resolved-USR-18"
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read-only success; no-store. Empty items is a valid filtered result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewaysResponse"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "gateway_id": "gateway-01",
+                      "name": "Gateway nhà",
+                      "connection": {
+                        "status": "UNKNOWN",
+                        "observed_at": null,
+                        "last_seen": "2026-11-11T02:59:00Z"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-contract-review": {
+          "frontend": "PENDING",
+          "runtime": "available",
+          "uat": "PENDING"
+        }
+      }
+    },
+    "/api/v1/devices": {
+      "get": {
+        "operationId": "listDevices",
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "listDevices",
+        "security": [
+          {
+            "BearerSession": []
+          }
+        ],
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-query-policy": "Admission and auth before parsing; reject unknown or repeated parameters; no GET body.",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact registered ID; valid but unknown/mismatched filter returns empty items."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only success; no-store. Empty items is a valid filtered result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicesResponse"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "device_id": "servo-01",
+                      "gateway_id": "gateway-01",
+                      "name": "Servo cửa",
+                      "type": "SERVO",
+                      "confirmed_state": "UNKNOWN",
+                      "last_updated": null,
+                      "last_command_id": null,
+                      "manual_override_until": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-contract-review": {
+          "frontend": "PENDING",
+          "runtime": "available",
+          "uat": "PENDING"
+        }
+      }
+    },
+    "/api/v1/sensors/latest": {
+      "get": {
+        "operationId": "readLatestSensors",
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "readLatestSensors",
+        "security": [
+          {
+            "BearerSession": []
+          }
+        ],
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-query-policy": "Admission and auth before parsing; reject unknown or repeated parameters; no GET body.",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact registered ID; valid but unknown/mismatched filter returns empty items."
+          },
+          {
+            "name": "sensor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact sensor ID; unknown or wrong Gateway relationship in filter returns empty items."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only success; no-store. Empty items is a valid filtered result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestSensorsResponse"
+                },
+                "example": {
+                  "evaluated_at": "2026-11-11T03:00:02Z",
+                  "max_sensor_age_seconds": 30,
+                  "items": [
+                    {
+                      "sensor_id": "dht-01",
+                      "gateway_id": "gateway-01",
+                      "name": "Nhiệt độ / độ ẩm",
+                      "type": "DHT11",
+                      "quantities": {
+                        "temperature": {
+                          "value": 25.5,
+                          "unit": "Cel",
+                          "source": {
+                            "event_id": "evt-001",
+                            "measured_at": "2026-11-11T03:00:00Z",
+                            "received_at": "2026-11-11T03:00:01Z"
+                          },
+                          "freshness": "FRESH",
+                          "freshness_reason": null,
+                          "quality": "VALID",
+                          "error": null
+                        },
+                        "humidity": {
+                          "value": 60,
+                          "unit": "%",
+                          "source": {
+                            "event_id": "evt-000",
+                            "measured_at": "2026-11-11T02:59:50Z",
+                            "received_at": "2026-11-11T02:59:51Z"
+                          },
+                          "freshness": "FRESH",
+                          "freshness_reason": null,
+                          "quality": "INVALID",
+                          "error": {
+                            "source": {
+                              "event_id": "evt-001",
+                              "measured_at": "2026-11-11T03:00:00Z",
+                              "received_at": "2026-11-11T03:00:01Z"
+                            },
+                            "quality": "INVALID",
+                            "reason": "WRONG_TYPE"
+                          }
+                        },
+                        "light": {
+                          "value": null,
+                          "unit": null,
+                          "source": null,
+                          "freshness": "NO_DATA",
+                          "freshness_reason": null,
+                          "quality": "NOT_APPLICABLE",
+                          "error": null
+                        },
+                        "door_open": {
+                          "value": null,
+                          "unit": null,
+                          "source": null,
+                          "freshness": "NO_DATA",
+                          "freshness_reason": null,
+                          "quality": "NOT_APPLICABLE",
+                          "error": null
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-contract-review": {
+          "frontend": "PENDING",
+          "runtime": "available",
+          "uat": "PENDING"
+        }
+      }
+    },
+    "/api/v1/sensor-logs": {
+      "get": {
+        "operationId": "listSensorLogs",
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "listSensorLogs",
+        "security": [
+          {
+            "BearerSession": []
+          }
+        ],
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-query-policy": "Admission and auth before parsing; reject unknown or repeated parameters; no GET body.",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact registered ID; valid but unknown/mismatched filter returns empty items."
+          },
+          {
+            "name": "sensor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact sensor ID; unknown or wrong Gateway relationship in filter returns empty items."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "description": "Inclusive; supplied together with to. Omit both for last 24 hours."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "description": "Exclusive; from < to and span <= 7 days."
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100,
+              "x-lexical-integer": true
+            },
+            "description": "Decimal digits only; no sign, fractional or exponent form."
+          },
+          {
+            "name": "continuation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192
+            },
+            "description": "Opaque token. Follow-up request must contain only this parameter; v1 has no automatic expiry."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only success; no-store. Empty items is a valid filtered result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorLogsResponse"
+                },
+                "example": {
+                  "query": {
+                    "from": "2026-11-10T03:00:02Z",
+                    "to": "2026-11-11T03:00:02Z",
+                    "gateway_id": null,
+                    "sensor_id": null,
+                    "page_size": 100
+                  },
+                  "items": [
+                    {
+                      "gateway_id": "gateway-01",
+                      "event_id": "evt-001",
+                      "sensor_id": "dht-01",
+                      "measured_at": "2026-11-11T03:00:00Z",
+                      "received_at": "2026-11-11T03:00:01Z",
+                      "is_replay": false,
+                      "quality_summary": "PARTIAL",
+                      "quantities": {
+                        "temperature": {
+                          "value": 25.5,
+                          "unit": "Cel",
+                          "quality": "VALID",
+                          "reason": null
+                        },
+                        "humidity": {
+                          "value": null,
+                          "unit": "%",
+                          "quality": "INVALID",
+                          "reason": "WRONG_TYPE"
+                        },
+                        "light": {
+                          "value": null,
+                          "unit": null,
+                          "quality": "NOT_APPLICABLE",
+                          "reason": null
+                        },
+                        "door_open": {
+                          "value": null,
+                          "unit": null,
+                          "quality": "NOT_APPLICABLE",
+                          "reason": null
+                        }
+                      }
+                    }
+                  ],
+                  "next_continuation": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-contract-review": {
+          "frontend": "PENDING",
+          "runtime": "available",
+          "uat": "PENDING"
         }
       }
     }
@@ -782,7 +1152,7 @@
           "username": {
             "type": "string",
             "minLength": 1,
-            "description": "USR-15: sau trim 1–64 Unicode code point, không control character; lookup/uniqueness strip().casefold() theo USR-10. Giới hạn 64 áp dụng sau trim, không phải raw JSON string; không tự bỏ dấu/NFKC.",
+            "description": "Sau khi bỏ khoảng trắng ở hai đầu, username phải dài 1–64 Unicode code point và không chứa ký tự điều khiển. Tra cứu và kiểm tra trùng dùng strip().casefold(), giữ dấu và không chuẩn hóa NFKC.",
             "x-post-trim-min-length": 1,
             "x-post-trim-max-length": 64
           },
@@ -791,14 +1161,14 @@
             "minLength": 8,
             "maxLength": 128,
             "writeOnly": true,
-            "description": "USR-15: 8–128 Unicode code point; cho phép khoảng trắng, không trim/normalize/truncate; không bắt buộc tổ hợp ký tự. Không trả hoặc ghi log password/hash."
+            "description": "Password dài 8–128 Unicode code point. Giữ nguyên khoảng trắng và mọi ký tự, không chuẩn hóa, cắt ngắn hoặc bắt buộc tổ hợp ký tự. Backend không trả về hoặc ghi log password hay hash."
           }
         },
         "required": [
           "username",
           "password"
         ],
-        "description": "Closed object: unknown hoặc thiếu trường bắt buộc →422 VALIDATION_ERROR, không echo input. USR-15/18."
+        "description": "Trường lạ hoặc thiếu trường bắt buộc trả 422 VALIDATION_ERROR. Response lỗi không chứa giá trị đầu vào."
       },
       "LoginResponse": {
         "type": "object",
@@ -807,7 +1177,7 @@
           "access_token": {
             "type": "string",
             "minLength": 40,
-            "description": "Opaque secret chỉ trả tại login thành công; FE giữ bộ nhớ trang, reload cần login theo USR-15; không log token/Authorization."
+            "description": "Opaque token chỉ trả khi đăng nhập thành công. FE giữ token trong bộ nhớ trang và yêu cầu đăng nhập lại khi tải lại trang. Không ghi log token hoặc header Authorization."
           },
           "token_type": {
             "type": "string",
@@ -817,7 +1187,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "Z$",
-            "description": "USR-14: tuyệt đối login time + 3600s, now >= expires_at mất hiệu lực; không refresh/gia hạn hoặc reset qua restart."
+            "description": "Phiên hết hạn tại thời điểm đăng nhập cộng 3600 giây. Khi now >= expires_at, token mất hiệu lực. Thời hạn này cố định qua các request và lần khởi động lại."
           },
           "user": {
             "$ref": "#/components/schemas/User"
@@ -837,7 +1207,7 @@
           "username": {
             "type": "string",
             "minLength": 1,
-            "description": "USR-15: sau trim 1–64 Unicode code point, không control character; lookup/uniqueness strip().casefold() theo USR-10. Giới hạn 64 áp dụng sau trim, không phải raw JSON string; không tự bỏ dấu/NFKC.",
+            "description": "Sau khi bỏ khoảng trắng ở hai đầu, username phải dài 1–64 Unicode code point và không chứa ký tự điều khiển. Tra cứu và kiểm tra trùng dùng strip().casefold(), giữ dấu và không chuẩn hóa NFKC.",
             "x-post-trim-min-length": 1,
             "x-post-trim-max-length": 64
           },
@@ -846,7 +1216,7 @@
             "minLength": 8,
             "maxLength": 128,
             "writeOnly": true,
-            "description": "USR-15: 8–128 Unicode code point; cho phép khoảng trắng, không trim/normalize/truncate; không bắt buộc tổ hợp ký tự. Không trả hoặc ghi log password/hash."
+            "description": "Password dài 8–128 Unicode code point. Giữ nguyên khoảng trắng và mọi ký tự, không chuẩn hóa, cắt ngắn hoặc bắt buộc tổ hợp ký tự. Backend không trả về hoặc ghi log password hay hash."
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -857,7 +1227,7 @@
           "password",
           "role"
         ],
-        "description": "Closed object: unknown hoặc thiếu trường bắt buộc →422 VALIDATION_ERROR, không echo input. USR-15/18."
+        "description": "Trường lạ hoặc thiếu trường bắt buộc trả 422 VALIDATION_ERROR. Response lỗi không chứa giá trị đầu vào."
       },
       "RoleChangeRequest": {
         "type": "object",
@@ -870,7 +1240,7 @@
         "required": [
           "role"
         ],
-        "description": "USR-18: unknown/missing role →422; cùng role hợp lệ →200 không revoke; actual change vẫn bảo toàn Admin cuối và revoke toàn bộ phiên đích atomically."
+        "description": "Thiếu role, role không hợp lệ hoặc trường lạ trả 422. Gửi role hiện tại trả 200 và giữ nguyên các phiên. Đổi role phải bảo toàn Admin cuối cùng và thu hồi toàn bộ phiên của tài khoản đích trong cùng giao dịch."
       },
       "SettingsPatch": {
         "type": "object",
@@ -921,7 +1291,7 @@
           "expected_version"
         ],
         "minProperties": 2,
-        "description": "Admin-only. Atomic partial patch; omitted unchanged; null/unknown/missing required/empty/version-only →422. Ít nhất một setting ngoài expected_version. USR-18 same-value current-version →200 giữ values/metadata/version/sync, không notify; stale →409 trước xét no-op."
+        "description": "Chỉ Admin được cập nhật. Patch áp dụng trong một giao dịch và giữ nguyên các trường bỏ qua. Body phải có expected_version và ít nhất một setting. Null, trường lạ, thiếu trường bắt buộc, body rỗng hoặc chỉ có version trả 422. Version cũ trả 409 trước khi so sánh giá trị. Với version hiện tại và các giá trị không đổi, backend trả 200, giữ nguyên giá trị, metadata, version và trạng thái đồng bộ, không gửi thông báo."
       },
       "GatewaySync": {
         "type": "object",
@@ -967,11 +1337,7 @@
           "acknowledged_gateway_version",
           "last_ack_at"
         ],
-        "description": "TECH draft receipt representation pending G-GW/TBD-05; accepted saved-vs-received distinction USR-07. Not evidence of real Gateway agreement.",
-        "x-proposed": [
-          "TBD-05",
-          "PROP-004"
-        ]
+        "description": "Phiên bản đã lưu là cấu hình backend muốn gửi. SYNCED cho biết Gateway đã xác nhận phiên bản đó theo giao thức DRAFT-MOCK. Tích hợp với Gateway thật đang chờ xác nhận."
       },
       "SystemSettings": {
         "type": "object",
@@ -1112,6 +1478,649 @@
           "request_id"
         ],
         "description": "RFC 9457; không echo input, password, hash, Bearer, SQL/trace."
+      },
+      "Connection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ONLINE",
+              "OFFLINE",
+              "UNKNOWN"
+            ]
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "observed_at",
+          "last_seen"
+        ]
+      },
+      "Gateway": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "connection": {
+            "$ref": "#/components/schemas/Connection"
+          }
+        },
+        "required": [
+          "gateway_id",
+          "name",
+          "connection"
+        ]
+      },
+      "Device": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "FAN",
+              "SERVO",
+              "LED"
+            ]
+          },
+          "confirmed_state": {
+            "type": "string",
+            "enum": [
+              "ON",
+              "OFF",
+              "OPEN",
+              "CLOSED",
+              "UNKNOWN"
+            ]
+          },
+          "last_updated": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_command_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manual_override_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "device_id",
+          "gateway_id",
+          "name",
+          "type",
+          "confirmed_state",
+          "last_updated",
+          "last_command_id",
+          "manual_override_until"
+        ]
+      },
+      "GatewaysResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Gateway"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "DevicesResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "LatestSensorsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "max_sensor_age_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LatestSensor"
+            }
+          }
+        },
+        "required": [
+          "evaluated_at",
+          "max_sensor_age_seconds",
+          "items"
+        ]
+      },
+      "LatestSensor": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sensor_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "DHT11",
+              "LDR",
+              "REED"
+            ]
+          },
+          "quantities": {
+            "$ref": "#/components/schemas/LatestQuantities"
+          }
+        },
+        "required": [
+          "sensor_id",
+          "gateway_id",
+          "name",
+          "type",
+          "quantities"
+        ]
+      },
+      "LatestQuantities": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "temperature": {
+            "$ref": "#/components/schemas/LatestQuantity"
+          },
+          "humidity": {
+            "$ref": "#/components/schemas/LatestQuantity"
+          },
+          "light": {
+            "$ref": "#/components/schemas/LatestQuantity"
+          },
+          "door_open": {
+            "$ref": "#/components/schemas/LatestQuantity"
+          }
+        },
+        "required": [
+          "temperature",
+          "humidity",
+          "light",
+          "door_open"
+        ]
+      },
+      "LatestQuantity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "Cel",
+              "%",
+              "raw",
+              "state",
+              null
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Source"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "freshness": {
+            "type": "string",
+            "enum": [
+              "FRESH",
+              "STALE",
+              "NO_DATA",
+              "UNKNOWN"
+            ]
+          },
+          "freshness_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "FUTURE_CLOCK_ANOMALY",
+              null
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "MISSING",
+              "INVALID",
+              "UNKNOWN",
+              "NOT_APPLICABLE"
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuantityError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "source",
+          "freshness",
+          "freshness_reason",
+          "quality",
+          "error"
+        ]
+      },
+      "Source": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "measured_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        },
+        "required": [
+          "event_id",
+          "measured_at",
+          "received_at"
+        ]
+      },
+      "QuantityError": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "MISSING",
+              "INVALID"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "MISSING",
+              "NULL_VALUE",
+              "WRONG_TYPE",
+              "NON_FINITE",
+              "OUT_OF_RANGE",
+              "NON_INTEGER"
+            ]
+          }
+        },
+        "required": [
+          "source",
+          "quality",
+          "reason"
+        ]
+      },
+      "SensorLogsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/HistoryQuery"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorEvent"
+            },
+            "maxItems": 1000
+          },
+          "next_continuation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "query",
+          "items",
+          "next_continuation"
+        ]
+      },
+      "HistoryQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "gateway_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sensor_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "gateway_id",
+          "sensor_id",
+          "page_size"
+        ]
+      },
+      "SensorEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "event_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "sensor_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "measured_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "is_replay": {
+            "type": "boolean"
+          },
+          "quality_summary": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "PARTIAL",
+              "ALL_INVALID"
+            ]
+          },
+          "quantities": {
+            "$ref": "#/components/schemas/HistoryQuantities"
+          }
+        },
+        "required": [
+          "gateway_id",
+          "event_id",
+          "sensor_id",
+          "measured_at",
+          "received_at",
+          "is_replay",
+          "quality_summary",
+          "quantities"
+        ]
+      },
+      "HistoryQuantities": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "temperature": {
+            "$ref": "#/components/schemas/HistoryQuantity"
+          },
+          "humidity": {
+            "$ref": "#/components/schemas/HistoryQuantity"
+          },
+          "light": {
+            "$ref": "#/components/schemas/HistoryQuantity"
+          },
+          "door_open": {
+            "$ref": "#/components/schemas/HistoryQuantity"
+          }
+        },
+        "required": [
+          "temperature",
+          "humidity",
+          "light",
+          "door_open"
+        ]
+      },
+      "HistoryQuantity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "Cel",
+              "%",
+              "raw",
+              "state",
+              null
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "MISSING",
+              "INVALID",
+              "NOT_APPLICABLE"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "MISSING",
+                  "NULL_VALUE",
+                  "WRONG_TYPE",
+                  "NON_FINITE",
+                  "OUT_OF_RANGE",
+                  "NON_INTEGER"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "quality",
+          "reason"
+        ]
       }
     },
     "responses": {
@@ -1135,7 +2144,7 @@
         }
       },
       "Unauthorized": {
-        "description": "Sau các gate chống spam áp dụng: thiếu/sai/hết hạn/revoked session, kể cả logout →401 SESSION_INVALID; login credential sai dùng INVALID_CREDENTIALS. USR-14/18; WWW-Authenticate: Bearer cho SESSION_INVALID.",
+        "description": "Sau kiểm tra hạn mức, phiên thiếu, sai, hết hạn hoặc đã thu hồi trả 401 SESSION_INVALID với WWW-Authenticate: Bearer, kể cả khi logout. Sai thông tin đăng nhập trả INVALID_CREDENTIALS.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -1219,7 +2228,7 @@
         }
       },
       "Validation": {
-        "description": "422 VALIDATION_ERROR cho sai kiểu/miền/precision, field lạ/thiếu bắt buộc, PATCH rỗng hoặc chỉ expected_version; không echo input hoặc thay đổi một phần. USR-18; raw-number rules U1 giữ nguyên.",
+        "description": "422 VALIDATION_ERROR khi sai kiểu, miền giá trị, độ chính xác, có trường lạ, thiếu trường bắt buộc hoặc PATCH rỗng hay chỉ có expected_version. Backend kiểm tra token số gốc trong JSON, không trả lại giá trị đầu vào và không áp dụng một phần thay đổi.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -1238,7 +2247,7 @@
         }
       },
       "RateLimited": {
-        "description": "USR-16/17: vượt bất kỳ ngân sách áp dụng →429 RATE_LIMITED, không debit ngân sách nào/không kéo dài chặn/không side effect nghiệp vụ. Retry-After bắt buộc, làm tròn lên thời gian chờ mọi ngân sách đang áp dụng có chỗ nếu không có request mới. Xét IP/login trước auth; user budget trước RBAC/validation.",
+        "description": "Vượt bất kỳ hạn mức áp dụng nào trả 429 RATE_LIMITED. Request bị chặn không tiêu hao ngân sách, kéo dài thời gian chặn hoặc thay đổi dữ liệu nghiệp vụ. Retry-After bắt buộc, tính bằng số giây làm tròn lên đến khi tất cả hạn mức áp dụng đều có chỗ nếu không có request mới. Kiểm tra hạn mức IP và login trước xác thực, hạn mức user trước kiểm tra quyền và dữ liệu đầu vào.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -1280,17 +2289,16 @@
           },
           "Cache-Control": {
             "required": true,
-            "description": "USR-17: phản hồi giới hạn không được cache.",
+            "description": "Client và proxy không được cache phản hồi giới hạn.",
             "schema": {
               "type": "string",
               "const": "no-store"
             }
           }
-        },
-        "x-policy-status": "accepted-USR-16/17"
+        }
       },
       "Unavailable": {
-        "description": "503: ABUSE_CONTROL_UNAVAILABLE khi counter lỗi (fail closed trước nghiệp vụ, USR-17); SETUP_REQUIRED khi hệ thống mới chưa bootstrap; DATA_INTEGRITY_ERROR khi dữ liệu khởi tạo thiếu/hỏng hoặc bootstrap dở dang (USR-18), không seed/reset/sửa tự động; CONFIGURATION_ERROR khi env không phù hợp; STORAGE_UNAVAILABLE khi DB unavailable/hết retry.",
+        "description": "ABUSE_CONTROL_UNAVAILABLE khi bộ đếm lỗi, yêu cầu dừng trước xử lý nghiệp vụ. SETUP_REQUIRED khi DB mới chưa bootstrap. DATA_INTEGRITY_ERROR khi dữ liệu khởi tạo thiếu, hỏng hoặc bootstrap dở dang. Backend không tự seed, reset hoặc sửa dữ liệu. CONFIGURATION_ERROR khi cấu hình môi trường không hợp lệ. STORAGE_UNAVAILABLE khi DB không khả dụng hoặc hết số lần thử lại.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -1352,43 +2360,10 @@
   "x-contract-status": "draft-requires-FE-review",
   "x-strict-validation-note": "JSON Schema integer không phân biệt lexical 30/30.0. Trường x-strict-json-integer cần HTTP tests, schema-only validation không đủ.",
   "x-abuse-protection": {
-    "requirement": "FR-015",
-    "source": "CONST-01; USR-16/USR-17",
-    "scope": "All eight documented operations including accepted logout; login-only is insufficient.",
-    "policy_gate": "G-SPAM / TBD-07 — RESOLVED",
-    "unresolved": [],
-    "approved_thresholds": true,
+    "scope": "All documented operations share the existing budgets. Dashboard operations use global and reads.",
     "policy_reference": "x-abuse-policy"
   },
-  "x-policy-decisions": {
-    "G-ID": {
-      "status": "accepted",
-      "sources": [
-        "USR-14",
-        "USR-15"
-      ]
-    },
-    "G-SPAM": {
-      "status": "accepted",
-      "sources": [
-        "USR-16",
-        "USR-17"
-      ]
-    },
-    "G-EDGE": {
-      "status": "accepted",
-      "sources": [
-        "USR-18"
-      ]
-    }
-  },
   "x-abuse-policy": {
-    "sources": [
-      "FR-015",
-      "CONST-01",
-      "USR-16",
-      "USR-17"
-    ],
     "window_seconds": 60,
     "window_kind": "sliding",
     "topology": "one worker; in-memory atomic admission",
@@ -1419,7 +2394,7 @@
     ],
     "blocked": "429 RATE_LIMITED; mandatory Retry-After ceil seconds until all currently applicable budgets have room absent new traffic; no budget debit or block extension; no business side effects",
     "admitted_failures": "Count applicable budgets even if subsequent authorization, validation or business processing fails. Invalid authentication counts IP/login; no user budget without a valid identity.",
-    "restart": "Reset only counters; renewed budget before 60s explicitly accepted USR-17; persistent settings and sessions unchanged",
+    "restart": "Restarting the worker resets the in-memory counters and immediately restores the full budgets, even within the same 60-second window. Settings and sessions persist.",
     "unavailable": "503 ABUSE_CONTROL_UNAVAILABLE, fail closed",
     "client": "No automatic replay or cache of blocked requests; independent of FE debounce; never auto-change expected_version",
     "ip_source": "Connection peer after trusted-proxy handling; never trust forwarded IP headers from untrusted clients"

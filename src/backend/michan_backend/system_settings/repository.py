@@ -3,26 +3,17 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import Integer, exists, inspect, select, text, type_coerce, update
+from sqlalchemy import Integer, exists, select, type_coerce, update
+from sqlalchemy.exc import DataError
 
-from michan_backend.common.db import MutationGuard, DataIntegrityError
-from michan_backend.common.errors import Problem
 from michan_backend.common.clock import utc_rfc3339
-from michan_backend.identity.models import User, AuthSession
-from .models import SystemSettings, GatewaySyncState
+from michan_backend.common.db import DataIntegrityError, MutationGuard
+from michan_backend.common.errors import Problem
+from michan_backend.common.schema import check_schema
+from michan_backend.identity.models import AuthSession, User
+
 from .gateway_port import GatewaySnapshot
-
-SCHEMA_HEAD = "0001_identity_settings"
-REQUIRED_TABLES = {"mutation_guard", "users", "auth_sessions", "system_settings",
-                   "gateway_sync_state", "alembic_version"}
-
-
-def check_schema(session):
-    if not REQUIRED_TABLES.issubset(inspect(session.connection()).get_table_names()):
-        raise DataIntegrityError()
-    versions = session.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
-    if versions != [SCHEMA_HEAD]:
-        raise Problem("CONFIGURATION_ERROR")
+from .models import GatewaySyncState, SystemSettings
 
 
 def read_snapshot(session, gateway_id):
@@ -38,9 +29,10 @@ def read_snapshot(session, gateway_id):
     statement = select(*columns).select_from(
         m.outerjoin(s, m.c.guard_id == s.c.settings_id).outerjoin(g, s.c.settings_id == g.c.settings_id)
     ).where(m.c.guard_id == 1)
+    result = session.execute(statement)
     try:
-        row = session.execute(statement).mappings().one_or_none()
-    except (ValueError, TypeError, OverflowError):
+        row = result.mappings().one_or_none()
+    except (ValueError, TypeError, OverflowError, DataError):
         raise DataIntegrityError() from None
     if row is None:
         raise DataIntegrityError()
@@ -110,7 +102,7 @@ def public_settings(row):
 
 def conditional_update(session, row, values, actor_id, now):
     new_version = row["settings_version"] + 1
-    metadata = dict(settings_version=new_version, updated_by=actor_id, updated_at=now)
+    metadata = {"settings_version": new_version, "updated_by": actor_id, "updated_at": now}
     result = session.execute(update(SystemSettings).where(
         SystemSettings.settings_id == 1, SystemSettings.settings_version == row["settings_version"]
     ).values(**values, **metadata))
@@ -132,7 +124,7 @@ def gateway_snapshot(row):
     return GatewaySnapshot(
         type="settings.snapshot", schema_version=1, gateway_id=row["gateway_id"],
         config_version=row["desired_gateway_version"],
-        settings=dict(automation_mode=row["automation_mode"], temperature_threshold=temperature),
+        settings={"automation_mode": row["automation_mode"], "temperature_threshold": temperature},
     )
 
 

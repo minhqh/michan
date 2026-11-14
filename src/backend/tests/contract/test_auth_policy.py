@@ -1,17 +1,18 @@
-"""T015 smoke evidence only; T019/T059 add real auth/limiter routes later."""
+"""HTTP admission, authentication, CORS and error responses."""
 import json
 from pathlib import Path
 
+import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ConfigDict
-import pytest
 from sqlalchemy import event
 
 from michan_backend.common.db import DataIntegrityError, StorageUnavailable
 from michan_backend.common.errors import CODES, Problem
 from michan_backend.main import require_abuse_control
+from tests.auth_support import bearer, business_snapshot, login
 
 ORIGIN = "http://localhost:5173"
 SPEC = Path(__file__).resolve().parents[2] / "contracts/openapi.json"
@@ -21,8 +22,7 @@ SPEC = Path(__file__).resolve().parents[2] / "contracts/openapi.json"
 def probe_app(app_factory):
     app = app_factory()
     app.state.probe_calls = 0
-    # Deliberate fault only for the foundation's unavailable-wiring probe.
-    # Real-route tests below construct a separate app with the real controller.
+    # Simulate a missing limiter to exercise fail-closed admission.
     app.state.abuse_control = None
 
     @app.api.api_route("/probe", methods=["GET", "POST", "PATCH"])
@@ -67,7 +67,7 @@ def probe_app(app_factory):
 
 
 @pytest.mark.parametrize("method", ["GET", "POST", "PATCH"])
-def test_foundation_preflight_has_no_business_or_database_effect(probe_app, db_engine, method):
+def test_preflight_has_no_business_or_database_effect(probe_app, db_engine, method):
     statements = []
     def observe(conn, cursor, statement, parameters, context, many):
         statements.append(statement)
@@ -94,7 +94,7 @@ def test_foundation_preflight_has_no_business_or_database_effect(probe_app, db_e
     {"Access-Control-Request-Method": "DELETE"},
     {"Access-Control-Request-Headers": "X-Unsupported"},
 ])
-def test_foundation_invalid_preflight(probe_app, changes):
+def test_invalid_preflight_rejects_before_dispatch(probe_app, changes):
     with TestClient(probe_app) as client:
         response = client.options("/probe", headers={
             "Origin": ORIGIN, "Access-Control-Request-Method": "GET", **changes,
@@ -104,7 +104,7 @@ def test_foundation_invalid_preflight(probe_app, changes):
 
 
 @pytest.mark.parametrize("code", list(CODES))
-def test_foundation_problem_contract_and_cors(probe_app, code):
+def test_problem_response_matches_contract_and_cors(probe_app, code):
     with TestClient(probe_app) as client:
         response = client.get("/problem/" + code + "?password=sentinel-query", headers={
             "Origin": ORIGIN, "Authorization": "Bearer sentinel-bearer",
@@ -127,7 +127,7 @@ def test_foundation_problem_contract_and_cors(probe_app, code):
         assert response.headers["www-authenticate"] == "Bearer"
 
 
-def test_foundation_unexpected_failure_is_safe_even_in_logs(probe_app, caplog):
+def test_unexpected_failure_redacts_response_and_logs(probe_app, caplog):
     # Default raise_server_exceptions=True verifies the boundary consumes the
     # already-rendered safe 500, instead of letting Uvicorn dump its traceback.
     with TestClient(probe_app) as client:
@@ -149,7 +149,7 @@ def test_foundation_unexpected_failure_is_safe_even_in_logs(probe_app, caplog):
     ("/admission", "ABUSE_CONTROL_UNAVAILABLE"),
     ("/database-error", "STORAGE_UNAVAILABLE"),
 ])
-def test_foundation_failure_wiring(probe_app, path, code):
+def test_unavailable_dependencies_return_service_errors(probe_app, path, code):
     with TestClient(probe_app) as client:
         response = client.get(path, headers={"Origin": ORIGIN})
     assert response.status_code == 503
@@ -162,7 +162,7 @@ def test_foundation_failure_wiring(probe_app, path, code):
     (b'{"sentinel-password": "sentinel-value"}', 422, "VALIDATION_ERROR"),
     (b'{"username": ["sentinel-password"]}', 422, "VALIDATION_ERROR"),
 ])
-def test_foundation_validation_does_not_echo_input(probe_app, body, status, code):
+def test_validation_does_not_echo_input(probe_app, body, status, code):
     with TestClient(probe_app) as client:
         response = client.post("/validation", content=body, headers={"Content-Type": "application/json"})
     assert response.status_code == status
@@ -179,26 +179,25 @@ def test_cors_does_not_block_non_browser_clients(probe_app):
     assert probe_app.state.probe_calls == 2
 
 
-def test_production_factory_mounts_identity_settings_and_does_not_seed(app_factory, db_engine):
+def test_production_factory_mounts_identity_settings_catalog_and_does_not_seed(app_factory, db_engine):
     app = app_factory()
     assert set(app.api.openapi()["paths"]) == {
         "/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/auth/logout",
-        "/api/v1/users", "/api/v1/users/{user_id}/role", "/api/v1/system-settings"}
+        "/api/v1/users", "/api/v1/users/{user_id}/role", "/api/v1/system-settings",
+        "/api/v1/gateways", "/api/v1/devices", "/api/v1/sensors/latest", "/api/v1/sensor-logs"}
     assert app.state.abuse_control.snapshot() == {}
     with TestClient(app) as client:
-        for path in ("/api/v1/system-settings",):
+        for path in ("/api/v1/system-settings", "/api/v1/gateways", "/api/v1/devices"):
             assert client.get(path).status_code == 401
         response = client.post("/api/v1/auth/login", json={"username": "Minh", "password": "test-pass"})
         assert response.status_code == 503 and response.json()["code"] == "SETUP_REQUIRED"
     from sqlalchemy import select
+
     from michan_backend.identity.models import User
     from michan_backend.system_settings.models import SystemSettings
     with db_engine.connect() as conn:
         assert conn.execute(select(User)).first() is None
         assert conn.execute(select(SystemSettings)).first() is None
-
-# US1 real-route coverage. Probe tests above remain foundation-only evidence.
-from tests.auth_support import PASSWORD, bearer, login, business_snapshot
 
 
 def test_real_login_throttle_counts_failures_before_validation(auth_client, auth_app, db_engine, fake_clock):
@@ -348,19 +347,19 @@ def test_settings_routes_require_authentication(auth_client):
 
 def test_real_admission_counts_forbidden_after_verified_identity(auth_app, auth_client, accounts, db_engine):
     from fastapi import Request
+
     from michan_backend.identity.router import admit_request
-    @auth_app.api.get("/us1-rbac-probe")
+    @auth_app.api.get("/admin-read-probe")
     async def restricted(request: Request):
         await admit_request(request, "listUsers", allowed_roles={"ADMIN"})
         return {"ok": True}
-    # A test-only boundary probe, not implementation/acceptance of GET /users.
     token = login(auth_client, "Nhà")["access_token"]
     before = business_snapshot(db_engine)
     for _ in range(120):
-        response = auth_client.get("/us1-rbac-probe", headers={**bearer(token), "Origin": ORIGIN})
+        response = auth_client.get("/admin-read-probe", headers={**bearer(token), "Origin": ORIGIN})
         assert response.status_code == 403
         assert response.headers["access-control-allow-origin"] == ORIGIN
-    assert auth_client.get("/us1-rbac-probe", headers=bearer(token)).status_code == 429
+    assert auth_client.get("/admin-read-probe", headers=bearer(token)).status_code == 429
     assert business_snapshot(db_engine) == before
     assert len(auth_app.state.abuse_control.snapshot()[("reads", accounts["home"])]) == 120
 

@@ -3,7 +3,10 @@ from contextlib import contextmanager
 from threading import RLock
 
 from michan_backend.system_settings.gateway_port import (
-    GatewayConnectionContext, GatewaySettingsPort, GatewaySnapshot, InvalidGatewayConnection,
+    GatewayConnectionContext,
+    GatewaySettingsPort,
+    GatewaySnapshot,
+    InvalidGatewayConnection,
 )
 
 
@@ -26,12 +29,12 @@ class FakeGateway:
     def receipt(self):
         if self.persisted is None:
             raise ValueError("No persisted mock configuration")
-        return dict(type="settings.applied", schema_version=1,
-                    gateway_id=self.persisted.gateway_id, config_version=self.persisted.config_version)
+        return {"type": "settings.applied", "schema_version": 1,
+                    "gateway_id": self.persisted.gateway_id, "config_version": self.persisted.config_version}
 
 
 class FakeGatewayAdapter:
-    # Proposed 5-second trigger exists only here. No scheduler or socket.
+    # The fake retries after five seconds when driven by the test clock.
     RETRY_NS = 5_000_000_000
 
     def __init__(self, gateway_id, gateway, clock):

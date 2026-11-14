@@ -8,6 +8,7 @@ from starlette.responses import JSONResponse
 
 from michan_backend.common.errors import Problem, problem_responses
 from michan_backend.identity.router import admit_request
+
 from .schemas import SettingsPatch, SettingsResponse
 
 router = APIRouter(prefix="/api/v1/system-settings", tags=["settings"])
@@ -39,7 +40,7 @@ async def read_patch(request):
             responses=problem_responses(401,429,500,503),
             openapi_extra={"security":[{"BearerSession":[]}]})
 async def get_settings(request: Request):
-    principal, token = await admit_request(request, "readSystemSettings")
+    _principal, token = await admit_request(request, "readSystemSettings")
     data = await run_in_threadpool(request.app.state.settings_service.read, token)
     return JSONResponse(data, headers={"Cache-Control":"no-store"})
 
@@ -49,7 +50,7 @@ async def get_settings(request: Request):
               openapi_extra={"security":[{"BearerSession":[]}], "requestBody":{
                   "required":True, "content":{"application/json":{"schema":SettingsPatch.model_json_schema()}}}})
 async def patch_settings(request: Request):
-    principal, token = await admit_request(request, "patchSystemSettings", allowed_roles={"ADMIN"})
+    _principal, token = await admit_request(request, "patchSystemSettings", allowed_roles={"ADMIN"})
     body = await read_patch(request)
     data = await run_in_threadpool(request.app.state.settings_service.patch, token, body)
     return JSONResponse(data, headers={"Cache-Control":"no-store"})

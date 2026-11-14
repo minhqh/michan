@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from tests.auth_support import PASSWORD, bearer, login, business_snapshot
+from tests.auth_support import PASSWORD, bearer, business_snapshot, login
 from tests.contract.test_auth_api import validate_response
 
 
@@ -143,7 +143,8 @@ def test_user_writes_share_logout_budget_and_block_real_create_role(auth_client,
 @pytest.mark.parametrize("operation", ["list", "create", "role"])
 def test_users_concurrent_requests_cannot_exceed_remaining_budget(auth_app, auth_client, accounts, db_engine, operation):
     from fastapi.testclient import TestClient
-    from sqlalchemy import select, func
+    from sqlalchemy import func, select
+
     from michan_backend.identity.models import User
     token = login(auth_client)["access_token"]
     budget = 120 if operation == "list" else 20

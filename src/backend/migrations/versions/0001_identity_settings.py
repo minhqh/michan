@@ -1,6 +1,6 @@
-"""Identity/settings foundation, no credentials or business defaults."""
-from alembic import context, op
+"""Create the identity and settings tables without seeding credentials or settings."""
 import sqlalchemy as sa
+from alembic import context, op
 
 revision = "0001_identity_settings"
 down_revision = None

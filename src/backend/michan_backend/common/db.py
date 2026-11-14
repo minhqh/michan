@@ -1,9 +1,19 @@
 """Portable database primitives. A write callback must revalidate under the guard."""
-from datetime import UTC, datetime
+import re
 import sqlite3
-from typing import Callable, TypeVar
+from collections.abc import Callable
+from datetime import UTC, datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Integer, MetaData, create_engine, event, update
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    Integer,
+    MetaData,
+    create_engine,
+    event,
+    update,
+)
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.types import TypeDecorator
@@ -37,6 +47,31 @@ class UTCDateTime(TypeDecorator):
 
     def process_result_value(self, value, dialect):
         return None if value is None else value.replace(tzinfo=UTC)
+
+    def result_processor(self, dialect, coltype):
+        convert = super().result_processor(dialect, coltype)
+        if dialect.name != "sqlite":
+            return convert
+
+        def decode_sqlite(value):
+            # Check the original text before SQLite's permissive datetime parser
+            # discards date-only precision or the UTC decorator replaces an offset.
+            # sqlite3 and SQLAlchemy historically write naive seconds with an
+            # optional fraction of up to six digits.
+            if value is not None and (
+                not isinstance(value, str)
+                or re.fullmatch(
+                    r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?",
+                    value,
+                ) is None
+            ):
+                raise DataIntegrityError()
+            try:
+                return convert(value)
+            except (ValueError, TypeError, OverflowError):
+                raise DataIntegrityError() from None
+
+        return decode_sqlite
 
 
 class MutationGuard(Base):
@@ -113,20 +148,17 @@ def transient_lock_error(error: DBAPIError) -> bool:
     return getattr(original, "sqlstate", None) in {"40P01", "40001", "55P03"}
 
 
-T = TypeVar("T")
-
-
 class _NoMutation(Exception):
     def __init__(self, result):
         self.result = result
 
 
-def without_mutation(result: T) -> T:
+def without_mutation[T](result: T) -> T:
     """Return a successful no-op via rollback, including the guard increment."""
     raise _NoMutation(result)
 
 
-def write_transaction(factory: sessionmaker, operation: Callable[[Session], T], *, max_attempts: int = 3) -> T:
+def write_transaction[T](factory: sessionmaker, operation: Callable[[Session], T], *, max_attempts: int = 3) -> T:
     """Retry the entire fresh transaction, never a partially executed statement.
 
     Callbacks must revalidate session/role/version on every invocation and must

@@ -1,13 +1,13 @@
 """Exercise the quickstart against two separate Uvicorn processes on one test database."""
-from contextlib import contextmanager
 import json
 import os
-from pathlib import Path
 import re
 import secrets
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
+from pathlib import Path
 
 import httpx
 import pytest

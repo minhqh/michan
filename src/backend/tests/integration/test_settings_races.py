@@ -2,15 +2,14 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
 
 import pytest
-
 from fastapi.testclient import TestClient
 from sqlalchemy import update
-from sqlalchemy.exc import OperationalError, DBAPIError
+from sqlalchemy.exc import DBAPIError
 
 from michan_backend.common.db import MutationGuard
-from tests.auth_support import login, bearer, business_snapshot
-from tests.settings_support import PATH, get_settings, patch
+from tests.auth_support import business_snapshot, login
 from tests.contract.test_users_api import change
+from tests.settings_support import get_settings, patch
 
 
 def test_two_admins_same_version_only_one_wins(auth_app, auth_client, accounts, db_engine):

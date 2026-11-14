@@ -1,7 +1,7 @@
 """Credential primitives, with no database or transport side effects."""
-from hashlib import sha256
 import secrets
 import unicodedata
+from hashlib import sha256
 
 from pwdlib import PasswordHash
 from pwdlib.exceptions import UnknownHashError
@@ -13,7 +13,7 @@ _password_hash = PasswordHash.recommended()
 
 def display_username(value: str) -> str:
     if not isinstance(value, str):
-        raise ValueError("Username must be text")
+        raise ValueError("Username must be text")  # noqa: TRY004 - Input validators expose ValueError for invalid usernames.
     value = value.strip()
     if not 1 <= len(value) <= 64 or any(unicodedata.category(c) in {"Cc", "Cs"} for c in value):
         raise ValueError("Invalid username")

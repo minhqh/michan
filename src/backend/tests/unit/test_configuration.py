@@ -84,7 +84,7 @@ def test_clocks_have_independent_axes_and_utc_wire_format():
     assert clock.monotonic_ns() == 60_000_000_000
     assert utc_rfc3339(datetime(2026, 1, 1, 7, tzinfo=timezone(timedelta(hours=7)))) == "2026-01-01T00:00:00Z"
     with pytest.raises(ValueError):
-        utc_rfc3339(datetime(2026, 1, 1))
+        utc_rfc3339(datetime(2026, 1, 1))  # noqa: DTZ001 - Exercise rejection of a naive datetime.
     real = SystemClock()
     assert real.utcnow().tzinfo == UTC
     assert real.monotonic_ns() <= real.monotonic_ns()

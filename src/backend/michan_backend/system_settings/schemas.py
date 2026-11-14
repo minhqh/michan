@@ -1,10 +1,19 @@
 """Exact JSON-number validation; float is never accepted at the input boundary."""
-from decimal import Decimal
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, BeforeValidator, WithJsonSchema, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    WithJsonSchema,
+    model_validator,
+)
 
 FIELDS = ("automation_mode", "temperature_threshold", "away_mode", "confirm_override_enabled",
           "max_sensor_age_seconds", "suggestion_ttl_seconds")
@@ -16,7 +25,7 @@ def temperature_tenths(value) -> int:
     decimal = Decimal(value) if type(value) is int else value
     if not decimal.is_finite() or decimal < Decimal(0) or decimal > Decimal(50):
         raise ValueError("Temperature is outside range")
-    sign, digits, exponent = decimal.as_tuple()
+    _sign, digits, exponent = decimal.as_tuple()
     if not any(digits):
         return 0
     digits = list(digits)

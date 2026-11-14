@@ -2,14 +2,20 @@
 import logging
 
 from pydantic import ValidationError
-from michan_backend.common.db import write_transaction, without_mutation
+
+from michan_backend.common.db import without_mutation, write_transaction
 from michan_backend.common.errors import Problem
 from michan_backend.identity.repository import valid_session
 from michan_backend.identity.security import token_digest
+
 from . import repository
 from .gateway_port import (
-    GatewayAdapterPort, GatewayConnectionContext, GatewayReceipt, GatewaySnapshot,
-    InvalidGatewayConnection, ReceiptResult,
+    GatewayAdapterPort,
+    GatewayConnectionContext,
+    GatewayReceipt,
+    GatewaySnapshot,
+    InvalidGatewayConnection,
+    ReceiptResult,
 )
 
 
@@ -20,14 +26,14 @@ class SettingsService:
 
     def read(self, token):
         with self.sessions() as session:
-            auth, user = valid_session(session, token_digest(token), self.clock.utcnow())
+            _auth, user = valid_session(session, token_digest(token), self.clock.utcnow())
             if user.role not in {"HOME_USER","ADMIN"}:
                 raise Problem("FORBIDDEN")
             return repository.public_settings(repository.read_snapshot(session, self.config.gateway_id))
 
     def patch(self, token, changes):
         def apply(session):
-            auth, actor = valid_session(session, token_digest(token), self.clock.utcnow())
+            _auth, actor = valid_session(session, token_digest(token), self.clock.utcnow())
             if actor.role != "ADMIN":
                 raise Problem("FORBIDDEN")
             row = repository.read_snapshot(session, self.config.gateway_id)
@@ -45,7 +51,7 @@ class SettingsService:
         if projection_changed and self.gateway_port is not None:
             try:
                 self.gateway_port.notify_settings_available(self.config.gateway_id)
-            except Exception:
+            except Exception:  # noqa: BLE001 - A failed adapter hint must not invalidate the committed settings.
                 # The durable desired version drives recovery after a lost hint.
                 logging.getLogger("michan_backend").warning("Gateway settings notification unavailable")
         return result

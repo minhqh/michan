@@ -1,6 +1,6 @@
 """Safe Problem Details. Only public, constant messages cross the boundary."""
-from http import HTTPStatus
 import logging
+from http import HTTPStatus
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -34,6 +34,7 @@ CODES = {
 ISSUE_CODES = {"required", "invalid_type", "out_of_range", "invalid_precision",
                "invalid_value", "unknown_field", "empty_patch"}
 PUBLIC_FIELDS = {
+    "gateway_id", "sensor_id", "from", "to", "page_size", "continuation",
     "body", "query", "path", "username", "password", "role", "user_id", "limit", "offset",
     "expected_version", "automation_mode", "temperature_threshold", "away_mode",
     "confirm_override_enabled", "max_sensor_age_seconds", "suggestion_ttl_seconds",

@@ -1,19 +1,25 @@
-"""T013: migration/transaction infrastructure, shared by both engine runs."""
+"""Migration and transaction behavior on SQLite and PostgreSQL."""
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta, timezone
-import time
 
+import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-import pytest
-from sqlalchemy import DateTime, bindparam, event, inspect, insert, select, text, update
+from sqlalchemy import DateTime, bindparam, event, insert, inspect, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError, StatementError
 
 from michan_backend.common.db import (
-    Base, DataIntegrityError, MutationGuard, StorageUnavailable,
-    create_database_engine, session_factory, transient_lock_error,
-    without_mutation, write_transaction,
+    Base,
+    DataIntegrityError,
+    MutationGuard,
+    StorageUnavailable,
+    create_database_engine,
+    session_factory,
+    transient_lock_error,
+    without_mutation,
+    write_transaction,
 )
 from michan_backend.identity.models import AuthSession, User
 from michan_backend.system_settings.models import GatewaySyncState, SystemSettings
@@ -32,14 +38,14 @@ def user_values(**changes):
 def populated(db_engine):
     with db_engine.begin() as conn:
         conn.execute(insert(User), user_values())
-        conn.execute(insert(AuthSession), dict(session_id="session-1", user_id="user-1",
-                     token_hash="a" * 64, created_at=NOW, expires_at=NOW + timedelta(hours=1)))
-        conn.execute(insert(SystemSettings), dict(settings_id=1, automation_mode="Suggest",
-                     temperature_threshold_tenths=320, away_mode=False, confirm_override_enabled=True,
-                     max_sensor_age_seconds=30, suggestion_ttl_seconds=60,
-                     settings_version=1, updated_by="user-1", updated_at=NOW))
-        conn.execute(insert(GatewaySyncState), dict(settings_id=1, gateway_id="test-gateway",
-                     desired_gateway_version=1))
+        conn.execute(insert(AuthSession), {"session_id": "session-1", "user_id": "user-1",
+                     "token_hash": "a" * 64, "created_at": NOW, "expires_at": NOW + timedelta(hours=1)})
+        conn.execute(insert(SystemSettings), {"settings_id": 1, "automation_mode": "Suggest",
+                     "temperature_threshold_tenths": 320, "away_mode": False, "confirm_override_enabled": True,
+                     "max_sensor_age_seconds": 30, "suggestion_ttl_seconds": 60,
+                     "settings_version": 1, "updated_by": "user-1", "updated_at": NOW})
+        conn.execute(insert(GatewaySyncState), {"settings_id": 1, "gateway_id": "test-gateway",
+                     "desired_gateway_version": 1})
     return db_engine
 
 
@@ -89,44 +95,50 @@ def test_migration_schema_matches_models_and_only_seeds_guard(db_engine):
 ])
 def test_field_constraints_enforced_by_database(populated, table, field, value):
     # Literal SQL deliberately bypasses DTO/ORM coercion for DB constraint evidence.
-    with pytest.raises(DBAPIError):
-        with populated.begin() as conn:
-            statement = text(f"UPDATE {table} SET {field} = :value")
-            if isinstance(value, datetime):
-                statement = statement.bindparams(bindparam("value", type_=DateTime()))
-            conn.execute(statement, {"value": value})
+    with pytest.raises(DBAPIError), populated.begin() as conn:
+        statement = text(f"UPDATE {table} SET {field} = :value")
+        if isinstance(value, datetime):
+            statement = statement.bindparams(bindparam("value", type_=DateTime()))
+        conn.execute(statement, {"value": value})
 
 
 NOT_NULL_FIELDS = [
     (table.name, col.name)
-    for table in Base.metadata.sorted_tables for col in table.c
+    for table in (MutationGuard.__table__, User.__table__, AuthSession.__table__,
+                  SystemSettings.__table__, GatewaySyncState.__table__) for col in table.c
     if not col.nullable and not col.primary_key
 ]
 
 
 @pytest.mark.parametrize(("table", "field"), NOT_NULL_FIELDS)
 def test_required_columns_reject_null(populated, table, field):
-    with pytest.raises(IntegrityError):
-        with populated.begin() as conn:
-            conn.execute(text(f"UPDATE {table} SET {field} = NULL"))
+    with pytest.raises(IntegrityError), populated.begin() as conn:
+        conn.execute(text(f"UPDATE {table} SET {field} = NULL"))
 
 
 def test_unique_fk_and_binary_username(populated):
-    with pytest.raises(IntegrityError):
-        with populated.begin() as conn:
-            values = user_values()
-            values["user_id"] = "other"
-            conn.execute(insert(User), values)
-    with pytest.raises(IntegrityError):
-        with populated.begin() as conn:
-            conn.execute(insert(AuthSession), dict(session_id="other", user_id="user-1",
-                         token_hash="a" * 64, created_at=NOW, expires_at=NOW + timedelta(seconds=1)))
-    with pytest.raises(IntegrityError):
-        with populated.begin() as conn:
-            conn.execute(text("DELETE FROM users WHERE user_id='user-1'"))
-    with pytest.raises(IntegrityError):
-        with populated.begin() as conn:
-            conn.execute(text("DELETE FROM system_settings WHERE settings_id=1"))
+    with pytest.raises(IntegrityError), populated.begin() as conn:
+        values = user_values()
+        values["user_id"] = "other"
+        conn.execute(insert(User), values)
+    with (
+        pytest.raises(IntegrityError),
+        populated.begin() as conn,
+    ):
+        conn.execute(
+            insert(AuthSession),
+            {
+                "session_id": "other",
+                "user_id": "user-1",
+                "token_hash": "a" * 64,
+                "created_at": NOW,
+                "expires_at": NOW + timedelta(seconds=1),
+            },
+        )
+    with pytest.raises(IntegrityError), populated.begin() as conn:
+        conn.execute(text("DELETE FROM users WHERE user_id='user-1'"))
+    with pytest.raises(IntegrityError), populated.begin() as conn:
+        conn.execute(text("DELETE FROM system_settings WHERE settings_id=1"))
     with populated.begin() as conn:
         values = user_values()
         values.update(user_id="accented", username="Mình", username_normalized="mình")
@@ -148,9 +160,8 @@ def test_utc_round_trip_and_no_implicit_local_time(populated):
     with session_factory(populated)() as session:
         assert session.get(User, "user-1").created_at == NOW
         assert session.get(User, "user-1").created_at.tzinfo == UTC
-    with pytest.raises(StatementError):
-        with populated.begin() as conn:
-            conn.execute(update(User).values(created_at=NOW.replace(tzinfo=None)))
+    with pytest.raises(StatementError), populated.begin() as conn:
+        conn.execute(update(User).values(created_at=NOW.replace(tzinfo=None)))
 
 
 def test_guard_first_statement_rollback_and_noop(db_engine, db_sessions):
@@ -233,9 +244,16 @@ def test_lock_retry_exhaustion_is_bounded(db_engine, db_sessions):
 
 
 def test_failure_after_guard_rolls_back_everything(db_engine, db_sessions, database_fault):
-    with database_fault(lambda sql: sql.startswith("INSERT INTO users"), lambda: RuntimeError("injected")):
-        with pytest.raises(RuntimeError):
-            write_transaction(db_sessions, lambda session: session.execute(insert(User), user_values()))
+    with (
+        database_fault(
+            lambda sql: sql.startswith("INSERT INTO users"),
+            lambda: RuntimeError("injected"),
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        write_transaction(
+            db_sessions, lambda session: session.execute(insert(User), user_values())
+        )
     with db_engine.connect() as conn:
         assert conn.execute(select(MutationGuard.revision)).scalar_one() == 0
         assert conn.execute(select(User)).first() is None

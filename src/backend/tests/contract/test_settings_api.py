@@ -4,9 +4,9 @@ from threading import Barrier
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.auth_support import bearer, login, business_snapshot
-from tests.settings_support import PATH, DEFAULTS, get_settings, patch
+from tests.auth_support import bearer, business_snapshot, login
 from tests.contract.test_auth_api import validate_response
+from tests.settings_support import DEFAULTS, PATH, get_settings, patch
 
 
 def test_get_and_partial_patch_contract(auth_client, accounts, fake_clock):

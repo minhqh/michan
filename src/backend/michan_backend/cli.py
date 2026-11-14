@@ -1,4 +1,4 @@
-"""Internal bootstrap only. No credentials accepted as command-line arguments."""
+"""Internal deployer commands. Bootstrap credentials use the existing hidden input."""
 import argparse
 import getpass
 import sys
@@ -10,25 +10,44 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .common.clock import SystemClock
 from .common.config import Settings
-from .common.db import create_database_engine, session_factory, DataIntegrityError, StorageUnavailable
+from .common.db import (
+    DataIntegrityError,
+    StorageUnavailable,
+    create_database_engine,
+    session_factory,
+)
 from .common.errors import Problem
 from .identity.service import IdentityService
 
 
 def main(argv=None, *, settings=None, engine=None):
     parser = argparse.ArgumentParser(prog="michan-backend")
-    parser.add_argument("command", choices=["bootstrap-admin"])
+    parser.add_argument("command", choices=["bootstrap-admin", "provision-dashboard"])
     # Do not echo unrecognized argv, which may contain a pasted credential.
     args = list(sys.argv[1:] if argv is None else argv)
     if args in (["--help"], ["-h"]):
         parser.print_help()
         return 0
-    if args != ["bootstrap-admin"]:
-        print("Usage: python -m michan_backend.cli bootstrap-admin", file=sys.stderr)
+    provision = len(args) == 3 and args[:2] == ["provision-dashboard", "--file"]
+    if args != ["bootstrap-admin"] and not provision:
+        print("Usage: python -m michan_backend.cli bootstrap-admin | provision-dashboard --file MANIFEST", file=sys.stderr)
         return 2
     owns_engine = engine is None
     try:
         settings = settings if settings is not None else Settings()
+        if provision:
+            from pathlib import Path
+
+            from .dashboard.canonical import strict_json
+            from .dashboard.service import DashboardService
+            try:
+                value = strict_json(Path(args[2]).read_bytes())
+            except (OSError, UnicodeError):
+                raise ValueError("Invalid manifest file") from None
+            engine = engine if engine is not None else create_database_engine(settings)
+            result = DashboardService(session_factory(engine), SystemClock(), settings).provision(value)
+            print(result)
+            return 1 if result == "CATALOG_CONFLICT" else 0
         username = settings.bootstrap_admin_username
         if username is None:
             username = input("Initial Admin username: ")
@@ -47,7 +66,7 @@ def main(argv=None, *, settings=None, engine=None):
         print("Admin created." if created else "Already initialized.")
         return 0
     except (ValidationError, SettingsError, ValueError):
-        print("Invalid configuration or credential input.", file=sys.stderr)
+        print("VALIDATION_ERROR" if provision else "Invalid configuration or credential input.", file=sys.stderr)
         return 2
     except Problem as error:
         print(error.code, file=sys.stderr)
@@ -64,7 +83,7 @@ def main(argv=None, *, settings=None, engine=None):
     except getpass.GetPassWarning:
         print("A hidden password prompt is unavailable; use private environment injection.", file=sys.stderr)
         return 1
-    except Exception:
+    except Exception:  # noqa: BLE001 - Keep unexpected bootstrap errors and credentials off stderr.
         print("Bootstrap failed.", file=sys.stderr)
         return 1
     finally:

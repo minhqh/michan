@@ -30,8 +30,30 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     bootstrap_admin_username: str | None = Field(default=None, repr=False)
     bootstrap_admin_password: SecretStr | None = Field(default=None, repr=False)
-
     gateway_credential: SecretStr | None = Field(default=None, repr=False)
+
+    nlp_url: str | None = None
+    nlp_timeout_seconds: float = Field(default=2.0, gt=0, le=10)
+    ai_credential: SecretStr | None = Field(default=None, repr=False)
+
+    @field_validator("nlp_url")
+    @classmethod
+    def valid_nlp_url(cls, value: str | None) -> str | None:
+        """Allow HTTP NLP endpoints without embedded credentials or fragments."""
+        if value is None:
+            return value
+
+        parsed=urlsplit(value)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.fragment
+        ):
+            raise ValueError("NLP_URL must be an HTTP endpoint without credentials")
+
+        return value
 
     SPAM_WINDOW_SECONDS: ClassVar[int] = 60
     GLOBAL_IP_LIMIT: ClassVar[int] = 300

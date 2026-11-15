@@ -78,3 +78,47 @@ def test_ws_admin_can_receive_other_owner_command(auth_client, auth_app, account
             "command.updated", "other", owner=accounts["home"]
         )
         assert ws.receive_json()["resource_id"] == "other"
+
+
+@pytest.mark.parametrize("revoke", [False, True])
+def test_voice_concurrent_claim_and_auth_recheck(
+    auth_client, auth_app, dashboard, db_sessions, revoke
+):
+    entered, release = Event(), Event()
+
+    class BlockingNLP:
+        calls = 0
+
+        def recognize(self, text):
+            self.calls += 1
+            entered.set()
+            assert release.wait(10)
+            return "GET_ENV_STATUS", 0.95
+
+    adapter = BlockingNLP()
+    auth_app.state.voice.adapter = adapter
+    h = headers(auth_client)
+    body = {"client_request_id": str(uuid4()), "text": "xem môi trường"}
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(
+            auth_client.post, "/api/v1/voice-commands", headers=h, json=body
+        )
+        try:
+            assert entered.wait(5)
+            duplicate = auth_client.post("/api/v1/voice-commands", headers=h, json=body)
+            assert (
+                duplicate.status_code == 409
+                and duplicate.json()["code"] == "VOICE_IN_PROGRESS"
+            )
+            if revoke:
+                assert (
+                    auth_client.post("/api/v1/auth/logout", headers=h).status_code
+                    == 204
+                )
+        finally:
+            release.set()
+        response = first.result(10)
+    assert response.status_code == (401 if revoke else 200), response.text
+    assert adapter.calls == 1
+    with db_sessions() as session:
+        assert session.scalar(select(func.count()).select_from(Command)) == 0

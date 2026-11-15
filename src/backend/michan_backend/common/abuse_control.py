@@ -22,7 +22,8 @@ OPERATION_GROUPS = {
     "createCommand": "writes",
     "getCommand": "reads",
     "listCommandLogs": "reads",
-    "frontendEvents": "reads"
+    "frontendEvents": "reads",
+    "createVoiceCommand": "writes"
 }
 LIMITS = {
     "global": Settings.GLOBAL_IP_LIMIT,

@@ -25,6 +25,9 @@ from sqlalchemy import event
 from .common.changes import track_models
 from .events.hub import EventHub
 from .events.router import router as events_router
+from .voice.adapter import NLPAdapter
+from .voice.router import router as voice_router
+from .voice.service import VoiceService
 from .common.clock import Clock, SystemClock
 from .common.config import Settings
 from .common.db import create_database_engine, session_factory
@@ -147,6 +150,7 @@ def create_app(
     api.state.gateway.commands = api.state.commands
     api.state.identity.events = api.state.events
     api.state.gateway.publisher = api.state.events
+    api.state.voice = VoiceService(api.state.commands, api.state.dashboard, NLPAdapter(settings))
     install_error_handlers(api)
     api.include_router(identity_router)
     api.include_router(users_router)
@@ -155,6 +159,7 @@ def create_app(
     api.include_router(gateway_router)
     api.include_router(command_router)
     api.include_router(events_router)
+    api.include_router(voice_router)
 
     def openapi() -> dict[str, Any]:
         """Document the opaque bearer scheme used by protected auth endpoints."""

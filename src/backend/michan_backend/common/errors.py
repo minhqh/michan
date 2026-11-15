@@ -22,6 +22,7 @@ CODES = {
     "METHOD_NOT_ALLOWED": (405, "Method not allowed."),
     "USERNAME_CONFLICT": (409, "Username is already in use."),
     "LAST_ADMIN_CONFLICT": (409, "At least one Admin must remain."),
+    "SETTINGS_VERSION_CONFLICT": (409, "Settings version has changed."),
     "VALIDATION_ERROR": (422, "Request validation failed."),
     "RATE_LIMITED": (429, "Request budget exceeded; retry after the indicated delay."),
     "ABUSE_CONTROL_UNAVAILABLE": (503, "Request admission is unavailable."),
@@ -31,8 +32,25 @@ CODES = {
     "CONFIGURATION_ERROR": (503, "Configuration is invalid."),
     "INTERNAL_ERROR": (500, "An unexpected error occurred."),
 }
-ISSUE_CODES = {"required", "invalid_type", "invalid_value", "unknown_field"}
-PUBLIC_FIELDS = {"body", "query", "path", "username", "password", "role", "user_id", "limit", "offset"}
+ISSUE_CODES = {"empty_patch", "invalid_precision", "invalid_type", "invalid_value", "out_of_range", "required", "unknown_field"}
+PUBLIC_FIELDS = {
+    "automation_mode",
+    "away_mode",
+    "body",
+    "confirm_override_enabled",
+    "expected_version",
+    "limit",
+    "max_sensor_age_seconds",
+    "offset",
+    "password",
+    "path",
+    "query",
+    "role",
+    "suggestion_ttl_seconds",
+    "temperature_threshold",
+    "user_id",
+    "username",
+}
 
 
 class Problem(Exception):

@@ -7,8 +7,14 @@ from .config import Settings
 from .errors import Problem
 
 OPERATION_GROUPS = {
-    "login": "login", "getCurrentUser": "reads", "logout": "writes",
-    "listUsers": "reads", "createUser": "writes", "changeUserRole": "writes",
+    "login": "login",
+    "getCurrentUser": "reads",
+    "logout": "writes",
+    "listUsers": "reads",
+    "createUser": "writes",
+    "changeUserRole": "writes",
+    "readSystemSettings": "reads",
+    "patchSystemSettings": "writes"
 }
 LIMITS = {
     "global": Settings.GLOBAL_IP_LIMIT,

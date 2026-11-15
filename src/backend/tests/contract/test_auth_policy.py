@@ -179,14 +179,14 @@ def test_cors_does_not_block_non_browser_clients(probe_app):
     assert probe_app.state.probe_calls == 2
 
 
-def test_production_factory_mounts_auth_users_and_does_not_seed(app_factory, db_engine):
+def test_production_factory_mounts_identity_settings_and_does_not_seed(app_factory, db_engine):
     app = app_factory()
     assert set(app.api.openapi()["paths"]) == {
         "/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/auth/logout",
-        "/api/v1/users", "/api/v1/users/{user_id}/role"}
+        "/api/v1/users", "/api/v1/users/{user_id}/role", "/api/v1/system-settings"}
     assert app.state.abuse_control.snapshot() == {}
     with TestClient(app) as client:
-        for path in ("/api/v1/auth/me", "/api/v1/users"):
+        for path in ("/api/v1/auth/me", "/api/v1/users", "/api/v1/system-settings"):
             assert client.get(path).status_code == 401
         response = client.post("/api/v1/auth/login", json={"username": "Minh", "password": "test-pass"})
         assert response.status_code == 503 and response.json()["code"] == "SETUP_REQUIRED"
@@ -226,7 +226,8 @@ def test_sessions_share_read_budget_and_blocked_logout_does_not_revoke(auth_clie
         assert auth_client.get("/api/v1/auth/me", headers=bearer(tokens[i % 2])).status_code == 200
     response = auth_client.get("/api/v1/auth/me", headers=bearer(tokens[0]))
     assert response.status_code == 429
-    # User mutations and logout share the authenticated-user write budget.
+    # Direct limiter unit integration retained; real HTTP cross-route budget
+    # coverage lives in test_settings_api.py.
     for _ in range(20):
         auth_app.state.abuse_control.admit("testclient", "createUser", user_id=accounts["admin"])
     before = business_snapshot(db_engine)
@@ -338,6 +339,10 @@ def test_no_origin_and_untrusted_origin_still_enforce_real_limiter(auth_client):
     assert response.status_code == 429
     assert "access-control-allow-origin" not in response.headers
 
+
+def test_settings_routes_require_authentication(auth_client):
+    for method, path in [("get", "/api/v1/system-settings"), ("patch", "/api/v1/system-settings")]:
+        assert getattr(auth_client, method)(path).status_code == 401
 
 def test_real_admission_counts_forbidden_after_verified_identity(auth_app, auth_client, accounts, db_engine):
     from fastapi import Request

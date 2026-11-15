@@ -76,10 +76,10 @@ def test_user_full_does_not_debit_ip_and_ip_full_does_not_debit_user(fake_clock)
 def test_read_write_groups_and_users_are_separate(fake_clock):
     control = limiter(fake_clock)
     for i in range(120):
-        admit(control, operation="getCurrentUser")
-    expect_limit(lambda: admit(control, operation="getCurrentUser"))
+        admit(control, operation=("getCurrentUser", "listUsers", "readSystemSettings")[i % 3])
+    expect_limit(lambda: admit(control, operation="listUsers"))
     for i in range(20):
-        admit(control, operation="logout")
+        admit(control, operation=("createUser", "changeUserRole", "patchSystemSettings", "logout")[i % 4])
     expect_limit(lambda: admit(control, operation="logout"))
     admit(control, user_id="another")
 

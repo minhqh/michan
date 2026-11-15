@@ -1,15 +1,19 @@
 """Dashboard DTOs and strict post-admission query parsing."""
 
-from collections.abc import Iterable
-from typing import Annotated, Any, Literal, TypedDict
+import re
+from collections.abc import Iterable, Mapping
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Annotated, Any, Literal, NotRequired, Self, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, model_validator
 
 from michan_backend.common.errors import Problem
 
-from .canonical import identifier
+from .canonical import identifier, timestamp
 
 QueryPairs = Iterable[tuple[str, str]]
+StorageRow = Mapping[str, Any]
 
 # Python str.strip() whitespace outside Cc. Spell it out so ECMAScript
 # schema consumers accept the same IDs, including embedded line separators.
@@ -69,9 +73,120 @@ class DevicesResponse(DashboardDTO):
     items: list[Device]
 
 
+# Decimal values are emitted as unquoted JSON numbers by DashboardResponse.
+WireNumber = Annotated[Decimal, WithJsonSchema({"type": "number"})]
+Unit = Literal["Cel", "%", "raw", "state"]
+QualityReason = Literal[
+    "MISSING",
+    "NULL_VALUE",
+    "WRONG_TYPE",
+    "NON_FINITE",
+    "OUT_OF_RANGE",
+    "NON_INTEGER"
+]
+
+
+class Source(DashboardDTO):
+    """Measurement event provenance used by a current value or error."""
+    event_id: EntityId
+    measured_at: WireTimestamp
+    received_at: WireTimestamp
+
+
+class QuantityError(DashboardDTO):
+    """Quality failure paired with the source event that caused it."""
+    source: Source
+    quality: Literal["MISSING", "INVALID"]
+    reason: QualityReason
+
+
+class LatestQuantity(DashboardDTO):
+    """Current exact value, freshness and independently tracked measurement error."""
+    value: WireNumber | None
+    unit: Unit | None
+    source: Source | None
+    freshness: Literal["FRESH", "STALE", "NO_DATA", "UNKNOWN"]
+    freshness_reason: Literal["FUTURE_CLOCK_ANOMALY"] | None
+    quality: Literal["VALID", "MISSING", "INVALID", "UNKNOWN", "NOT_APPLICABLE"]
+    error: QuantityError | None
+
+
+class LatestQuantities(DashboardDTO):
+    """Fixed set of quantity slots including explicit non-applicable values."""
+    temperature: LatestQuantity
+    humidity: LatestQuantity
+    light: LatestQuantity
+    door_open: LatestQuantity
+
+
+class LatestSensor(DashboardDTO):
+    """Provisioned sensor identity with its per-quantity current snapshot."""
+    sensor_id: EntityId
+    gateway_id: GatewayId
+    name: str = Field(min_length=1, max_length=128)
+    type: Literal["DHT11", "LDR", "REED"]
+    quantities: LatestQuantities
+
+
+class LatestSensorsResponse(DashboardDTO):
+    """Sensor snapshot evaluated at one timestamp and configured freshness threshold."""
+    evaluated_at: WireTimestamp
+    max_sensor_age_seconds: int = Field(ge=1, le=3600)
+    items: list[LatestSensor]
+
+
+class QuantityDomain(TypedDict):
+    """Validated provisioned unit, numeric kind and bounds for one quantity."""
+    quantity: str
+    unit: str
+    numeric_kind: Literal["number", "integer"]
+    minimum: Decimal
+    maximum: Decimal
+
+
+class ClassifiedQuantity(TypedDict):
+    """Internal exact value text or quality failure produced by classification."""
+    quantity: str
+    value_text: str | None
+    quality: Literal["VALID", "MISSING", "INVALID"]
+    reason: str | None
+
+
+class DiagnosticIssue(TypedDict):
+    """Safe contract field path and issue code retained in ingestion diagnostics."""
+    path: str
+    reason: str
+
+
+class EventSummary(TypedDict):
+    """Internal public event identity and quality summary for ingestion receipts."""
+    gateway_id: str
+    event_id: str
+    sensor_id: str
+    measured_at: datetime
+    received_at: datetime
+    is_replay: bool
+    quality_summary: str
+
+
+class IngestionResult(TypedDict):
+    """Closed outcome metadata for a single admitted ingestion attempt."""
+    disposition: str
+    event: NotRequired[EventSummary]
+    attempt_id: NotRequired[str]
+    received_at: NotRequired[datetime]
+    issues: NotRequired[list[DiagnosticIssue]]
+
+
 class ItemsResponse(TypedDict):
     """Internal collection projection returned before HTTP DTO validation."""
     items: list[dict[str, Any]]
+
+
+class LatestResponse(ItemsResponse):
+    """Internal exact-number snapshot with shared evaluation metadata."""
+    evaluated_at: str
+    max_sensor_age_seconds: int
 
 
 def singleton_query(

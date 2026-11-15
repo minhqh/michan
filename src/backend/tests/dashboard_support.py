@@ -1,6 +1,7 @@
 """Product fixtures shared by dashboard unit and real-database tests."""
 
 import json
+from copy import deepcopy
 from pathlib import Path
 
 from sqlalchemy import select
@@ -15,6 +16,20 @@ def manifest():
     value["gateway"]["gateway_id"] = "test-gateway"
     for item in value["devices"] + value["sensors"]:
         item["gateway_id"] = "test-gateway"
+    return value
+
+
+def event(clock, event_id="event-1", **changes):
+    value = {
+        "schema_version": 1,
+        "gateway_id": "test-gateway",
+        "sensor_id": "dht-01",
+        "event_id": event_id,
+        "measured_at": clock.utcnow().isoformat(),
+        "is_replay": False,
+        "measurements": {"temperature": 25, "humidity": 50},
+    }
+    value.update(deepcopy(changes))
     return value
 
 

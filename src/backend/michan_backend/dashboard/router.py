@@ -12,8 +12,10 @@ from michan_backend.identity.security import token_digest
 from .responses import DashboardResponse
 from .schemas import (
     ID_PATTERN,
+    TIMESTAMP_PATTERN,
     DevicesResponse,
     GatewaysResponse,
+    LatestSensorsResponse,
     sensor_filters,
     singleton_query,
 )
@@ -35,9 +37,19 @@ def query_parameter(name: str, schema: dict[str, Any]) -> dict[str, Any]:
     return {"name": name, "in": "query", "required": False, "schema": schema}
 
 
+TIME_SCHEMA = {"type": "string", "format": "date-time", "pattern": TIMESTAMP_PATTERN}
 GATEWAY_FILTER = query_parameter(
     "gateway_id",
     {"type": "string", "minLength": 1, "maxLength": 64, "pattern": ID_PATTERN},
+)
+SENSOR_FILTER = query_parameter(
+    "sensor_id",
+    {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": ID_PATTERN
+    },
 )
 
 
@@ -49,7 +61,7 @@ GATEWAY_FILTER = query_parameter(
     openapi_extra={"security": [{"BearerSession": []}]},
 )
 async def get_gateways(request: Request) -> DashboardResponse:
-    """Admit and authenticate a catalog read before rejecting queries or request bodies."""
+    """Admit and authenticate a catalog read before parsing its optional Gateway filter."""
     _, token = await admit_request(
         request,
         "listGateways",
@@ -96,6 +108,37 @@ async def get_devices(request: Request) -> DashboardResponse:
         request.app.state.dashboard.devices,
         digest=token_digest(token),
         **query
+    )
+
+    return DashboardResponse(data, headers={"Cache-Control": "no-store"})
+
+
+@router.get(
+    "/sensors/latest",
+    operation_id="readLatestSensors",
+    response_model=LatestSensorsResponse,
+    responses=READ_RESPONSES,
+    openapi_extra={
+        "security": [{"BearerSession": []}],
+        "parameters": [GATEWAY_FILTER, SENSOR_FILTER],
+    },
+)
+async def get_latest(request: Request) -> DashboardResponse:
+    """Return current quantity values/errors evaluated against one freshness timestamp."""
+    _, token = await admit_request(
+        request,
+        "readLatestSensors",
+        allowed_roles={"ADMIN", "HOME_USER"}
+    )
+
+    filters = sensor_filters(
+        request.query_params.multi_items(),
+        body=await request.body()
+    )
+    data = await run_in_threadpool(
+        request.app.state.dashboard.latest,
+        digest=token_digest(token),
+        **filters
     )
 
     return DashboardResponse(data, headers={"Cache-Control": "no-store"})

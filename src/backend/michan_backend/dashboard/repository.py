@@ -1,22 +1,40 @@
-"""Validate immutable catalog storage before every provisioning or read operation."""
+"""Persistence checks run on every request, including requests with empty filters."""
 
+import json
 from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Table, exists, insert, or_, select, update
+from sqlalchemy import (
+    String,
+    Table,
+    and_,
+    cast,
+    exists,
+    func,
+    insert,
+    or_,
+    select,
+    tuple_,
+    type_coerce,
+    update,
+)
 from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
-from michan_backend.common.db import DataIntegrityError
+from michan_backend.common.db import DataIntegrityError, MutationGuard, UTCDateTime
 from michan_backend.common.errors import Problem
+from michan_backend.system_settings.models import SystemSettings
 from michan_backend.system_settings.repository import read_snapshot
 
 from . import models
 from .canonical import canonical, decimal_text
+from .domain import validate_quantity
+from .ports import ConfirmedObservation
 from .provisioning import validate
+from .schemas import DiagnosticIssue, StorageRow
 
 
 def rows(session: Session, table: Table) -> list[dict[str, Any]]:
@@ -39,7 +57,7 @@ def readiness(
     *,
     allow_empty: bool = False
 ) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any]]:
-    """Validate bootstrap, catalog and quantity registry invariants before dashboard access."""
+    """Validate bootstrap, catalog and quantity/control invariants before dashboard access."""
     settings = read_snapshot(session, gateway_id)
     table = models.DashboardCatalog.__table__
     # The unprovisioned marker and absence of dependent data must come from one
@@ -154,7 +172,105 @@ def readiness(
     except ValueError, TypeError, KeyError, ArithmeticError:
         raise DataIntegrityError() from None
 
+    validate_pointers(session, manifest)
+
     return metadata, manifest, settings
+
+
+def validate_pointers(session: Session, manifest: dict[str, Any]) -> None:
+    """Require current/error pointers to reference coherent stored sensor evidence."""
+    domains = {
+        (sensor["sensor_id"], quantity["quantity"]): quantity
+        for sensor in manifest["sensors"]
+        for quantity in sensor["quantities"]
+    }
+    current = models.SensorQuantityCurrent.__table__
+    for kind in ("current", "error"):
+        event = models.SensorEvent.__table__.alias("pointer_event")
+        quantity = models.SensorEventQuantity.__table__.alias("pointer_quantity")
+        join = current.outerjoin(
+            event,
+            and_(
+                current.c[kind + "_gateway_id"] == event.c.gateway_id,
+                current.c[kind + "_event_id"] == event.c.event_id,
+            ),
+        )
+        join = join.outerjoin(
+            quantity,
+            and_(
+                quantity.c.gateway_id == event.c.gateway_id,
+                quantity.c.event_id == event.c.event_id,
+                quantity.c.quantity == current.c.quantity,
+            ),
+        )
+        query = (
+            select(
+                current.c.sensor_id,
+                current.c.quantity,
+                event.c.sensor_id.label("source_sensor"),
+                event.c.is_replay,
+                event.c.event_id,
+                event.c.comparison_version,
+                quantity.c.value_text,
+                quantity.c.quality,
+                quantity.c.reason,
+            )
+            .select_from(join)
+            .where(current.c[kind + "_event_id"].is_not(None))
+        )
+        for row in session.execute(query).mappings():
+            if (
+                row["event_id"] is None
+                or row["source_sensor"] != row["sensor_id"]
+                or row["is_replay"]
+                or row["comparison_version"] != 1
+            ):
+                raise DataIntegrityError()
+
+            if (kind == "current") != (row["quality"] == "VALID"):
+                raise DataIntegrityError()
+
+            validate_quantity(row, domains[(row["sensor_id"], row["quantity"])])
+
+
+def inspect_diagnostics(
+    session: Session,
+    *,
+    gateway_id: str | None = None,
+    event_id: str | None = None,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    """Deployer-only internal inspection; no HTTP or secret/raw-packet fields."""
+    if type(limit) is not int or not 1 <= limit <= 1000:
+        raise ValueError("Invalid limit")
+
+    query = select(models.TelemetryDiagnostic.__table__)
+    if gateway_id is not None:
+        query = query.where(
+            models.TelemetryDiagnostic.__table__.c.gateway_id == gateway_id
+        )
+
+    if event_id is not None:
+        query = query.where(models.TelemetryDiagnostic.__table__.c.event_id == event_id)
+
+    query = query.order_by(
+        models.TelemetryDiagnostic.__table__.c.received_at,
+        models.TelemetryDiagnostic.__table__.c.attempt_id,
+    ).limit(limit)
+    result = session.execute(query)
+    try:
+        result = result.mappings().all()
+    except ValueError, TypeError, OverflowError, DataError:
+        raise DataIntegrityError() from None
+
+    return [dict(row) for row in result]
+
+
+def committed_revision(session: Session) -> int:
+    """Read the mutation revision used to fence a stable history snapshot."""
+    return session.scalar(
+        select(MutationGuard.revision).where(MutationGuard.guard_id == 1)
+    )
 
 
 def read_last_seen(session: Session, gateway_id: str) -> datetime | None:
@@ -169,6 +285,210 @@ def read_last_seen(session: Session, gateway_id: str) -> datetime | None:
         raise DataIntegrityError() from None
 
 
+def store_last_seen(
+    session: Session,
+    gateway_id: str,
+    observed_at: datetime,
+    *,
+    exists: bool
+) -> None:
+    """Insert or update a validated last-seen timestamp in the caller's transaction."""
+    table = models.GatewayLastSeen.__table__
+    if exists:
+        session.execute(
+            update(table)
+            .where(table.c.gateway_id == gateway_id)
+            .values(last_seen=observed_at)
+        )
+    else:
+        session.execute(
+            insert(table).values(gateway_id=gateway_id, last_seen=observed_at)
+        )
+
+
+def read_devices(
+    session: Session,
+) -> list[tuple[dict[str, Any], dict[str, Any] | None]]:
+    """Join the device registry with its optional confirmed state observations."""
+    devices = models.DashboardDevice.__table__
+    observations = models.DeviceConfirmedObservation.__table__
+    query = (
+        select(
+            *devices.c,
+            *[column.label("observation_" + column.name) for column in observations.c],
+        )
+        .select_from(
+            devices.outerjoin(
+                observations,
+                devices.c.device_id == observations.c.device_id
+            )
+        )
+        .order_by(devices.c.device_id)
+    )
+    result = session.execute(query)
+    try:
+        result = result.mappings().all()
+    except ValueError, TypeError, OverflowError, DataError:
+        raise DataIntegrityError() from None
+
+    return [
+        (
+            {column.name: row[column.name] for column in devices.c},
+            {
+                column.name: row["observation_" + column.name]
+                for column in observations.c
+            }
+            if row["observation_device_id"] is not None
+            else None,
+        )
+        for row in result
+    ]
+
+
+def read_confirmed(session: Session, device_id: str) -> StorageRow | None:
+    """Read one device's confirmed observation without inferring state from commands."""
+    table = models.DeviceConfirmedObservation.__table__
+    statement = select(table).where(table.c.device_id == device_id)
+    result = session.execute(statement)
+    try:
+        return result.mappings().one_or_none()
+    except ValueError, TypeError, OverflowError, DataError:
+        raise DataIntegrityError() from None
+
+
+def store_confirmed(
+    session: Session,
+    observation: ConfirmedObservation,
+    *,
+    exists: bool
+) -> None:
+    """Insert or replace an already-validated confirmed observation without committing."""
+    table = models.DeviceConfirmedObservation.__table__
+    statement = (
+        update(table).where(table.c.device_id == observation["device_id"])
+        if exists
+        else insert(table)
+    )
+    session.execute(statement.values(**observation))
+
+
+def record_confirmed_in_session(session: Session, observation: ConfirmedObservation) -> str:
+    """Persist strictly newer trusted observations under the caller's mutation guard."""
+    from .domain import validate_observation
+    value = dict(observation)
+    device = session.get(models.DashboardDevice, value["device_id"])
+    if device is None:
+        raise ValueError("Unknown device")
+    validate_observation(value, {"type": device.type})
+    previous = read_confirmed(session, value["device_id"])
+    if previous:
+        if value["source_revision"] < previous["source_revision"]:
+            return "IGNORED"
+        if value["source_revision"] == previous["source_revision"]:
+            return "NO_CHANGE" if all(previous[k] == v for k, v in value.items()) else "SOURCE_CONFLICT"
+    store_confirmed(session, value, exists=previous is not None)
+    return "RECORDED"
+
+
+def read_event(session: Session, gateway_id: str, event_id: str) -> StorageRow | None:
+    """Look up a telemetry event by its permanent Gateway/event identity."""
+    table = models.SensorEvent.__table__
+    statement = select(table).where(
+        table.c.gateway_id == gateway_id,
+        table.c.event_id == event_id
+    )
+    result = session.execute(statement)
+    try:
+        return result.mappings().one_or_none()
+    except ValueError, TypeError, OverflowError, DataError:
+        raise DataIntegrityError() from None
+
+
+def store_event(
+    session: Session,
+    event: dict[str, Any],
+    quantities: list[dict[str, Any]]
+) -> None:
+    """Persist an event and classified quantities in the caller's guarded transaction."""
+    session.execute(insert(models.SensorEvent.__table__).values(**event))
+    for quantity in quantities:
+        session.execute(
+            insert(models.SensorEventQuantity.__table__).values(
+                gateway_id=event["gateway_id"],
+                event_id=event["event_id"],
+                **quantity
+            )
+        )
+
+
+def store_diagnostic(
+    session: Session,
+    *,
+    attempt_id: str,
+    kind: str,
+    received_at: datetime,
+    links: dict[str, str],
+    issues: list[DiagnosticIssue],
+) -> None:
+    """Insert a safe ingestion diagnostic and flush its integrity constraints."""
+    session.execute(
+        insert(models.TelemetryDiagnostic.__table__).values(
+            attempt_id=attempt_id,
+            kind=kind,
+            received_at=received_at,
+            **links,
+            issues_json=json.dumps(issues, ensure_ascii=True),
+        )
+    )
+
+
+def read_current_time(
+    session: Session,
+    sensor_id: str,
+    quantity: str
+) -> datetime | None:
+    """Read the measurement time behind a quantity's current/error pointer."""
+    current = models.SensorQuantityCurrent.__table__
+    row = (
+        session.execute(
+            select(current).where(
+                current.c.sensor_id == sensor_id,
+                current.c.quantity == quantity
+            )
+        )
+        .mappings()
+        .one()
+    )
+    if row["current_event_id"] is None:
+        return None
+
+    events = models.SensorEvent.__table__
+    statement = select(events.c.measured_at).where(
+        events.c.gateway_id == row["current_gateway_id"],
+        events.c.event_id == row["current_event_id"],
+    )
+    result = session.execute(statement)
+    try:
+        return result.scalar()
+    except ValueError, TypeError, OverflowError, DataError:
+        raise DataIntegrityError() from None
+
+
+def update_current(
+    session: Session,
+    sensor_id: str,
+    quantity: str,
+    changes: dict[str, str | None]
+) -> None:
+    """Advance eligible current/error pointers using admitted non-replay sample ordering."""
+    table = models.SensorQuantityCurrent.__table__
+    session.execute(
+        update(table)
+        .where(table.c.sensor_id == sensor_id, table.c.quantity == quantity)
+        .values(**changes)
+    )
+
+
 def create_catalog(
     session: Session,
     value: dict[str, Any],
@@ -179,7 +499,7 @@ def create_catalog(
     fingerprint: str,
     cursor_key: bytes,
 ) -> None:
-    """Persist the canonical manifest, registry and initial quantity slots atomically."""
+    """Persist the canonical manifest, registry and initial quantity/control state atomically."""
     session.execute(
         update(models.DashboardCatalog.__table__).values(
             provisioned_at=provisioned_at,
@@ -222,3 +542,106 @@ def create_catalog(
                     quantity=quantity["quantity"]
                 )
             )
+
+
+def read_latest_rows(
+    session: Session,
+    *,
+    empty_catalog: bool
+) -> tuple[dict[tuple[str, str], StorageRow], int | None]:
+    """Read settings and all current/error quantity facts in a joined snapshot query."""
+    current, definitions = (
+        models.SensorQuantityCurrent.__table__,
+        models.QuantityDefinition.__table__,
+    )
+    valid_event, error_event = (
+        models.SensorEvent.__table__.alias("valid_event"),
+        models.SensorEvent.__table__.alias("error_event"),
+    )
+    valid_quantity, error_quantity = (
+        models.SensorEventQuantity.__table__.alias("valid_quantity"),
+        models.SensorEventQuantity.__table__.alias("error_quantity"),
+    )
+    settings = SystemSettings.__table__
+    joined = models.DashboardSensor.__table__.join(
+        definitions,
+        models.DashboardSensor.__table__.c.sensor_id == definitions.c.sensor_id,
+    ).join(
+        current,
+        and_(
+            definitions.c.sensor_id == current.c.sensor_id,
+            definitions.c.quantity == current.c.quantity,
+        ),
+    )
+    joined = joined.outerjoin(
+        valid_event,
+        and_(
+            current.c.current_gateway_id == valid_event.c.gateway_id,
+            current.c.current_event_id == valid_event.c.event_id,
+        ),
+    )
+    joined = joined.outerjoin(
+        error_event,
+        and_(
+            current.c.error_gateway_id == error_event.c.gateway_id,
+            current.c.error_event_id == error_event.c.event_id,
+        ),
+    )
+    joined = joined.outerjoin(
+        valid_quantity,
+        and_(
+            valid_quantity.c.gateway_id == valid_event.c.gateway_id,
+            valid_quantity.c.event_id == valid_event.c.event_id,
+            valid_quantity.c.quantity == definitions.c.quantity,
+        ),
+    )
+    joined = joined.outerjoin(
+        error_quantity,
+        and_(
+            error_quantity.c.gateway_id == error_event.c.gateway_id,
+            error_quantity.c.event_id == error_event.c.event_id,
+            error_quantity.c.quantity == definitions.c.quantity,
+        ),
+    )
+    joined = joined.join(settings, settings.c.settings_id == 1)
+    columns = [
+        *definitions.c,
+        current.c.current_event_id,
+        current.c.error_event_id,
+        settings.c.max_sensor_age_seconds,
+    ]
+    for prefix, event, quantity in (
+        ("v_", valid_event, valid_quantity),
+        ("e_", error_event, error_quantity),
+    ):
+        columns += [
+            event.c[field].label(prefix + field)
+            for field in (
+                "event_id",
+                "sensor_id",
+                "measured_at",
+                "received_at",
+                "is_replay",
+            )
+        ]
+        columns += [
+            quantity.c[field].label(prefix + field)
+            for field in ("value_text", "quality", "reason")
+        ]
+
+    statement = select(*columns).select_from(joined)
+    result = session.execute(statement)
+    try:
+        result = result.mappings().all()
+    except ValueError, TypeError, OverflowError, DataError:
+        raise DataIntegrityError() from None
+
+    rows = {(row["sensor_id"], row["quantity"]): row for row in result}
+    # The same statement supplies the threshold even for an empty sensor catalog.
+    threshold = (
+        session.scalar(select(settings.c.max_sensor_age_seconds))
+        if empty_catalog
+        else None
+    )
+
+    return rows, threshold

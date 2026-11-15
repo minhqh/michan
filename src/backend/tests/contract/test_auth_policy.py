@@ -184,7 +184,7 @@ def test_production_factory_mounts_identity_settings_catalog_and_does_not_seed(a
     assert set(app.api.openapi()["paths"]) == {
         "/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/auth/logout",
         "/api/v1/users", "/api/v1/users/{user_id}/role", "/api/v1/system-settings",
-        "/api/v1/gateways", "/api/v1/devices"}
+        "/api/v1/gateways", "/api/v1/devices", "/api/v1/sensors/latest"}
     assert app.state.abuse_control.snapshot() == {}
     with TestClient(app) as client:
         for path in ("/api/v1/system-settings", "/api/v1/gateways", "/api/v1/devices"):

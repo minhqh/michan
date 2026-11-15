@@ -16,7 +16,8 @@ OPERATION_GROUPS = {
     "readSystemSettings": "reads",
     "patchSystemSettings": "writes",
     "listGateways": "reads",
-    "listDevices": "reads"
+    "listDevices": "reads",
+    "readLatestSensors": "reads"
 }
 LIMITS = {
     "global": Settings.GLOBAL_IP_LIMIT,

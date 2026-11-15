@@ -1,0 +1,133 @@
+{
+  "schema_examples": {
+    "GatewaysResponse": {
+      "items": [
+        {
+          "gateway_id": "gateway-01",
+          "name": "Gateway nhà",
+          "connection": {
+            "status": "UNKNOWN",
+            "observed_at": null,
+            "last_seen": "2026-11-11T02:59:00Z"
+          }
+        }
+      ]
+    },
+    "DevicesResponse": {
+      "items": [
+        {
+          "device_id": "servo-01",
+          "gateway_id": "gateway-01",
+          "name": "Servo cửa",
+          "type": "SERVO",
+          "confirmed_state": "UNKNOWN",
+          "last_updated": null,
+          "last_command_id": null
+        }
+      ]
+    },
+    "LatestSensorsResponse": {
+      "evaluated_at": "2026-11-11T03:00:02Z",
+      "max_sensor_age_seconds": 30,
+      "items": [
+        {
+          "sensor_id": "dht-01",
+          "gateway_id": "gateway-01",
+          "name": "Nhiệt độ / độ ẩm",
+          "type": "DHT11",
+          "quantities": {
+            "temperature": {
+              "value": 25.5,
+              "unit": "Cel",
+              "source": {
+                "event_id": "evt-001",
+                "measured_at": "2026-11-11T03:00:00Z",
+                "received_at": "2026-11-11T03:00:01Z"
+              },
+              "freshness": "FRESH",
+              "freshness_reason": null,
+              "quality": "VALID",
+              "error": null
+            },
+            "humidity": {
+              "value": 60,
+              "unit": "%",
+              "source": {
+                "event_id": "evt-000",
+                "measured_at": "2026-11-11T02:59:50Z",
+                "received_at": "2026-11-11T02:59:51Z"
+              },
+              "freshness": "FRESH",
+              "freshness_reason": null,
+              "quality": "INVALID",
+              "error": {
+                "source": {
+                  "event_id": "evt-001",
+                  "measured_at": "2026-11-11T03:00:00Z",
+                  "received_at": "2026-11-11T03:00:01Z"
+                },
+                "quality": "INVALID",
+                "reason": "WRONG_TYPE"
+              }
+            },
+            "light": {
+              "value": null,
+              "unit": null,
+              "source": null,
+              "freshness": "NO_DATA",
+              "freshness_reason": null,
+              "quality": "NOT_APPLICABLE",
+              "error": null
+            },
+            "door_open": {
+              "value": null,
+              "unit": null,
+              "source": null,
+              "freshness": "NO_DATA",
+              "freshness_reason": null,
+              "quality": "NOT_APPLICABLE",
+              "error": null
+            }
+          }
+        }
+      ]
+    }
+  },
+  "telemetry_inputs": [
+    {
+      "schema_version": 1,
+      "gateway_id": "gateway-01",
+      "event_id": "evt-001",
+      "sensor_id": "dht-01",
+      "measured_at": "2026-11-11T03:00:00Z",
+      "is_replay": false,
+      "measurements": {
+        "temperature": 25.5,
+        "humidity": "bad"
+      }
+    },
+    {
+      "schema_version": 1,
+      "gateway_id": "gateway-01",
+      "event_id": "evt-all-invalid",
+      "sensor_id": "dht-01",
+      "measured_at": "2026-11-11T03:00:00Z",
+      "is_replay": false,
+      "measurements": {
+        "humidity": null
+      }
+    }
+  ],
+  "note": "DRAFT-MOCK. Timestamps fixed for fake-clock examples; use fresh timestamps for live manual smoke. DHT bounds -20..80 are test domains, not a claim about physical hardware.",
+  "dashboard_contract_status": {
+    "operations": [
+      "listGateways",
+      "listDevices",
+      "readLatestSensors",
+      "listSensorLogs"
+    ],
+    "runtime": "available",
+    "frontend_review": "PENDING",
+    "uat": "PENDING"
+  }
+}

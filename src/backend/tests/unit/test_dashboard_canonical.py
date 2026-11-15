@@ -87,10 +87,23 @@ def test_json_number_renderer_is_local_and_exact():
         DashboardResponse({"value": Decimal("NaN")})
 
 
-def test_gateway_identifier_limits():
+def test_gateway_limits_and_safe_difference_roots():
+    from michan_backend.dashboard.ingestion import differences
+
     assert identifier("a" * 64, 64) == "a" * 64
     with pytest.raises(ValueError):
         identifier("a" * 65, 64)
+    old = {
+        "sensor_id": "s",
+        "measured_at": "t",
+        "measurements": {"temperature": {"arbitrary-secret": 1}},
+    }
+    new = {
+        "sensor_id": "s",
+        "measured_at": "t",
+        "measurements": {"temperature": {"arbitrary-secret": 2}},
+    }
+    assert differences(canonical(old), canonical(new)) == ["measurements.temperature"]
 
 
 @pytest.mark.parametrize(

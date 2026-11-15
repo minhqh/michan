@@ -1,10 +1,11 @@
+import json
 
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
 
 from tests.auth_support import bearer, login
 from tests.contract.test_auth_api import DOCUMENT, validate_response
-from tests.dashboard_support import dashboard_state, manifest
+from tests.dashboard_support import CONTRACTS, dashboard_state, manifest
 
 
 @pytest.mark.parametrize(
@@ -244,22 +245,57 @@ def test_dashboard_inventory_and_examples(auth_app):
     expected = {
         "login", "getCurrentUser", "logout", "listUsers", "createUser",
         "changeUserRole", "readSystemSettings", "patchSystemSettings",
-        "listGateways", "listDevices",
+        "listGateways", "listDevices", "readLatestSensors",
     }
     runtime = auth_app.api.openapi()
     for document in (DOCUMENT, runtime):
         operations = [op["operationId"] for path in document["paths"].values() for op in path.values()]
-        assert len(operations) == 10
+        assert len(operations) == 11
         assert set(operations) == expected == set(OPERATION_GROUPS)
-    for op in ("listGateways", "listDevices"):
+    for op in ("listGateways", "listDevices", "readLatestSensors"):
         assert OPERATION_GROUPS[op] == "reads"
+    examples = json.loads((CONTRACTS / "examples/dashboard-responses.json").read_bytes())
     for path, name in [
         ("/api/v1/gateways", "GatewaysResponse"), ("/api/v1/devices", "DevicesResponse"),
+        ("/api/v1/sensors/latest", "LatestSensorsResponse"),
     ]:
         media = DOCUMENT["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]
-        example = media["example"]
+        example = examples["schema_examples"][name]
+        assert example == media["example"]
         for document in (DOCUMENT, runtime):
             schema = document["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
             Draft202012Validator(
                 {**schema, "components": document["components"]}, format_checker=FormatChecker()
             ).validate(example)
+
+
+def test_http_observations_preserve_offline_confirmed_state(
+    auth_client, auth_app, dashboard, fake_clock, db_engine,
+):
+    from datetime import timedelta
+
+    from michan_backend.dashboard.responses import stamp
+    from tests.auth_support import business_snapshot
+
+    service = auth_app.state.dashboard
+    now = fake_clock.utcnow()
+    service.record_connection("test-gateway", "ONLINE", now)
+    service.record_connection("test-gateway", "OFFLINE", now + timedelta(seconds=1))
+    assert service.record_confirmed({
+        "device_id": "servo-01", "state": "OPEN", "observed_at": now,
+        "last_command_id": "cmd-1", "manual_override_until": now + timedelta(minutes=30),
+        "source_revision": 1, "source_kind": "DRAFT_MOCK",
+    }) == "RECORDED"
+    headers = bearer(login(auth_client)["access_token"])
+    before = (business_snapshot(db_engine), dashboard_state(db_engine))
+    gateways = auth_client.get("/api/v1/gateways", headers=headers)
+    devices = auth_client.get("/api/v1/devices", headers=headers)
+    assert gateways.status_code == devices.status_code == 200
+    validate_response(gateways, "GatewaysResponse")
+    validate_response(devices, "DevicesResponse")
+    assert gateways.json()["items"][0]["connection"]["status"] == "OFFLINE"
+    servo = next(item for item in devices.json()["items"] if item["device_id"] == "servo-01")
+    assert servo["confirmed_state"] == "OPEN"
+    assert servo["last_updated"] == stamp(now)
+    assert servo["last_command_id"] == "cmd-1"
+    assert (business_snapshot(db_engine), dashboard_state(db_engine)) == before

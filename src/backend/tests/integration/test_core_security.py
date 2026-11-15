@@ -1,0 +1,80 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import func, select
+from starlette.websockets import WebSocketDisconnect
+
+from michan_backend.commands.models import Command
+from michan_backend.identity.security import token_digest
+from tests.auth_support import bearer, login
+from tests.integration.test_core_flows import headers
+
+
+@pytest.mark.parametrize(
+    "path,origin",
+    [
+        ("/api/v1/events", "https://wrong.example"),
+        ("/api/v1/events?access_token=never-accepted", "http://localhost:5173"),
+    ],
+)
+def test_ws_rejects_bad_origin_or_query_token(auth_client, path, origin):
+    with (
+        pytest.raises(WebSocketDisconnect),
+        auth_client.websocket_connect(path, headers={"origin": origin}),
+    ):
+        pytest.fail("WebSocket was admitted")
+
+
+def test_ws_invalid_auth_and_subscription_close(auth_client):
+    with auth_client.websocket_connect(
+        "/api/v1/events", headers={"origin": "http://localhost:5173"}
+    ) as ws:
+        ws.send_json({"type": "authenticate", "access_token": "invalid"})
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_json()
+    token = login(auth_client)["access_token"]
+    with auth_client.websocket_connect(
+        "/api/v1/events", headers={"origin": "http://localhost:5173"}
+    ) as ws:
+        ws.send_json({"type": "authenticate", "access_token": token})
+        assert ws.receive_json()["type"] == "ready"
+        ws.send_json({"type": "subscribe", "event_types": ["raw.command.text"]})
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_json()
+
+
+def test_ws_command_owner_filter_logout_and_cleanup(auth_client, auth_app, accounts):
+    token = login(auth_client, username="Nhà")["access_token"]
+    with auth_client.websocket_connect(
+        "/api/v1/events", headers={"origin": "http://localhost:5173"}
+    ) as ws:
+        ws.send_json({"type": "authenticate", "access_token": token})
+        assert ws.receive_json()["type"] == "ready"
+        auth_app.state.events.publish(
+            "command.updated", "other", owner=accounts["admin"]
+        )
+        auth_app.state.events.publish("command.updated", "mine", owner=accounts["home"])
+        event = ws.receive_json()
+        assert event["resource_id"] == "mine" and event["data"] == {"refresh": True}
+        assert (
+            auth_client.post("/api/v1/auth/logout", headers=bearer(token)).status_code
+            == 204
+        )
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_json()
+    assert not auth_app.state.events.subscribers
+
+
+def test_ws_admin_can_receive_other_owner_command(auth_client, auth_app, accounts):
+    token = login(auth_client)["access_token"]
+    with auth_client.websocket_connect(
+        "/api/v1/events", headers={"origin": "http://localhost:5173"}
+    ) as ws:
+        ws.send_json({"type": "authenticate", "access_token": token})
+        assert ws.receive_json()["type"] == "ready"
+        auth_app.state.events.publish(
+            "command.updated", "other", owner=accounts["home"]
+        )
+        assert ws.receive_json()["resource_id"] == "other"

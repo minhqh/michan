@@ -144,7 +144,7 @@ class IdentityService:
             )
 
     def logout(self, token: str) -> None:
-        """Revoke the current session durably under the mutation guard."""
+        """Revoke the session durably, then notify frontend event subscribers."""
         digest = token_digest(token)
         def revoke(session: Session) -> None:
             """Validate and revoke the current session under the mutation guard."""
@@ -157,6 +157,8 @@ class IdentityService:
             revoke,
             max_attempts=self.settings.db_tx_max_attempts
         )
+        if hasattr(self, "events"):
+            self.events.revoke(digest)
 
 
     def bootstrap_admin(self, username: str, password: str) -> bool:

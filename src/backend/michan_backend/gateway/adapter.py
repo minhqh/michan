@@ -44,6 +44,7 @@ class GatewayAdapter:
         self.settings, self.clock = settings, clock
         self.state = GatewayState(settings.gateway_id, clock)
         self.service = self.dashboard = None
+        self.last_public_state = None
         self.commands = None
         self.scheduler = None
         self.loop = None
@@ -125,6 +126,14 @@ class GatewayAdapter:
     async def _tick(self) -> None:
         """Drive heartbeat, settings polls, command maintenance and bounded observation flushes."""
         while not self.stopping:
+            status = self.state.snapshot(self.settings.gateway_id)[0]
+            if status != self.last_public_state:
+                self.last_public_state = status
+                publisher = getattr(self, "publisher", None)
+                if publisher:
+                    publisher.publish("gateway.connection_changed", self.settings.gateway_id)
+                    publisher.publish("device.updated", self.settings.gateway_id)
+
             connection = self.connection
             if self.commands is not None and not self.command_ticking:
                 def command_completed(result: list[dict[str, Any]] | Exception, connection: Connection | None = connection) -> None:

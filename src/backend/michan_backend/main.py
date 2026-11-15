@@ -21,6 +21,10 @@ from .dashboard.schemas import LedAlert
 from .voice import models as voice_models  # noqa: F401
 from .automation import models as automation_models  # noqa: F401
 from .alerts import models as alert_models  # noqa: F401
+from sqlalchemy import event
+from .common.changes import track_models
+from .events.hub import EventHub
+from .events.router import router as events_router
 from .common.clock import Clock, SystemClock
 from .common.config import Settings
 from .common.db import create_database_engine, session_factory
@@ -97,6 +101,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         """Dispose the application-owned engine when the HTTP application stops."""
+        api.state.events.start()
         enabled = api.state.gateway.credential is not None
         if enabled:
             try:
@@ -109,6 +114,7 @@ def create_app(
         finally:
             if enabled:
                 await api.state.gateway.close()
+            api.state.events.close()
             if owns_engine:
                 engine.dispose()
 
@@ -123,6 +129,9 @@ def create_app(
     api.state.engine = engine
     api.state.sessions = session_factory(engine)
     api.state.clock = clock if clock is not None else SystemClock()
+    api.state.events = EventHub(api.state.clock)
+    api.state.sessions.configure(info={"publisher": api.state.events})
+    event.listen(api.state.sessions, "after_flush", track_models)
     api.state.abuse_control = AbuseControl(api.state.clock)
     api.state.identity = IdentityService(api.state.sessions, api.state.clock, settings)
     api.state.gateway = GatewayAdapter(settings, api.state.clock)
@@ -136,6 +145,8 @@ def create_app(
     api.state.commands = CommandRuntime(api.state.sessions, settings, api.state.clock, api.state.gateway)
     api.state.dashboard.commands = api.state.commands
     api.state.gateway.commands = api.state.commands
+    api.state.identity.events = api.state.events
+    api.state.gateway.publisher = api.state.events
     install_error_handlers(api)
     api.include_router(identity_router)
     api.include_router(users_router)
@@ -143,6 +154,7 @@ def create_app(
     api.include_router(dashboard_router)
     api.include_router(gateway_router)
     api.include_router(command_router)
+    api.include_router(events_router)
 
     def openapi() -> dict[str, Any]:
         """Document the opaque bearer scheme used by protected auth endpoints."""

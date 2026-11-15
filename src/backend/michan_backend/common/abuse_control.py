@@ -21,7 +21,8 @@ OPERATION_GROUPS = {
     "listSensorLogs": "reads",
     "createCommand": "writes",
     "getCommand": "reads",
-    "listCommandLogs": "reads"
+    "listCommandLogs": "reads",
+    "frontendEvents": "reads"
 }
 LIMITS = {
     "global": Settings.GLOBAL_IP_LIMIT,

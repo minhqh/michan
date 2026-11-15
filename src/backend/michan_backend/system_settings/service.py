@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import ValidationError
 from sqlalchemy.orm import Session, sessionmaker
 
+from michan_backend.common.changes import changed
 from michan_backend.common.clock import Clock
 from michan_backend.common.config import Settings
 from michan_backend.common.db import without_mutation, write_transaction
@@ -56,7 +57,7 @@ class SettingsService:
     def patch(self, token: str, changes: SettingsPatch) -> dict[str, Any]:
         """Apply an Admin patch atomically and notify the Gateway after commit."""
         def apply(session: Session) -> tuple[dict[str, Any], bool]:
-            """Revalidate Admin/version and atomically update settings and desired state."""
+            """Revalidate Admin/version, update settings and collect transactional changes."""
             _auth, actor = valid_session(session, token_digest(token), self.clock.utcnow())
             if actor.role != "ADMIN":
                 raise Problem("FORBIDDEN")
@@ -78,6 +79,13 @@ class SettingsService:
                 self.clock.utcnow()
             )
             projection_changed = updated["desired_gateway_version"] != previous_desired
+            changed(
+                session,
+                "settings.updated",
+                self.config.gateway_id,
+                version=updated["settings_version"]
+            )
+
             return repository.public_settings(updated), projection_changed
 
         result, projection_changed = write_transaction(
@@ -127,6 +135,7 @@ class SettingsService:
             if row["acknowledged_gateway_version"] is None:
                 return without_mutation(snapshot)
 
+            changed(session, "settings.updated", self.config.gateway_id)
             repository.clear_receipt(session)
 
             return snapshot
@@ -166,6 +175,7 @@ class SettingsService:
             if row["acknowledged_gateway_version"] == desired:
                 return without_mutation("duplicate")
 
+            changed(session, "settings.updated", self.config.gateway_id)
             repository.record_receipt(session, desired, self.clock.utcnow())
 
             return "accepted"

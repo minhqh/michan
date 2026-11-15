@@ -298,6 +298,13 @@ def ingest(
                         "error_event_id": None,
                     }
 
+                from michan_backend.common.changes import changed
+                changed(
+                    session,
+                    "sensor.updated",
+                    value["sensor_id"],
+                    version=row["ingest_revision"]
+                )
                 repository.update_current(
                     session,
                     value["sensor_id"],

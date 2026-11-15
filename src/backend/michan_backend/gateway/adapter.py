@@ -44,6 +44,7 @@ class GatewayAdapter:
         self.settings, self.clock = settings, clock
         self.state = GatewayState(settings.gateway_id, clock)
         self.service = self.dashboard = None
+        self.commands = None
         self.scheduler = None
         self.loop = None
         self.connection = None
@@ -52,6 +53,7 @@ class GatewayAdapter:
         self.flushing = False
         self.next_flush = 0
         self.timer = None
+        self.command_ticking = False
         self.credential = None
         if settings.gateway_credential:
             value = settings.gateway_credential.get_secret_value()
@@ -124,6 +126,27 @@ class GatewayAdapter:
         """Drive heartbeat, settings polls, command maintenance and bounded observation flushes."""
         while not self.stopping:
             connection = self.connection
+            if self.commands is not None and not self.command_ticking:
+                def command_completed(result: list[dict[str, Any]] | Exception, connection: Connection | None = connection) -> None:
+                    """Release maintenance credit and enqueue frames only for the originating connection."""
+                    self.scheduler.mailbox.release()
+                    self.command_ticking = False
+                    if not isinstance(result, Exception) and connection is not None and self.connection is connection and connection.alive.is_set():
+                        for frame in result:
+                            if frame["type"] in {"control.sync"}:
+                                connection.sync_pending = type(connection.sync_pending)(
+                                    old for old in connection.sync_pending if (old["type"], old.get("device_id")) != (frame["type"], frame.get("device_id")))
+                                connection.sync_pending.append(frame)
+                                continue
+
+                            # One outstanding per command and a fixed outbound bound.
+                            if len(connection.queries) < 8:
+                                connection.queries.append(frame)
+
+                        connection.wake.set()
+
+                self.command_ticking = self.scheduler.submit("evidence", lambda connection=connection: self.tick_commands(connection), command_completed)
+
             if connection is not None and connection.ready:
                 if not self.state.is_online(connection.context):
                     superseded = self.state.context is not connection.context
@@ -158,6 +181,9 @@ class GatewayAdapter:
 
             await asyncio.sleep(0.1)
 
+    def tick_commands(self, connection: Connection | None) -> list[dict[str, Any]]:
+        """Run command deadlines and reconciliation in the bounded data worker."""
+        return self.commands.tick(connection)
 
     def notify_settings_available(self, gateway_id: str) -> None:
         """Schedule a best-effort settings hint from the post-commit worker thread."""
@@ -199,6 +225,59 @@ class GatewayAdapter:
 
             return result
 
+    def submit_command_evidence(self, context: GatewayConnectionContext, attempt: tuple[Connection, dict[str, Any], datetime], completion: Callable[[dict[str, Any] | None | Exception], None]) -> bool:
+        """Internal seam, inactive until the evidence consumer is bound.
+
+        Queue admission reserves the existing result budget. Authority is checked
+        again by the data worker, before the consumer can enter its transaction.
+        Completion owns release after its writer sends or discards the result.
+        """
+        if self.commands is None or self.scheduler is None or self.stopping:
+            return False
+
+        consumer = self.commands
+
+        def operation() -> dict[str, Any] | None:
+            """Recheck connection authority before entering the evidence transaction."""
+            with self.state.business(context):
+                return consumer.accept_evidence(context, attempt)
+
+        return self.scheduler.submit("evidence", operation, completion)
+
+    async def command_job[T](self, operation: Callable[[], T]) -> T:
+        """A bounded data-worker operation, with no socket operation under SQL."""
+        future = asyncio.get_running_loop().create_future()
+        def completed(result: T | Exception) -> None:
+            """Release queue credit and transfer the operation result or exception to its waiter."""
+            self.scheduler.mailbox.release()
+            if not future.done():
+                if isinstance(result, Exception):
+                    future.set_exception(result)
+                else:
+                    future.set_result(result)
+
+        if not self.scheduler.submit("evidence", operation, completed):
+            raise Problem("COMMAND_CAPACITY_UNAVAILABLE")
+
+        return await asyncio.shield(future)
+
+    def enqueue_command(self, connection: Connection, cmd_id: str, release: Callable[[], None]) -> None:
+        """Transfer a committed command to its originating connection's loop-owned queue."""
+        def enqueue() -> None:
+            """Queue dispatch for a live owner or schedule durable transport-failure handling."""
+            if connection.alive.is_set() and self.connection is connection:
+                connection.dispatches.append((cmd_id, release))
+                connection.wake.set()
+            else:
+                def completed(result: None | Exception) -> None:
+                    """Release both scheduler credit and the command's reserved admission capacity."""
+                    self.scheduler.mailbox.release()
+                    release()
+
+                if not self.scheduler.submit("evidence", lambda: self.commands.transport_result(cmd_id, False), completed):
+                    release()
+
+        self.loop.call_soon_threadsafe(enqueue)
 
     async def close(self) -> None:
         """Stop timers, close connections, drain SQL workers and flush final liveness evidence."""

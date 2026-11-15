@@ -52,8 +52,70 @@ class Gateway(DashboardDTO):
     connection: Connection
 
 
+class LedAlert(DashboardDTO):
+    """Conservative LED safety overlay with provenance and bounded evidence validity."""
+    model_config = ConfigDict(json_schema_extra={"allOf": [
+        {"if": {"properties": {"state": {"const": "UNKNOWN"}}},
+            "then": {"properties": {key: {"type": "null"} for key in
+                ("source_revision", "observed_at", "valid_until")}}},
+        {"if": {"properties": {"state": {"enum": ["ACTIVE", "INACTIVE"]}}},
+            "then": {"properties": {
+                "source_revision": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+                **{key: {"type": "string", "format": "date-time", "pattern": TIMESTAMP_PATTERN}
+                    for key in ("observed_at", "valid_until")}}}},
+        {
+            "if": {"properties": {"state": {"const": "ACTIVE"}}},
+            "then": {"properties": {"reasons": {"minItems": 1}}},
+            "else": {"properties": {"reasons": {"maxItems": 0}}}
+        },
+    ]})
+
+    state: Annotated[
+        Literal["ACTIVE", "INACTIVE", "UNKNOWN"],
+        WithJsonSchema({"enum": ["ACTIVE", "INACTIVE", "UNKNOWN"]})
+    ]
+    reasons: list[Annotated[
+        Literal["DISCONNECT", "SECURITY"],
+        WithJsonSchema({"enum": ["DISCONNECT", "SECURITY"]})
+    ]] = Field(
+        max_length=2,
+        json_schema_extra={"uniqueItems": True}
+    )
+    source_revision: Annotated[int, Field(ge=1, le=9223372036854775807)] | None
+    observed_at: WireTimestamp | None
+    valid_until: WireTimestamp | None
+
+    @model_validator(mode="after")
+    def coherent_alert(self) -> Self:
+        """Require evidence fields exactly when the LED overlay has a known state."""
+        metadata = (self.source_revision, self.observed_at, self.valid_until)
+        if (len(self.reasons) != len(set(self.reasons))
+            or (self.state == "ACTIVE") != bool(self.reasons)
+            or (self.state == "UNKNOWN" and any(value is not None for value in metadata))
+            or (self.state != "UNKNOWN" and any(value is None for value in metadata))):
+            raise ValueError("Inconsistent LED alert")
+
+        return self
+
+
+def device_schema(schema: dict[str, Any]) -> None:
+    # Use the generated reference so standalone JSON Schema and OpenAPI both work.
+    """Add device-kind constraints for the LED-only alert projection to OpenAPI."""
+    alert_ref = next(item for item in schema["properties"]["led_alert"]["anyOf"] if "$ref" in item)
+    schema["allOf"] = [{
+        "if": {"properties": {"type": {"const": "LED"}}},
+        "then": {"properties": {
+            "led_alert": alert_ref,
+            "confirmed_state": {"enum": ["ON", "OFF", "UNKNOWN"]}
+        }},
+        "else": {"properties": {"led_alert": {"type": "null"}}},
+    }]
+
+
 class Device(DashboardDTO):
-    """Provisioned actuator identity and explicit unknown initial state."""
+    """Public actuator identity with confirmed state, override and evidence provenance."""
+    model_config = ConfigDict(json_schema_extra=device_schema)
+
     device_id: EntityId
     gateway_id: GatewayId
     name: str = Field(min_length=1, max_length=128)
@@ -61,6 +123,18 @@ class Device(DashboardDTO):
     confirmed_state: Literal["ON", "OFF", "OPEN", "CLOSED", "UNKNOWN"]
     last_updated: WireTimestamp | None
     last_command_id: EntityId | None
+    manual_override_until: WireTimestamp | None
+    last_updated_source: Literal["SOURCE_APPLIED", "BACKEND_RECEIVED", "LEGACY"] | None
+    led_alert: LedAlert | None
+
+    @model_validator(mode="after")
+    def coherent_device(self) -> Self:
+        """Validate device-kind-specific state and LED overlay consistency."""
+        if ((self.type == "LED") != (self.led_alert is not None)
+            or (self.type == "LED" and self.confirmed_state not in {"ON", "OFF", "UNKNOWN"})):
+            raise ValueError("Inconsistent LED projection")
+
+        return self
 
 
 class GatewaysResponse(DashboardDTO):

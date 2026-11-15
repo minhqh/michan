@@ -22,7 +22,8 @@
           "type": "SERVO",
           "confirmed_state": "UNKNOWN",
           "last_updated": null,
-          "last_command_id": null
+          "last_command_id": null,
+          "manual_override_until": null
         }
       ]
     },

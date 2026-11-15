@@ -11,6 +11,13 @@ from sqlalchemy.engine import Engine
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from starlette.concurrency import run_in_threadpool
+from sqlalchemy.exc import DBAPIError
+from .common.db import DataIntegrityError, StorageUnavailable
+from .commands.recovery import CommandRuntime
+from .commands.router import router as command_router
+from .commands.schemas import CommandDTO, CommandList, history_parameters
+from .dashboard.schemas import LedAlert
 from .common.clock import Clock, SystemClock
 from .common.config import Settings
 from .common.db import create_database_engine, session_factory
@@ -89,6 +96,10 @@ def create_app(
         """Dispose the application-owned engine when the HTTP application stops."""
         enabled = api.state.gateway.credential is not None
         if enabled:
+            try:
+                await run_in_threadpool(api.state.commands.recover)
+            except (Problem, DataIntegrityError, StorageUnavailable, DBAPIError):
+                pass
             await api.state.gateway.start()
         try:
             yield
@@ -119,17 +130,23 @@ def create_app(
         api.state.sessions, api.state.clock, settings, dashboard_connections if dashboard_connections is not None else (api.state.gateway if api.state.gateway.credential is not None else None)
     )
     api.state.gateway.bind(api.state.settings_service, api.state.dashboard)
+    api.state.commands = CommandRuntime(api.state.sessions, settings, api.state.clock, api.state.gateway)
+    api.state.dashboard.commands = api.state.commands
+    api.state.gateway.commands = api.state.commands
     install_error_handlers(api)
     api.include_router(identity_router)
     api.include_router(users_router)
     api.include_router(settings_router)
     api.include_router(dashboard_router)
     api.include_router(gateway_router)
+    api.include_router(command_router)
 
     def openapi() -> dict[str, Any]:
         """Document the opaque bearer scheme used by protected auth endpoints."""
         if api.openapi_schema is None:
             schema = get_openapi(title=api.title, version=api.version, routes=api.routes)
+            schema["components"]["schemas"]["LedAlert"] = LedAlert.model_json_schema()
+            schema["components"]["schemas"]["CommandDTO"] = CommandDTO.model_json_schema()
             schema.setdefault("components", {}).setdefault("securitySchemes", {})["BearerSession"] = {
                 "type": "http", "scheme": "bearer", "description": "Opaque session token",
             }

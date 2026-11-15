@@ -6,25 +6,32 @@ from sqlalchemy.orm import Session
 from .db import DataIntegrityError
 from .errors import Problem
 
-SCHEMA_HEAD = "0002_dashboard"
+SCHEMA_HEAD = "0003_device_control"
 REQUIRED_TABLES = {
-    "alembic_version",
+    "mutation_guard",
+    "users",
     "auth_sessions",
+    "system_settings",
+    "gateway_sync_state",
+    "alembic_version",
     "dashboard_catalog",
-    "dashboard_devices",
     "dashboard_gateways",
-    "dashboard_quantity_definitions",
+    "dashboard_devices",
     "dashboard_sensors",
+    "dashboard_quantity_definitions",
+    "sensor_events",
+    "sensor_event_quantities",
+    "sensor_quantity_current",
+    "telemetry_diagnostics",
     "device_confirmed_observations",
     "gateway_last_seen",
-    "gateway_sync_state",
-    "mutation_guard",
-    "sensor_event_quantities",
-    "sensor_events",
-    "sensor_quantity_current",
-    "system_settings",
-    "telemetry_diagnostics",
-    "users",
+    "commands",
+    "device_controls",
+    "command_dispatches",
+    "command_evidence",
+    "command_reconciliations",
+    "command_diagnostics",
+    "led_alert_observations",
 }
 
 

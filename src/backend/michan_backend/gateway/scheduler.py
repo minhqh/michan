@@ -7,6 +7,8 @@ from typing import Any
 
 from fastapi import WebSocket
 
+from michan_backend.commands.ports import Reservation
+
 
 class Mailbox:
     """Bounded work queues whose shared credits survive until results are consumed."""
@@ -32,6 +34,29 @@ class Mailbox:
 
         return True
 
+    def reserve(self, kind: str) -> Reservation[Any] | None:
+        """Reserve loop-owned work/result capacity before transaction acceptance."""
+        from michan_backend.commands.ports import Reservation
+        queue = self.queue(kind)
+        limit = 64 if kind == "telemetry" else 16
+        if len(queue) + self.reserved[kind] >= limit or self.credits >= 64:
+            return None
+
+        self.reserved[kind] += 1
+        self.credits += 1
+        self.high_water = max(self.high_water, self.credits)
+
+        def transfer(value: Any) -> None:
+            """Move a reserved item into its queue without allocating another credit."""
+            self.reserved[kind] -= 1
+            queue.append(value)
+
+        def release() -> None:
+            """Return the reserved class slot and shared result credit."""
+            self.reserved[kind] -= 1
+            self.release()
+
+        return Reservation(transfer, release)
 
     def queue(self, kind: str) -> deque[Any]:
         """Select the telemetry, receipt or evidence queue for a known work class."""
@@ -153,6 +178,34 @@ class SocketWriter:
         async with self.lock:
             await asyncio.wait_for(socket.close(code=code, reason=reason), self.timeout)
 
+    async def send_command(
+        self,
+        socket: WebSocket,
+        prepare: Callable[[], Awaitable[dict[str, Any] | None]],
+        validate: Callable[[dict[str, Any]], bool]
+    ) -> bool:
+        """Own the singleton writer before the durable marker; recheck at initiation."""
+        from .protocol import encode
+        async with self.lock:
+            payload = await prepare()
+            if payload is None:
+                return False
+
+            async def initiate() -> bool:
+                """Revalidate authority immediately before initiating the prepared send."""
+                if not validate(payload):
+                    return False
+
+                self.active += 1
+                self.max_active = max(self.max_active, self.active)
+                try:
+                    await socket.send_text(encode(payload))
+                    return True
+                finally:
+                    self.active -= 1
+
+            return await asyncio.wait_for(initiate(), self.timeout)
+
 
 class SettingsSchedule:
     """Track last-started settings version and its retry interval."""
@@ -224,6 +277,34 @@ class JobScheduler:
 
         return True
 
+    def reserve(self, kind: str) -> Reservation[Any] | None:
+        """Loop-owned work/result credit, reclaimed on shutdown or rollback."""
+        from michan_backend.commands.ports import Reservation
+        if self.closed:
+            return None
+
+        credit = self.mailbox.reserve(kind)
+        if credit is None:
+            return None
+
+        def transfer(value: Any) -> None:
+            """Transfer reserved work to the data loop and remove caller ownership."""
+            if self.closed:
+                raise RuntimeError("Scheduler is closed")
+
+            credit.enqueue(value)
+            self.reservations.discard(reservation)
+            self.wake_data.set()
+
+        def release() -> None:
+            """Reclaim a reservation during rollback, cancellation or shutdown."""
+            credit.release()
+            self.reservations.discard(reservation)
+
+        reservation = Reservation(transfer, release)
+        self.reservations.add(reservation)
+
+        return reservation
 
     async def ready[T](self, operation: Callable[[], T]) -> T:
         """Run connection preparation through the dedicated data-worker priority slot."""

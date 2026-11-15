@@ -14,6 +14,8 @@ from michan_backend.system_settings import (
 
 from michan_backend.dashboard import models as dashboard_models  # noqa: F401
 
+from michan_backend.commands import models as command_models  # noqa: F401
+
 config = context.config
 target_metadata = Base.metadata
 

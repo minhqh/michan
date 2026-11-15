@@ -12,28 +12,17 @@ from starlette.responses import JSONResponse
 
 from .db import DataIntegrityError, StorageUnavailable
 
-CODES = {
-    "INVALID_JSON": (400, "Invalid JSON syntax."),
-    "SESSION_INVALID": (401, "Session is missing or invalid."),
-    "INVALID_CREDENTIALS": (401, "Invalid credentials."),
-    "FORBIDDEN": (403, "This operation is not permitted."),
-    "USER_NOT_FOUND": (404, "User not found."),
-    "NOT_FOUND": (404, "Resource not found."),
-    "METHOD_NOT_ALLOWED": (405, "Method not allowed."),
-    "USERNAME_CONFLICT": (409, "Username is already in use."),
-    "LAST_ADMIN_CONFLICT": (409, "At least one Admin must remain."),
-    "SETTINGS_VERSION_CONFLICT": (409, "Settings version has changed."),
-    "VALIDATION_ERROR": (422, "Request validation failed."),
-    "RATE_LIMITED": (429, "Request budget exceeded; retry after the indicated delay."),
-    "ABUSE_CONTROL_UNAVAILABLE": (503, "Request admission is unavailable."),
-    "DATA_INTEGRITY_ERROR": (503, "Required persistent data is missing or invalid."),
-    "SETUP_REQUIRED": (503, "Initial setup is required."),
-    "STORAGE_UNAVAILABLE": (503, "Storage is unavailable."),
-    "CONFIGURATION_ERROR": (503, "Configuration is invalid."),
-    "INTERNAL_ERROR": (500, "An unexpected error occurred."),
+CODES = {'DEVICE_NOT_FOUND': (404, 'Device not found.'), 'COMMAND_NOT_FOUND': (404, 'Command not found.'), 'COMMAND_CAPACITY_UNAVAILABLE': (503, 'Command admission capacity is unavailable.'), 'REQUEST_ID_CONFLICT': (409, 'Request identity already has different content.'), 'GATEWAY_OFFLINE': (409, 'Gateway is offline.'), 'GATEWAY_UNAVAILABLE': (409, 'Gateway is not ready for this command.'), 'DEVICE_BUSY': (409, 'Device has a pending command.'), 'DEVICE_RESULT_UNRESOLVED': (409, 'Device has an unresolved command.'), 'PRIORITY_BLOCKED': (409, 'A higher priority action prevents execution.'), 'COMMAND_NOT_DISPATCHED': (409, 'Command was not dispatched.'), 'COMMAND_EXPIRED': (409, 'Command execution deadline expired.'), 'STORAGE_FULL': (409, 'Gateway ledger cannot admit this command.'), 'CLOCK_UNTRUSTED': (409, 'Execution clock is not trusted.'), 'INVALID_JSON': (400, 'Invalid JSON syntax.'), 'SESSION_INVALID': (401, 'Session is missing or invalid.'), 'INVALID_CREDENTIALS': (401, 'Invalid credentials.'), 'FORBIDDEN': (403, 'This operation is not permitted.'), 'USER_NOT_FOUND': (404, 'User not found.'), 'NOT_FOUND': (404, 'Resource not found.'), 'METHOD_NOT_ALLOWED': (405, 'Method not allowed.'), 'USERNAME_CONFLICT': (409, 'Username is already in use.'), 'LAST_ADMIN_CONFLICT': (409, 'At least one Admin must remain.'), 'SETTINGS_VERSION_CONFLICT': (409, 'Settings version has changed.'), 'VALIDATION_ERROR': (422, 'Request validation failed.'), 'RATE_LIMITED': (429, 'Request budget exceeded; retry after the indicated delay.'), 'ABUSE_CONTROL_UNAVAILABLE': (503, 'Request admission is unavailable.'), 'DATA_INTEGRITY_ERROR': (503, 'Required persistent data is missing or invalid.'), 'SETUP_REQUIRED': (503, 'Initial setup is required.'), 'STORAGE_UNAVAILABLE': (503, 'Storage is unavailable.'), 'CONFIGURATION_ERROR': (503, 'Configuration is invalid.'), 'INTERNAL_ERROR': (500, 'An unexpected error occurred.')}
+ISSUE_CODES = {
+    "required",
+    "invalid_type",
+    "out_of_range",
+    "invalid_precision",
+    "invalid_value",
+    "unknown_field",
+    "empty_patch"
 }
-ISSUE_CODES = {"empty_patch", "invalid_precision", "invalid_type", "invalid_value", "out_of_range", "required", "unknown_field"}
-PUBLIC_FIELDS = {'to', 'limit', 'continuation', 'from', 'gateway_id', 'max_sensor_age_seconds', 'temperature_threshold', 'user_id', 'away_mode', 'body', 'query', 'sensor_id', 'role', 'path', 'page_size', 'suggestion_ttl_seconds', 'password', 'automation_mode', 'offset', 'expected_version', 'username', 'confirm_override_enabled'}
+PUBLIC_FIELDS = {'limit', 'continuation', 'client_request_id', 'requested_state', 'confirm_override_enabled', 'gateway_id', 'role', 'temperature_threshold', 'password', 'path', 'suggestion_ttl_seconds', 'username', 'device_id', 'offset', 'sensor_id', 'status', 'max_sensor_age_seconds', 'to', 'expected_version', 'page_size', 'query', 'away_mode', 'body', 'cmd_id', 'from', 'automation_mode', 'user_id'}
 
 
 class Problem(Exception):
@@ -50,6 +39,28 @@ class Problem(Exception):
         self.code = code
         self.retry_after = retry_after
         self.errors = errors
+
+
+class CommandProblem(Problem):
+    """Only command-specific conflicts expose a nullable command identity."""
+    def __init__(self, code: str, cmd_id: str | None = None) -> None:
+        """Restrict command-identity exposure to the allowlisted command conflicts."""
+        if code not in {
+            "REQUEST_ID_CONFLICT",
+            "GATEWAY_OFFLINE",
+            "GATEWAY_UNAVAILABLE",
+            "DEVICE_BUSY",
+            "DEVICE_RESULT_UNRESOLVED",
+            "PRIORITY_BLOCKED",
+            "COMMAND_NOT_DISPATCHED",
+            "COMMAND_EXPIRED",
+            "STORAGE_FULL",
+            "CLOCK_UNTRUSTED"
+        }:
+            raise ValueError("Invalid command conflict")
+
+        super().__init__(code)
+        self.cmd_id = cmd_id
 
 
 def problem_response(request: Request, error: Problem) -> JSONResponse:
@@ -69,6 +80,9 @@ def problem_response(request: Request, error: Problem) -> JSONResponse:
             "field": item["field"] if item["field"] in PUBLIC_FIELDS else "body",
             "code": item["code"] if item["code"] in ISSUE_CODES else "invalid_value",
         } for item in error.errors]
+
+    if isinstance(error, CommandProblem):
+        body["cmd_id"] = error.cmd_id
 
     headers = {"Cache-Control": "no-store"}
     if status == 401:
@@ -149,7 +163,7 @@ def install_error_handlers(app: FastAPI) -> None:
         return problem_response(request, Problem("INTERNAL_ERROR"))
 
 
-def problem_responses(*statuses: int) -> dict[int, dict[str, Any]]:
+def problem_responses(*statuses: int, command_capacity: bool = False) -> dict[int, dict[str, Any]]:
     """OpenAPI documentation for the same redacted wire format used by handlers."""
     schema = {
         "type": "object",
@@ -196,7 +210,8 @@ def problem_responses(*statuses: int) -> dict[int, dict[str, Any]]:
         if status in {429, 503}:
             codes = sorted(
                 code for code, (http_status, _) in CODES.items()
-                if http_status == status
+                if http_status == status and
+                (command_capacity or code != "COMMAND_CAPACITY_UNAVAILABLE")
             )
             response_schema = {"allOf": [
                 schema,

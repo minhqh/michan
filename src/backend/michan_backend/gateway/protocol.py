@@ -8,8 +8,9 @@ from michan_backend.dashboard.canonical import identifier, strict_json
 from michan_backend.dashboard.schemas import IngestionResult
 
 SUBPROTOCOL = "michan.gateway.v1"
+SUBPROTOCOL_V2 = "michan.gateway.v2"
 
-
+CAPABILITIES = ["durable-command-v1", "source-order-v1", "override-sync-v1", "led-alert-v1"]
 MAX_BYTES = 16384
 
 
@@ -37,13 +38,31 @@ def parse(text: str) -> dict[str, Any]:
 
 
 def validate_direction(value: dict[str, Any], gateway_id: str, version: int = 1) -> None:
-    """Require the v1 Gateway identity and a supported inbound message type."""
-    if type(value.get("schema_version")) is not int or value["schema_version"] != 1 or version != 1:
+    """Require the negotiated version, configured Gateway and an allowed inbound shape."""
+    if type(value.get("schema_version")) is not int or value["schema_version"] != version:
         raise ProtocolError("UNSUPPORTED_VERSION")
+
+    allowed = {"telemetry.event", "settings.applied", "heartbeat.response"}
+
+    if version == 2:
+        from michan_backend.commands.wire import INPUTS
+        allowed |= set(INPUTS)
+
+    if not isinstance(value.get("type"), str) or value["type"] not in allowed:
+        raise ProtocolError("UNSUPPORTED_TYPE")
+
     if value.get("gateway_id") != gateway_id:
         raise ProtocolError("GATEWAY_MISMATCH")
-    if not isinstance(value.get("type"), str) or value["type"] not in {'settings.applied', 'heartbeat.response', 'telemetry.event'}:
-        raise ProtocolError("UNSUPPORTED_TYPE")
+
+    if version == 2 and value["type"] in INPUTS:
+        from pydantic import ValidationError
+        try:
+            if version == 2 and isinstance(value.get("evidence"), dict) and value["evidence"].get("stored_manual_override_until") is None:
+                raise ValueError("v2 requires a lock deadline")
+
+            INPUTS[value["type"]].model_validate(dict(value, schema_version=2))
+        except (ValidationError, ValueError):
+            raise ProtocolError("INVALID_ENVELOPE") from None
 
 
 def error(code: str, retry: bool = False) -> dict[str, Any]:

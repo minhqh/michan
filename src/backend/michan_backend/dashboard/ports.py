@@ -1,7 +1,7 @@
 """Trusted process-local connection evidence, independent of telemetry/receipts."""
 
 from datetime import datetime
-from typing import Literal, Protocol, TypedDict
+from typing import Literal, NotRequired, Protocol, TypedDict
 
 
 class TelemetryEvent(TypedDict):
@@ -23,7 +23,8 @@ class ConfirmedObservation(TypedDict):
     last_command_id: str | None
     manual_override_until: datetime | None
     source_revision: int
-    source_kind: Literal["DRAFT_MOCK", "FUTURE_VERIFIED"]
+    source_kind: Literal["DRAFT_MOCK", "FUTURE_VERIFIED", "COMMAND_ACK"]
+    observed_time_source: NotRequired[Literal["SOURCE_APPLIED", "BACKEND_RECEIVED", "LEGACY"]]
 
 
 class ConnectionObservationUnavailable(Exception):

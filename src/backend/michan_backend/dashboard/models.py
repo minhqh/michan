@@ -302,8 +302,12 @@ class DeviceConfirmedObservation(Base):
         CheckConstraint("source_revision >= 0", name="revision"),
         CheckConstraint("state IN ('ON','OFF','OPEN','CLOSED')", name="state"),
         CheckConstraint(
-            "source_kind IN ('DRAFT_MOCK','FUTURE_VERIFIED')",
+            "source_kind IN ('DRAFT_MOCK','FUTURE_VERIFIED','COMMAND_ACK')",
             name="source_kind"
+        ),
+        CheckConstraint(
+            "observed_time_source IN ('SOURCE_APPLIED','BACKEND_RECEIVED','LEGACY')",
+            name="observed_time_source"
         ),
     )
 
@@ -325,6 +329,11 @@ class DeviceConfirmedObservation(Base):
     )
     source_revision: Mapped[int] = mapped_column(BigInteger, nullable=False)
     source_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    observed_time_source: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        server_default='LEGACY'
+    )
 
 
 class GatewayLastSeen(Base):
@@ -382,3 +391,7 @@ DASHBOARD_MODELS = (
     GatewayLastSeen,
 )
 TABLES = tuple(model.__table__ for model in DASHBOARD_MODELS)
+
+# Same metadata, separate domain ownership. Do not add command tables to the
+# dashboard catalog's empty-data or telemetry validation inventory.
+from michan_backend.commands import models as command_models  # noqa: F401

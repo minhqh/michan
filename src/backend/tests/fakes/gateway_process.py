@@ -48,6 +48,23 @@ def main():
     clock = TransportClock()
     app = create_app(Settings(_env_file=None), clock=clock)
     faults = {}
+    command_permits = []
+    if hasattr(app.state.commands, "start_dispatch"):
+        original_dispatch = app.state.commands.start_dispatch
+        def start_dispatch(*args, **kwargs):
+            fault = faults.get("command_dispatch")
+            if fault:
+                fault["entered"].set()
+                if not fault["release"].wait(30):
+                    raise RuntimeError("Test dispatch barrier timed out")
+            result = original_dispatch(*args, **kwargs)
+            fault = faults.get("command_after_marker")
+            if fault and result is not None:
+                fault["entered"].set()
+                if not fault["release"].wait(30):
+                    raise RuntimeError("Test marker barrier timed out")
+            return result
+        app.state.commands.start_dispatch = start_dispatch
     denial_counts = {}
     from michan_backend.gateway import router as gateway_router
     original_deny = gateway_router.deny
@@ -151,9 +168,18 @@ def main():
                 clock.fixed_mono = time.monotonic_ns()
             elif action == "snapshot":
                 result["connection"] = app.state.dashboard.connections.snapshot("test-gateway")
+            elif action == "command_capacity":
+                if command["mode"] == "fill":
+                    while app.state.commands.capacity.acquire(blocking=False):
+                        command_permits.append(True)
+                else:
+                    while command_permits:
+                        command_permits.pop()
+                        app.state.commands.capacity.release()
+                result["held"] = len(command_permits)
             elif action == "fault":
                 name = command["target"]
-                assert name in {"authenticate", "replace", "ingest", "receipt", "send", "transaction", "sql", "latest_settings", "notify", "send_after"}
+                assert name in {"authenticate", "replace", "ingest", "receipt", "send", "transaction", "sql", "latest_settings", "notify", "command_dispatch", "command_after_marker", "send_after"}
                 if name in faults:
                     faults[name]["release"].set()
                 if command["mode"] == "clear":

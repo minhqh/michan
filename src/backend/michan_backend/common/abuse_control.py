@@ -18,7 +18,8 @@ OPERATION_GROUPS = {
     "listGateways": "reads",
     "listDevices": "reads",
     "readLatestSensors": "reads",
-    "listSensorLogs": "reads"
+    "listSensorLogs": "reads",
+    "createCommand": "writes"
 }
 LIMITS = {
     "global": Settings.GLOBAL_IP_LIMIT,

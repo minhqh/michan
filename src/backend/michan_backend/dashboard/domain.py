@@ -25,7 +25,7 @@ def aware(value: datetime) -> datetime:
 
 def validate_observation(value: Mapping[str, Any], device: Mapping[str, Any]) -> None:
     """Check device-state, source-order and timestamp semantics for an observation."""
-    if set(value) != {
+    if set(value) - {"observed_time_source"} != {
         "device_id",
         "state",
         "observed_at",
@@ -42,8 +42,15 @@ def validate_observation(value: Mapping[str, Any], device: Mapping[str, Any]) ->
     ):
         raise ValueError("Invalid source revision")
 
-    if value["source_kind"] not in {"DRAFT_MOCK", "FUTURE_VERIFIED"}:
+    if value["source_kind"] not in {"DRAFT_MOCK", "FUTURE_VERIFIED", "COMMAND_ACK"}:
         raise ValueError("Unknown source kind")
+
+    if value.get("observed_time_source", "LEGACY") not in {
+        "LEGACY",
+        "SOURCE_APPLIED",
+        "BACKEND_RECEIVED"
+    }:
+        raise ValueError("Unknown observation time source")
 
     if value["state"] not in (
         {"OPEN", "CLOSED"} if device["type"] == "SERVO" else {"ON", "OFF"}

@@ -173,6 +173,8 @@ def readiness(
         raise DataIntegrityError() from None
 
     validate_pointers(session, manifest)
+    from michan_backend.commands.repository import validate_controls
+    validate_controls(session, manifest)
 
     return metadata, manifest, settings
 
@@ -372,22 +374,66 @@ def store_confirmed(
     session.execute(statement.values(**observation))
 
 
-def record_confirmed_in_session(session: Session, observation: ConfirmedObservation) -> str:
-    """Persist strictly newer trusted observations under the caller's mutation guard."""
+def record_confirmed_in_session(
+    session: Session,
+    observation: ConfirmedObservation,
+    *,
+    command_evidence: bool = False
+) -> str:
+    """Caller owns the guard/commit; never open or roll back a nested transaction.
+
+    Bound production sources require the command evidence consumer. The public
+    mock wrapper cannot manufacture a command ACK or overwrite a bound ledger.
+    """
+    from michan_backend.commands.models import DeviceControl
+
     from .domain import validate_observation
     value = dict(observation)
-    device = session.get(models.DashboardDevice, value["device_id"])
+    device = session.get(models.DashboardDevice, value['device_id'])
     if device is None:
-        raise ValueError("Unknown device")
-    validate_observation(value, {"type": device.type})
-    previous = read_confirmed(session, value["device_id"])
+        raise ValueError('Unknown device')
+
+    validate_observation(value, {'type': device.type})
+    control = session.get(DeviceControl, value['device_id'])
+    if control is None:
+        raise DataIntegrityError()
+
+    if (
+        not command_evidence
+        and (control.bound_ledger_id is not None or value['source_kind'] == 'COMMAND_ACK')
+    ):
+        raise ValueError('Mock observation cannot update a bound command source')
+
+    previous = read_confirmed(session, value['device_id'])
+    value.setdefault('observed_time_source', 'LEGACY')
     if previous:
-        if value["source_revision"] < previous["source_revision"]:
-            return "IGNORED"
-        if value["source_revision"] == previous["source_revision"]:
-            return "NO_CHANGE" if all(previous[k] == v for k, v in value.items()) else "SOURCE_CONFLICT"
+        if value['source_revision'] < previous['source_revision']:
+            return 'IGNORED'
+
+        if value['source_revision'] == previous['source_revision']:
+            # Lock changes are not execution evidence; they cannot cause ACK
+            # replay conflicts or replace an authoritative current deadline.
+            fields = set(value) - {'manual_override_until'}
+            return 'NO_CHANGE' if all(previous[k] == value[k] for k in fields) else 'SOURCE_CONFLICT'
+
+    if not command_evidence:
+        control.source_floor = max(control.source_floor, value['source_revision'])
+        control.highest_source_revision = max(
+            control.highest_source_revision,
+            value['source_revision']
+        )
+        incoming = value['manual_override_until']
+        if incoming is not None and (control.manual_override_until is None or incoming > control.manual_override_until):
+            if control.override_version == 2**63 - 1:
+                raise DataIntegrityError()
+
+            control.manual_override_until = incoming
+            control.override_version += 1
+
+    value['manual_override_until'] = control.manual_override_until
     store_confirmed(session, value, exists=previous is not None)
-    return "RECORDED"
+
+    return 'RECORDED'
 
 
 def read_event(session: Session, gateway_id: str, event_id: str) -> StorageRow | None:
@@ -518,6 +564,19 @@ def create_catalog(
     )
     for device in value["devices"]:
         session.execute(insert(models.DashboardDevice.__table__).values(**device))
+        from michan_backend.commands.models import DeviceControl
+        session.execute(insert(DeviceControl.__table__).values(
+            device_id=device['device_id'],
+            gateway_id=device['gateway_id'],
+            last_accepted_sequence=0,
+            active_cmd_id=None,
+            manual_override_until=None,
+            override_version=0,
+            source_floor=0,
+            bound_ledger_id=None,
+            highest_source_revision=0,
+            last_sync_version=0,
+        ))
 
     for sensor in value["sensors"]:
         session.execute(

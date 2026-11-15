@@ -106,6 +106,11 @@ class Connection:
         self.socket, self.adapter = socket, adapter
         self.version = version
         self.wire_id = str(uuid4())
+        self.command_syncs = {}
+        self.alerts = {}
+        self.sync_pending = deque()
+        self.dispatches = deque()
+        self.queries = deque()
         self.context = None
         self.alive = Event()
         self.alive.set()
@@ -174,6 +179,48 @@ class Connection:
             protocol.encode(dict(value, schema_version=self.version))
         )
 
+    def can_initiate(self, payload: dict[str, Any]) -> bool:
+        """Recheck current authority, deadline, control sync and LED safety before send."""
+        if (
+            not self.alive.is_set() or self.adapter.connection is not self
+            or not self.adapter.state.is_online(self.context)
+            or self.adapter.commands.command_now(payload["cmd_id"], payload["device_id"])
+                >= timestamp(payload["accepted_at"]) + timedelta(seconds=5)
+            or not self.adapter.commands.clock_trusted
+        ):
+            return False
+
+        sync = self.command_syncs.get(payload["device_id"])
+        if not sync or not sync.get("applied") or sync.get("clock_status") != "TRUSTED":
+            return False
+
+        if payload["intent"] in {"TURN_ON_LIGHT", "TURN_OFF_LIGHT"}:
+            alert = self.alerts.get(payload["device_id"])
+            if (not alert or alert["state"] != "INACTIVE"
+                or alert["sync_id"] != sync["frame"]["sync_id"]
+                or self.adapter.clock.utcnow() >= alert["valid_until"]
+                or self.adapter.clock.monotonic_ns() >= alert["expires_ticks"]):
+                return False
+
+        return True
+
+    async def dispatch(self, cmd_id: str, release: Callable[[], None]) -> None:
+        """Persist the dispatch marker, initiate send and
+        always settle transport/capacity ownership."""
+        sent = False
+        try:
+            sent = await self.adapter.writer.send_command(self.socket,
+                lambda: self.adapter.command_job(
+                    lambda: self.adapter.commands.start_dispatch(self, cmd_id)
+                ),
+                self.can_initiate)
+        finally:
+            try:
+                await self.adapter.command_job(
+                    lambda: self.adapter.commands.transport_result(cmd_id, sent)
+                )
+            finally:
+                release()
 
     async def reader(self) -> None:
         """Validate inbound frames and reserve bounded work before preparing domain callbacks."""
@@ -211,6 +258,29 @@ class Connection:
 
                 protocol.validate_direction(value, self.adapter.settings.gateway_id, self.version)
                 kind = value["type"]
+                if kind in {
+                    "control.applied",
+                    "led.alert.state",
+                    "command.evidence",
+                    "command.query_result"
+                }:
+                    def completed(result: dict[str, Any] | None | Exception) -> None:
+                        """Convert a worker failure to a safe frame and hand the result to the writer."""
+                        self.complete(
+                            protocol.error(service_error(result))
+                            if isinstance(result, Exception) else result
+                        )
+
+                    if not self.adapter.submit_command_evidence(
+                        self.context,
+                        (self, value, received_at),
+                        completed
+                    ):
+                        self.request_close(1013, "BACKPRESSURE", error=True)
+                        return
+
+                    continue
+
                 if kind == "heartbeat.response":
                     valid = (set(value) == {
                         "type", "schema_version", "gateway_id", "heartbeat_id"
@@ -295,6 +365,10 @@ class Connection:
 
                     continue
 
+                if self.dispatches:
+                    await self.dispatch(*self.dispatches.popleft())
+                    continue
+
                 if self.ready and self.settings_dirty and self.settings_task is None:
                     self.settings_pending = None
                     self.settings_task = asyncio.create_task(self.load_settings())
@@ -323,6 +397,11 @@ class Connection:
                     self.result_run = 0
                     continue
 
+                if self.sync_pending and (not self.results or self.result_run >= 10):
+                    await self.send(self.sync_pending.popleft())
+                    self.result_run = 0
+                    continue
+
                 if self.results:
                     value = self.results.popleft()
                     try:
@@ -332,6 +411,25 @@ class Connection:
                         self.adapter.scheduler.mailbox.release()
 
                     self.result_run += 1
+                    continue
+
+                if self.queries:
+                    frame = self.queries.popleft()
+                    async def prepare_query(frame: dict[str, Any] = frame) -> dict[str, Any] | None:
+                        """Persist query initiation and return a frame only while lookup remains valid."""
+                        valid = await self.adapter.command_job(
+                            lambda: self.adapter.commands.query_started(self, frame))
+                        return dict(frame, schema_version=self.version) if valid else None
+
+                    await self.adapter.writer.send_command(
+                        self.socket,
+                        prepare_query,
+                        lambda _: (
+                            self.alive.is_set()
+                            and self.adapter.connection is self
+                            and self.adapter.state.is_online(self.context)
+                        )
+                    )
                     continue
 
                 await self.wake.wait()
@@ -351,6 +449,17 @@ class Connection:
             while self.results:
                 self.results.popleft()
                 self.adapter.scheduler.mailbox.release()
+
+            while self.dispatches:
+                cmd_id, release = self.dispatches.popleft()
+                try:
+                    await self.adapter.command_job(
+                        lambda cmd_id=cmd_id: self.adapter.commands.transport_result(
+                            cmd_id, False
+                        )
+                    )
+                finally:
+                    release()
 
             self.finished.set()
 
@@ -383,7 +492,21 @@ class Connection:
                     "gateway_id": context.gateway_id,
                     "server_time": self.adapter.clock.utcnow()
                 }
+                if self.version == 2:
+                    ready.update(
+                        connection_id=self.wire_id,
+                        capabilities=protocol.CAPABILITIES
+                    )
+
                 self.control(ready)
+                if self.version == 2:
+                    self.sync_pending.extend(
+                        await self.adapter.command_job(
+                            lambda: self.adapter.commands.control_sync(self)
+                        )
+                    )
+                    self.wake.set()
+
                 self.settings_dirty = True
 
             if previous is not None and self.context is not None:
@@ -439,6 +562,7 @@ async def gateway(socket: WebSocket) -> None:
         offered = socket.scope.get("subprotocols", [])
         selected = next(
             (v for v in (
+                protocol.SUBPROTOCOL_V2,
                 protocol.SUBPROTOCOL
             ) if v in offered),
             None
@@ -471,7 +595,7 @@ async def gateway(socket: WebSocket) -> None:
         await Connection(
             socket,
             adapter,
-            1
+            2 if selected == protocol.SUBPROTOCOL_V2 else 1
         ).run()
 
     finally:

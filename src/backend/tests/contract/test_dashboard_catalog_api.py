@@ -298,4 +298,5 @@ def test_http_observations_preserve_offline_confirmed_state(
     assert servo["confirmed_state"] == "OPEN"
     assert servo["last_updated"] == stamp(now)
     assert servo["last_command_id"] == "cmd-1"
+    assert servo["manual_override_until"] == stamp(now + timedelta(minutes=30))
     assert (business_snapshot(db_engine), dashboard_state(db_engine)) == before

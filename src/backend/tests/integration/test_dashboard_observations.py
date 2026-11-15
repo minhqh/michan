@@ -172,6 +172,6 @@ def test_offline_fan_and_open_reed_do_not_confirm_servo(
     assert devices["fan-01"]["last_command_id"] == "confirmed-fan"
     servo = devices["servo-01"]
     assert servo["confirmed_state"] == "UNKNOWN"
-    assert all(servo[field] is None for field in ("last_updated", "last_command_id"))
+    assert all(servo[field] is None for field in ("last_updated", "last_command_id", "manual_override_until"))
     reed = read("sensors/latest?sensor_id=reed-01")[0]["quantities"]["door_open"]
     assert reed["value"] == 1 and reed["source"]["event_id"] == "reed-open"

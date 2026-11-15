@@ -194,7 +194,7 @@ class DashboardService:
         }
 
     def devices(self, *, digest: str, gateway_id: str | None = None) -> ItemsResponse:
-        """Authorize a user and return confirmed device projections."""
+        """Authorize a user and return confirmed device/override projections."""
         with self.sessions() as session:
             self._authorize(session, digest)
             return self._devices(session, gateway_id)
@@ -205,7 +205,9 @@ class DashboardService:
             return self._devices(session, gateway_id)
 
     def _devices(self, session: Session, gateway_id: str | None) -> ItemsResponse:
-        """Combine catalog and trusted confirmed observations."""
+        """Combine catalog, confirmed observations and live command safety overlays."""
+        from michan_backend.commands.control import unknown_alert
+        from michan_backend.commands.models import DeviceControl
         _, catalog, _ = repository.readiness(session, self.settings.gateway_id)
         rows = repository.read_devices(session)
         if {device["device_id"] for device, _ in rows} != {
@@ -215,6 +217,8 @@ class DashboardService:
 
         items = []
         for device, observation in rows:
+            control = session.get(DeviceControl, device["device_id"])
+            runtime = getattr(self, "commands", None)
             if observation:
                 try:
                     validate_observation(observation, device)
@@ -231,6 +235,10 @@ class DashboardService:
                     last_command_id=observation["last_command_id"]
                     if observation
                     else None,
+                    manual_override_until=stamp(control.manual_override_until),
+                    last_updated_source=observation["observed_time_source"] if observation else None,
+                    led_alert=(runtime.led_projection(session, device["device_id"]) if runtime else unknown_alert())
+                    if device["type"] == "LED" else None,
                 )
             )
 

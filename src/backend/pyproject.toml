@@ -18,6 +18,15 @@ dev = ["pytest>=8,<10", "httpx>=0.28,<1", "jsonschema>=4,<5", "openapi-spec-vali
 [tool.ruff]
 target-version = "py314"
 
+[tool.ruff.lint]
+extend-select = [
+  "ANN001", "ANN002", "ANN003", "ANN201", "ANN202", "ANN204", "ANN205", "ANN206",
+  "D100", "D101", "D102", "D103", "D104", "D105", "D107",
+]
+
+[tool.ruff.lint.extend-per-file-ignores]
+"tests/**" = ["ANN", "D"]
+
 [tool.setuptools.packages.find]
 include = ["michan_backend*"]
 

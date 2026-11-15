@@ -14,7 +14,9 @@ OPERATION_GROUPS = {
     "createUser": "writes",
     "changeUserRole": "writes",
     "readSystemSettings": "reads",
-    "patchSystemSettings": "writes"
+    "patchSystemSettings": "writes",
+    "listGateways": "reads",
+    "listDevices": "reads"
 }
 LIMITS = {
     "global": Settings.GLOBAL_IP_LIMIT,

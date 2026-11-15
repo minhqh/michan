@@ -1,4 +1,4 @@
-"""Backend composition for identity, settings and an injectable Gateway port."""
+"""Backend composition for identity, settings and provisioned dashboard catalogs."""
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -19,6 +19,9 @@ from .common.abuse_control import AbuseControl
 from .identity.router import router as identity_router
 from .identity.router import users_router
 from .identity.service import IdentityService
+from .dashboard.ports import ConnectionObservationPort
+from .dashboard.router import router as dashboard_router
+from .dashboard.service import DashboardService
 from .system_settings.gateway_port import GatewayAdapterPort
 from .system_settings.router import router as settings_router
 from .system_settings.service import SettingsService
@@ -72,6 +75,7 @@ def create_app(
     engine: Engine | None = None,
     clock: Clock | None = None,
     gateway_port: GatewayAdapterPort | None = None,
+    connection_port: ConnectionObservationPort | None = None,
 ) -> CORSMiddleware:
     """Compose injectable database resources and the common HTTP error boundary."""
     settings = settings or Settings()
@@ -103,10 +107,14 @@ def create_app(
     api.state.settings_service = SettingsService(
         api.state.sessions, api.state.clock, settings, gateway_port
     )
+    api.state.dashboard = DashboardService(
+        api.state.sessions, api.state.clock, settings, connection_port
+    )
     install_error_handlers(api)
     api.include_router(identity_router)
     api.include_router(users_router)
     api.include_router(settings_router)
+    api.include_router(dashboard_router)
 
     def openapi() -> dict[str, Any]:
         """Document the opaque bearer scheme used by protected auth endpoints."""

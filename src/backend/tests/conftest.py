@@ -132,3 +132,11 @@ def app_factory(database_settings, db_engine, fake_clock):
     # Import after database-only fixtures have migrated; no dependency on auth mocks.
     from michan_backend.main import create_app
     return lambda: create_app(database_settings, engine=db_engine, clock=fake_clock)
+
+
+@pytest.fixture
+def dashboard(accounts, db_sessions, fake_clock, database_settings):
+    from tests.dashboard_support import manifest, service
+    result = service(db_sessions, fake_clock, database_settings)
+    assert result.provision(manifest()) == "CREATED"
+    return result

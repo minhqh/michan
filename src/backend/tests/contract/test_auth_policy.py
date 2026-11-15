@@ -179,14 +179,15 @@ def test_cors_does_not_block_non_browser_clients(probe_app):
     assert probe_app.state.probe_calls == 2
 
 
-def test_production_factory_mounts_identity_settings_and_does_not_seed(app_factory, db_engine):
+def test_production_factory_mounts_identity_settings_catalog_and_does_not_seed(app_factory, db_engine):
     app = app_factory()
     assert set(app.api.openapi()["paths"]) == {
         "/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/auth/logout",
-        "/api/v1/users", "/api/v1/users/{user_id}/role", "/api/v1/system-settings"}
+        "/api/v1/users", "/api/v1/users/{user_id}/role", "/api/v1/system-settings",
+        "/api/v1/gateways", "/api/v1/devices"}
     assert app.state.abuse_control.snapshot() == {}
     with TestClient(app) as client:
-        for path in ("/api/v1/auth/me", "/api/v1/users", "/api/v1/system-settings"):
+        for path in ("/api/v1/system-settings", "/api/v1/gateways", "/api/v1/devices"):
             assert client.get(path).status_code == 401
         response = client.post("/api/v1/auth/login", json={"username": "Minh", "password": "test-pass"})
         assert response.status_code == 503 and response.json()["code"] == "SETUP_REQUIRED"

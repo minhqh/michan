@@ -66,7 +66,7 @@ def compare_media(expected, actual, generated):
 
 def test_all_operations_match_openapi_contract(auth_app):
     schema = auth_app.api.openapi()
-    assert sum(map(len, schema["paths"].values())) == 8
+    assert sum(map(len, schema["paths"].values())) == 10
     assert schema["paths"].keys() == DOCUMENT["paths"].keys()
     methods = set()
     for path, operations in DOCUMENT["paths"].items():

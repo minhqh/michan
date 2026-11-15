@@ -3,7 +3,7 @@
   "info": {
     "title": "Mi-chan backend HTTP API",
     "version": "0.5.0-draft",
-    "description": "Authentication, account administration and versioned system settings. Gateway integration is limited to a draft port/mock boundary. FE contract review and UAT are pending."
+    "description": "Authentication, account administration, versioned system settings and provisioned Gateway/device catalog reads. FE contract review and UAT are pending."
   },
   "servers": [
     {
@@ -22,6 +22,9 @@
     },
     {
       "name": "settings"
+    },
+    {
+      "name": "dashboard"
     }
   ],
   "paths": {
@@ -536,12 +539,193 @@
           ]
         }
       }
+    },
+    "/api/v1/gateways": {
+      "get": {
+        "operationId": "listGateways",
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "listGateways",
+        "security": [
+          {
+            "BearerSession": []
+          }
+        ],
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-query-policy": "Admission and auth before parsing; reject unknown or repeated parameters; no GET body.",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read-only success; no-store. Empty items is a valid filtered result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewaysResponse"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "gateway_id": "gateway-01",
+                      "name": "Gateway nhà",
+                      "connection": {
+                        "status": "UNKNOWN",
+                        "observed_at": null,
+                        "last_seen": null
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-contract-review": {
+          "frontend": "PENDING",
+          "runtime": "available",
+          "uat": "PENDING"
+        },
+        "description": "Read the provisioned Gateway catalog. Query parameters and request bodies are rejected. Connection evidence defaults to UNKNOWN."
+      }
+    },
+    "/api/v1/devices": {
+      "get": {
+        "operationId": "listDevices",
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "listDevices",
+        "security": [
+          {
+            "BearerSession": []
+          }
+        ],
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-query-policy": "Admission and auth before parsing; reject unknown or repeated parameters; no GET body.",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact registered ID; valid but unknown/mismatched filter returns empty items."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only success; no-store. Empty items is a valid filtered result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicesResponse"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "device_id": "servo-01",
+                      "gateway_id": "gateway-01",
+                      "name": "Servo cửa",
+                      "type": "SERVO",
+                      "confirmed_state": "UNKNOWN",
+                      "last_updated": null,
+                      "last_command_id": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-contract-review": {
+          "frontend": "PENDING",
+          "runtime": "available",
+          "uat": "PENDING"
+        },
+        "description": "Read provisioned devices, optionally filtered by gateway_id. Device state is UNKNOWN until trusted observation support is introduced. Request bodies and unknown or repeated query parameters are rejected."
+      }
     }
   },
   "x-contract-status": "draft-requires-FE-review",
   "x-strict-validation-note": "JSON Schema integer không phân biệt lexical 30/30.0. Trường x-strict-json-integer cần HTTP tests, schema-only validation không đủ.",
   "x-abuse-protection": {
-    "scope": "All eight identity and settings operations share the applicable IP and user budgets.",
+    "scope": "All ten identity, settings and catalog operations share the applicable IP and user budgets.",
     "policy_reference": "x-abuse-policy"
   },
   "x-abuse-policy": {
@@ -988,6 +1172,179 @@
         ],
         "minProperties": 2,
         "description": "Chỉ Admin được cập nhật. Patch áp dụng trong một giao dịch và giữ nguyên các trường bỏ qua. Body phải có expected_version và ít nhất một setting. Null, trường lạ, thiếu trường bắt buộc, body rỗng hoặc chỉ có version trả 422. Version cũ trả 409 trước khi so sánh giá trị. Với version hiện tại và các giá trị không đổi, backend trả 200, giữ nguyên giá trị, metadata, version và trạng thái đồng bộ, không gửi thông báo."
+      },
+      "GatewaysResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Gateway"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "Gateway": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "connection": {
+            "$ref": "#/components/schemas/Connection"
+          }
+        },
+        "required": [
+          "gateway_id",
+          "name",
+          "connection"
+        ]
+      },
+      "Connection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ONLINE",
+              "OFFLINE",
+              "UNKNOWN"
+            ]
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "observed_at",
+          "last_seen"
+        ]
+      },
+      "DevicesResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "Device": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "FAN",
+              "SERVO",
+              "LED"
+            ]
+          },
+          "confirmed_state": {
+            "type": "string",
+            "enum": [
+              "ON",
+              "OFF",
+              "OPEN",
+              "CLOSED",
+              "UNKNOWN"
+            ]
+          },
+          "last_updated": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_command_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "device_id",
+          "gateway_id",
+          "name",
+          "type",
+          "confirmed_state",
+          "last_updated",
+          "last_command_id"
+        ]
       }
     },
     "responses": {

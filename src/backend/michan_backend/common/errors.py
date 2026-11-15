@@ -39,6 +39,7 @@ PUBLIC_FIELDS = {
     "body",
     "confirm_override_enabled",
     "expected_version",
+    "gateway_id",
     "limit",
     "max_sensor_age_seconds",
     "offset",

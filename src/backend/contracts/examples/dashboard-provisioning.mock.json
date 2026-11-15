@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "gateway": {
+    "gateway_id": "gateway-01",
+    "name": "Gateway nhà"
+  },
+  "devices": [
+    {
+      "device_id": "fan-01",
+      "gateway_id": "gateway-01",
+      "name": "Quạt",
+      "type": "FAN"
+    },
+    {
+      "device_id": "servo-01",
+      "gateway_id": "gateway-01",
+      "name": "Servo cửa",
+      "type": "SERVO"
+    },
+    {
+      "device_id": "led-01",
+      "gateway_id": "gateway-01",
+      "name": "Đèn",
+      "type": "LED"
+    }
+  ],
+  "sensors": [
+    {
+      "sensor_id": "dht-01",
+      "gateway_id": "gateway-01",
+      "name": "Nhiệt độ / độ ẩm",
+      "type": "DHT11",
+      "quantities": [
+        {
+          "quantity": "temperature",
+          "unit": "Cel",
+          "numeric_kind": "number",
+          "minimum": -20,
+          "maximum": 80
+        },
+        {
+          "quantity": "humidity",
+          "unit": "%",
+          "numeric_kind": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      ]
+    },
+    {
+      "sensor_id": "ldr-01",
+      "gateway_id": "gateway-01",
+      "name": "Ánh sáng",
+      "type": "LDR",
+      "quantities": [
+        {
+          "quantity": "light",
+          "unit": "raw",
+          "numeric_kind": "integer",
+          "minimum": 0,
+          "maximum": 1023
+        }
+      ]
+    },
+    {
+      "sensor_id": "reed-01",
+      "gateway_id": "gateway-01",
+      "name": "Cửa từ",
+      "type": "REED",
+      "quantities": [
+        {
+          "quantity": "door_open",
+          "unit": "state",
+          "numeric_kind": "integer",
+          "minimum": 0,
+          "maximum": 1
+        }
+      ]
+    }
+  ]
+}

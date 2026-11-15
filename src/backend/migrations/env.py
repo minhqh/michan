@@ -12,6 +12,8 @@ from michan_backend.system_settings import (
     models as settings_models,  # noqa: F401 - Register settings tables in Base.metadata.
 )
 
+from michan_backend.dashboard import models as dashboard_models  # noqa: F401
+
 config = context.config
 target_metadata = Base.metadata
 

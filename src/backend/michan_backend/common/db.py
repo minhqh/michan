@@ -215,6 +215,10 @@ def write_transaction[T](
 
                 result = operation(session)
 
+            # Commit has completed. Never publish a rolled-back transaction.
+            from .changes import publish_committed
+            publish_committed(session)
+
             return result
         except _NoMutation as no_op:
             return no_op.result

@@ -134,7 +134,7 @@ class Command(Base):
         ),
         counter_check("device_sequence", 1),
         CheckConstraint(
-            "(accepted_at IS NULL AND device_sequence IS NULL AND override_at_accept IS NULL AND dispatch_deadline_at IS NULL) OR (accepted_at IS NOT NULL AND device_sequence IS NOT NULL AND override_at_accept IS NOT NULL AND dispatch_deadline_at IS NOT NULL)",
+            "(accepted_at IS NULL AND device_sequence IS NULL AND override_at_accept IS NULL AND dispatch_deadline_at IS NULL) OR (accepted_at IS NOT NULL AND device_sequence IS NOT NULL AND dispatch_deadline_at IS NOT NULL AND (command_source NOT IN ('UI_BUTTON','VOICE','HW_BUTTON') OR override_at_accept IS NOT NULL))",
             name="acceptance_complete",
         ),
         CheckConstraint(
@@ -182,7 +182,7 @@ class Command(Base):
             name="dispatch_time",
         ),
         CheckConstraint(
-            "override_at_accept IS NULL OR override_at_accept>=accepted_at",
+            "command_source NOT IN ('UI_BUTTON','VOICE','HW_BUTTON') OR override_at_accept IS NULL OR override_at_accept>=accepted_at",
             name="override_time",
         ),
     )

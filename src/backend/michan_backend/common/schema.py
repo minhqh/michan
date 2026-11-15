@@ -6,8 +6,13 @@ from sqlalchemy.orm import Session
 from .db import DataIntegrityError
 from .errors import Problem
 
-SCHEMA_HEAD = "0003_device_control"
+SCHEMA_HEAD = "0004_core_flows"
 REQUIRED_TABLES = {
+    "voice_requests",
+    "suggestions",
+    "alerts",
+    "alarm_outputs",
+    "flow_watermarks",
     "mutation_guard",
     "users",
     "auth_sessions",

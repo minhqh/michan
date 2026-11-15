@@ -16,6 +16,10 @@ from michan_backend.dashboard import models as dashboard_models  # noqa: F401
 
 from michan_backend.commands import models as command_models  # noqa: F401
 
+from michan_backend.voice import models as voice_models  # noqa: F401
+from michan_backend.automation import models as automation_models  # noqa: F401
+from michan_backend.alerts import models as alert_models  # noqa: F401
+
 config = context.config
 target_metadata = Base.metadata
 

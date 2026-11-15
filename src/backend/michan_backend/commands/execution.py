@@ -81,6 +81,19 @@ class ExecutionService:
             device = session.get(DashboardDevice, command.device_id)
             control = session.get(DeviceControl, command.device_id)
             reason = self.unavailable(session, device, control, connection)
+            if command.command_source in {"TEMP_RULE", "RECOMMENDER"}:
+                if self.auto_blocked(session, command.device_id):
+                    reason = "PRIORITY_BLOCKED"
+
+                automation = getattr(self.gateway, "automation", None)
+                if automation is None or not automation.allowed(
+                    session,
+                    command.device_id,
+                    command.intent,
+                    command.command_source
+                ):
+                    reason = "PRIORITY_BLOCKED"
+
             if (
                 reason
                 or dispatch.accepted_process_id != self.process_id
@@ -107,6 +120,8 @@ class ExecutionService:
                 "manual_override_until": stamp(command.override_at_accept),
                 "original_connection_id": connection.wire_id,
             }
+            if connection.version == 3:
+                payload["command_source"] = command.command_source
 
             encoded = encode(payload)
             dispatch.phase = "MAY_HAVE_SENT"

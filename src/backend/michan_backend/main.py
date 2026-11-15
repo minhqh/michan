@@ -18,6 +18,9 @@ from .commands.recovery import CommandRuntime
 from .commands.router import router as command_router
 from .commands.schemas import CommandDTO, CommandList, history_parameters
 from .dashboard.schemas import LedAlert
+from .voice import models as voice_models  # noqa: F401
+from .automation import models as automation_models  # noqa: F401
+from .alerts import models as alert_models  # noqa: F401
 from .common.clock import Clock, SystemClock
 from .common.config import Settings
 from .common.db import create_database_engine, session_factory

@@ -190,7 +190,7 @@ class CommandService(ControlService, ExecutionService):
         if (
             connection is None
             or not connection.ready
-            or getattr(connection, "version", 1) != 2
+            or getattr(connection, "version", 1) not in {2, 3}
             or not self.gateway.state.is_online(connection.context)
         ):
             return "GATEWAY_UNAVAILABLE"
@@ -273,14 +273,36 @@ class CommandService(ControlService, ExecutionService):
             raise Problem("DEVICE_NOT_FOUND")
 
         intent = INTENTS.get((device.type, target))
-        if intent is None or source != "UI_BUTTON":
+        if intent is None or source not in {
+            "UI_BUTTON",
+            "VOICE",
+            "TEMP_RULE",
+            "SUGGESTION_CONFIRM",
+            "RECOMMENDER",
+        }:
             raise Problem("VALIDATION_ERROR")
-        if user_id is None or not extend_override:
+
+        if source in {"UI_BUTTON", "VOICE"} and (
+            not extend_override or user_id is None
+        ):
+            raise DataIntegrityError()
+
+        if source in {"TEMP_RULE", "RECOMMENDER"} and extend_override:
             raise DataIntegrityError()
 
         control = session.get(DeviceControl, device_id)
         connection = self.gateway.connection
         reason = self.unavailable(session, device, control, connection)
+        # v2 has a manual-only, non-null lock contract. Never downgrade new semantics.
+        if source != "UI_BUTTON" and getattr(connection, "version", 1) != 3:
+            reason = "GATEWAY_UNAVAILABLE"
+
+        if source in {"TEMP_RULE", "RECOMMENDER"} and self.auto_blocked(
+            session,
+            device_id
+        ):
+            reason = "PRIORITY_BLOCKED"
+
         if control.active_cmd_id:
             active = session.get(Command, control.active_cmd_id)
             reason = (

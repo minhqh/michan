@@ -97,7 +97,7 @@ class OriginalEvidence(Wire):
     gateway_ack_received_at: str | None
     clock_quality: Literal["TRUSTED", "UNTRUSTED", "ABSENT"]
     durably_stored_at: str
-    stored_manual_override_until: str
+    stored_manual_override_until: str | None
 
     @model_validator(mode="after")
     def original_shape(self) -> Self:

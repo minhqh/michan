@@ -1,8 +1,11 @@
 """Queries run inside caller-owned sessions; writes require a held mutation guard."""
+from collections.abc import Sequence
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import exists, select, update
 from sqlalchemy.engine import Row
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from michan_backend.common.db import DataIntegrityError, MutationGuard
@@ -88,6 +91,25 @@ def revoke_session(session: Session, session_id: str, now: datetime) -> None:
     )
 
 
+def revoke_user_sessions(session: Session, user_id: str, now: datetime) -> None:
+    """Revoke the user's active sessions within the caller's transaction."""
+    session.execute(
+        update(AuthSession)
+        .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+
+
+def public_user(user: User) -> dict[str, Any]:
+    """Project account fields safe to expose; omit the password hash."""
+    return {
+        "user_id": user.user_id,
+        "username": user.username,
+        "role": user.role,
+        "created_at": user.created_at
+    }
+
+
 def insert_user(
     session: Session,
     display: str,
@@ -116,6 +138,30 @@ def admin_count(session: Session) -> int:
     """Count current Admin accounts for the last-admin invariant."""
     from sqlalchemy import func
     return session.scalar(select(func.count()).select_from(User).where(User.role == "ADMIN"))
+
+
+def list_users(session: Session, limit: int, offset: int) -> tuple[Sequence[User], int]:
+    """Return a stable creation-order page and the total account count."""
+    from sqlalchemy import func
+    total = session.scalar(select(func.count()).select_from(User))
+    if offset >= total:
+        return [], total
+
+    users = session.scalars(
+        select(User).order_by(User.created_at, User.user_id).limit(limit).offset(offset)
+    ).all()
+
+    return users, total
+
+
+def is_username_conflict(error: IntegrityError) -> bool:
+    """Recognize the username uniqueness violation on supported database engines."""
+    original = error.orig
+    return (
+        getattr(getattr(original, "diag", None), "constraint_name", None)
+        == "uq_users_username_normalized"
+        or "UNIQUE constraint failed: users.username_normalized" in str(original)
+    )
 
 
 def has_business_rows(session: Session) -> bool:

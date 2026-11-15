@@ -179,13 +179,14 @@ def test_cors_does_not_block_non_browser_clients(probe_app):
     assert probe_app.state.probe_calls == 2
 
 
-def test_production_factory_mounts_only_auth_and_does_not_seed(app_factory, db_engine):
+def test_production_factory_mounts_auth_users_and_does_not_seed(app_factory, db_engine):
     app = app_factory()
     assert set(app.api.openapi()["paths"]) == {
-        "/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/auth/logout"}
+        "/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/auth/logout",
+        "/api/v1/users", "/api/v1/users/{user_id}/role"}
     assert app.state.abuse_control.snapshot() == {}
     with TestClient(app) as client:
-        for path in ("/api/v1/auth/me",):
+        for path in ("/api/v1/auth/me", "/api/v1/users"):
             assert client.get(path).status_code == 401
         response = client.post("/api/v1/auth/login", json={"username": "Minh", "password": "test-pass"})
         assert response.status_code == 503 and response.json()["code"] == "SETUP_REQUIRED"
@@ -225,9 +226,9 @@ def test_sessions_share_read_budget_and_blocked_logout_does_not_revoke(auth_clie
         assert auth_client.get("/api/v1/auth/me", headers=bearer(tokens[i % 2])).status_code == 200
     response = auth_client.get("/api/v1/auth/me", headers=bearer(tokens[0]))
     assert response.status_code == 429
-    # Exhaust the shared user write budget before attempting a real logout.
+    # User mutations and logout share the authenticated-user write budget.
     for _ in range(20):
-        auth_app.state.abuse_control.admit("testclient", "logout", user_id=accounts["admin"])
+        auth_app.state.abuse_control.admit("testclient", "createUser", user_id=accounts["admin"])
     before = business_snapshot(db_engine)
     assert auth_client.post("/api/v1/auth/logout", headers=bearer(tokens[0])).status_code == 429
     assert business_snapshot(db_engine) == before
@@ -336,6 +337,25 @@ def test_no_origin_and_untrusted_origin_still_enforce_real_limiter(auth_client):
     response = auth_client.post("/api/v1/auth/login", json={}, headers={"Origin": "https://untrusted.test"})
     assert response.status_code == 429
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_real_admission_counts_forbidden_after_verified_identity(auth_app, auth_client, accounts, db_engine):
+    from fastapi import Request
+
+    from michan_backend.identity.router import admit_request
+    @auth_app.api.get("/admin-read-probe")
+    async def restricted(request: Request):
+        await admit_request(request, "listUsers", allowed_roles={"ADMIN"})
+        return {"ok": True}
+    token = login(auth_client, "Nhà")["access_token"]
+    before = business_snapshot(db_engine)
+    for _ in range(120):
+        response = auth_client.get("/admin-read-probe", headers={**bearer(token), "Origin": ORIGIN})
+        assert response.status_code == 403
+        assert response.headers["access-control-allow-origin"] == ORIGIN
+    assert auth_client.get("/admin-read-probe", headers=bearer(token)).status_code == 429
+    assert business_snapshot(db_engine) == before
+    assert len(auth_app.state.abuse_control.snapshot()[("reads", accounts["home"])]) == 120
 
 
 def test_wrong_credentials_count_and_counter_error_precedes_parse(auth_client, auth_app, db_engine, monkeypatch):

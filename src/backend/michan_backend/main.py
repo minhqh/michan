@@ -1,4 +1,4 @@
-"""Backend composition for bootstrap and session authentication."""
+"""Backend composition for authentication and account administration."""
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -17,6 +17,7 @@ from .common.db import create_database_engine, session_factory
 from .common.errors import Problem, install_error_handlers
 from .common.abuse_control import AbuseControl
 from .identity.router import router as identity_router
+from .identity.router import users_router
 from .identity.service import IdentityService
 
 
@@ -97,6 +98,7 @@ def create_app(
     api.state.identity = IdentityService(api.state.sessions, api.state.clock, settings)
     install_error_handlers(api)
     api.include_router(identity_router)
+    api.include_router(users_router)
 
     def openapi() -> dict[str, Any]:
         """Document the opaque bearer scheme used by protected auth endpoints."""

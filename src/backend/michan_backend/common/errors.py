@@ -16,8 +16,12 @@ CODES = {
     "INVALID_JSON": (400, "Invalid JSON syntax."),
     "SESSION_INVALID": (401, "Session is missing or invalid."),
     "INVALID_CREDENTIALS": (401, "Invalid credentials."),
+    "FORBIDDEN": (403, "This operation is not permitted."),
+    "USER_NOT_FOUND": (404, "User not found."),
     "NOT_FOUND": (404, "Resource not found."),
     "METHOD_NOT_ALLOWED": (405, "Method not allowed."),
+    "USERNAME_CONFLICT": (409, "Username is already in use."),
+    "LAST_ADMIN_CONFLICT": (409, "At least one Admin must remain."),
     "VALIDATION_ERROR": (422, "Request validation failed."),
     "RATE_LIMITED": (429, "Request budget exceeded; retry after the indicated delay."),
     "ABUSE_CONTROL_UNAVAILABLE": (503, "Request admission is unavailable."),
@@ -28,7 +32,7 @@ CODES = {
     "INTERNAL_ERROR": (500, "An unexpected error occurred."),
 }
 ISSUE_CODES = {"required", "invalid_type", "invalid_value", "unknown_field"}
-PUBLIC_FIELDS = {"body", "query", "path", "username", "password"}
+PUBLIC_FIELDS = {"body", "query", "path", "username", "password", "role", "user_id", "limit", "offset"}
 
 
 class Problem(Exception):
@@ -112,6 +116,7 @@ def install_error_handlers(app: FastAPI) -> None:
         code = {
             400: "INVALID_JSON",
             401: "SESSION_INVALID",
+            403: "FORBIDDEN",
             404: "NOT_FOUND",
             405: "METHOD_NOT_ALLOWED",
             422: "VALIDATION_ERROR"

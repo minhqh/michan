@@ -25,7 +25,7 @@ SerializedUTCTimestamp = Annotated[
 
 
 class LoginRequest(BaseModel):
-    """Strict username/password input for login."""
+    """Strict username/password input shared by login and account creation."""
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
 
     username: str = Field(min_length=1, json_schema_extra={"x-post-trim-max-length": 64})
@@ -81,3 +81,25 @@ class LoginResponse(BaseModel):
         # The sole API serialization allowed to expose a newly issued raw token.
         """Reveal the newly issued token only during the login JSON serialization."""
         return value.get_secret_value()
+
+
+class CreateUserRequest(LoginRequest):
+    """Admin-supplied account credentials and initial role."""
+    role: Literal["HOME_USER", "ADMIN"]
+
+
+class RoleChangeRequest(BaseModel):
+    """Strict request for a supported account role transition."""
+    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
+
+    role: Literal["HOME_USER", "ADMIN"]
+
+
+class UserList(BaseModel):
+    """Account page with total count and requested pagination bounds."""
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[UserResponse]
+    limit: int = Field(ge=1, le=100)
+    offset: int = Field(ge=0)
+    total: int = Field(ge=0)

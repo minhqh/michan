@@ -6,7 +6,10 @@ from .clock import Clock
 from .config import Settings
 from .errors import Problem
 
-OPERATION_GROUPS = {"login": "login", "getCurrentUser": "reads", "logout": "writes"}
+OPERATION_GROUPS = {
+    "login": "login", "getCurrentUser": "reads", "logout": "writes",
+    "listUsers": "reads", "createUser": "writes", "changeUserRole": "writes",
+}
 LIMITS = {
     "global": Settings.GLOBAL_IP_LIMIT,
     "login": Settings.LOGIN_IP_LIMIT,
@@ -100,7 +103,7 @@ class AbuseControl:
 
 
     def admit(self, ip: str, operation: str, *, user_id: str | None = None) -> None:
-        """Charge applicable IP and user budgets before payload validation."""
+        """Charge applicable IP and user budgets before role or payload validation."""
         self._evaluate(ip, operation, user_id, True)
 
 

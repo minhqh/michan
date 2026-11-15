@@ -217,3 +217,107 @@ class IdentityService:
             initialize,
             max_attempts=self.settings.db_tx_max_attempts
         )
+
+    def _require_admin_session(self, session: Session, token: str) -> User:
+        """Revalidate the token and require the account's current Admin role."""
+        _auth, actor = repository.valid_session(
+            session,
+            token_digest(token),
+            self.clock.utcnow()
+        )
+        if actor.role != "ADMIN":
+            raise Problem("FORBIDDEN")
+
+        return actor
+
+    def create_user(
+        self,
+        token: str,
+        username: str,
+        password: str,
+        role: str
+    ) -> dict[str, Any]:
+        """Create an account after transactional Admin and uniqueness checks."""
+        from sqlalchemy.exc import IntegrityError
+
+        from .security import display_username
+        if role not in {"HOME_USER", "ADMIN"}:
+            raise Problem("VALIDATION_ERROR")
+
+        display, normalized = display_username(username), normalize_username(username)
+        # Admission/auth already passed; never hold the guard for Argon2.
+        encoded = hash_password(password)
+
+        def create(session: Session) -> dict[str, Any]:
+            """Insert the prehashed account only while the actor still has Admin access."""
+            self._require_admin_session(session, token)
+            if repository.user_by_username(session, normalized) is not None:
+                raise Problem("USERNAME_CONFLICT")
+
+            user = repository.insert_user(
+                session,
+                display,
+                normalized,
+                encoded,
+                role,
+                self.clock.utcnow()
+            )
+
+            return repository.public_user(user)
+
+        try:
+            return write_transaction(
+                self.sessions,
+                create,
+                max_attempts=self.settings.db_tx_max_attempts
+            )
+        except IntegrityError as error:
+            if repository.is_username_conflict(error):
+                raise Problem("USERNAME_CONFLICT") from None
+
+            raise
+
+    def list_users(self, token: str, limit: int, offset: int) -> dict[str, Any]:
+        """Authorize an Admin and return safe paginated account projections."""
+        with self.sessions() as session:
+            # Read revalidation; no write guard needed.
+            self._require_admin_session(session, token)
+            users, total = repository.list_users(session, limit, offset)
+
+            return {"items": [repository.public_user(user) for user in users],
+                "total": total, "limit": limit, "offset": offset}
+
+    def change_role(self, token: str, user_id: str, role: str) -> dict[str, Any]:
+        """Change a role, preserving an Admin and revoking the target's sessions."""
+        from michan_backend.common.db import without_mutation
+        if role not in {"HOME_USER", "ADMIN"}:
+            raise Problem("VALIDATION_ERROR")
+
+        def change(session: Session) -> dict[str, Any]:
+            """Apply the role transition or return an unchanged account via rollback."""
+            self._require_admin_session(session, token)
+            target = session.get(User, user_id)
+            if target is None:
+                raise Problem("USER_NOT_FOUND")
+
+            if target.role == role:
+                return without_mutation(repository.public_user(target))
+
+            if (
+                target.role == "ADMIN"
+                and role == "HOME_USER"
+                and repository.admin_count(session) <= 1
+            ):
+                raise Problem("LAST_ADMIN_CONFLICT")
+
+            target.role = role
+            session.flush()
+            repository.revoke_user_sessions(session, target.user_id, self.clock.utcnow())
+
+            return repository.public_user(target)
+
+        return write_transaction(
+            self.sessions,
+            change,
+            max_attempts=self.settings.db_tx_max_attempts
+        )

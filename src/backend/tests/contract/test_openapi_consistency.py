@@ -66,7 +66,7 @@ def compare_media(expected, actual, generated):
 
 def test_all_operations_match_openapi_contract(auth_app):
     schema = auth_app.api.openapi()
-    assert sum(map(len, schema["paths"].values())) == 3
+    assert sum(map(len, schema["paths"].values())) == 6
     assert schema["paths"].keys() == DOCUMENT["paths"].keys()
     methods = set()
     for path, operations in DOCUMENT["paths"].items():
@@ -92,8 +92,7 @@ def test_all_operations_match_openapi_contract(auth_app):
                 for header, policy in expected.get("headers", {}).items():
                     assert response["headers"][header]["schema"] == policy["schema"]
                 compare_media(expected.get("content", {}), response.get("content", {}), schema)
-    assert methods == {"GET", "POST"}
-    assert methods <= set(auth_app.allow_methods)
+    assert methods == set(auth_app.allow_methods)
     assert schema["components"]["securitySchemes"]["BearerSession"]["scheme"] == "bearer"
 
 
@@ -109,6 +108,7 @@ def test_cross_origin_errors_across_operations(auth_client, auth_app, accounts, 
         validate_response(response, "Problem")
 
     check(auth_client.get("/api/v1/auth/me", headers={"Origin": ORIGIN}), 401, "SESSION_INVALID")
+    check(auth_client.get("/api/v1/users", headers=headers), 403, "FORBIDDEN")
     # Advance past fixture admissions; exactly 300 fresh unauthenticated requests consume this IP.
     fake_clock.advance(monotonic_ns=60_000_000_000)
     before = business_snapshot(db_engine)

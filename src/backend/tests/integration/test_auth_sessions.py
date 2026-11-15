@@ -42,7 +42,8 @@ def test_logout_one_session_and_restart_preserves_revocation(auth_client, app_fa
         assert restarted.get("/api/v1/auth/me", headers=bearer(second["access_token"])).status_code == 401
 
 
-def test_role_comes_from_database(auth_client, db_sessions, accounts, fake_clock):
+def test_role_comes_from_database_and_bulk_revocation_invalidates_tokens(auth_client, db_sessions, accounts, fake_clock):
+    from michan_backend.identity.repository import revoke_user_sessions
     tokens = [login(auth_client)["access_token"] for _ in range(2)]
     other = login(auth_client, "Nhà")["access_token"]
     # Change the stored role directly to test role lookup independently of revocation.
@@ -51,7 +52,10 @@ def test_role_comes_from_database(auth_client, db_sessions, accounts, fake_clock
     write_transaction(db_sessions, change)
     response = auth_client.get("/api/v1/auth/me", headers={**bearer(tokens[0]), "X-Role": "ADMIN"})
     assert response.json()["role"] == "HOME_USER"
-    assert auth_client.get("/api/v1/auth/me", headers=bearer(other)).json()["role"] == "HOME_USER"
+    write_transaction(db_sessions, lambda session: revoke_user_sessions(session, accounts["admin"], fake_clock.utcnow()))
+    for token in tokens:
+        assert auth_client.get("/api/v1/auth/me", headers=bearer(token)).status_code == 401
+    assert auth_client.get("/api/v1/auth/me", headers=bearer(other)).status_code == 200
 
 
 def test_secrets_not_persisted_or_logged(auth_client, db_engine, fixture_hash, caplog):
@@ -116,6 +120,18 @@ def test_login_does_not_hash_while_holding_write_guard(auth_client, auth_app, mo
         assert any(sql.startswith("UPDATE mutation_guard") for sql in statements)
     finally:
         event.remove(db_engine, "before_cursor_execute", observe)
+
+def test_role_and_revoke_transaction_is_atomic_for_session_lookup(auth_client, db_sessions, accounts, fake_clock):
+    from michan_backend.identity.repository import revoke_user_sessions
+    token = login(auth_client, "Nhà")["access_token"]
+    def rejected_change(session):
+        session.execute(update(User).where(User.user_id == accounts["home"]).values(role="ADMIN"))
+        revoke_user_sessions(session, accounts["home"], fake_clock.utcnow())
+        raise ValueError("fixture business conflict")
+    with pytest.raises(ValueError):
+        write_transaction(db_sessions, rejected_change)
+    response = auth_client.get("/api/v1/auth/me", headers=bearer(token))
+    assert response.status_code == 200 and response.json()["role"] == "HOME_USER"
 
 
 def test_partial_initialization_does_not_seed_or_issue_session(auth_app, auth_client, db_engine):

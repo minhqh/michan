@@ -1,6 +1,9 @@
 """HTTP adapters: admission before authentication errors and body validation."""
 import json
+import re
+from collections.abc import Set as AbstractSet
 from typing import Never
+from uuid import UUID
 
 from fastapi import APIRouter, Request
 from fastapi.security import HTTPBearer
@@ -11,13 +14,17 @@ from starlette.responses import JSONResponse, Response
 from michan_backend.common.errors import Problem, problem_responses
 
 from .schemas import (
+    CreateUserRequest,
     LoginRequest,
     LoginResponse,
+    RoleChangeRequest,
+    UserList,
     UserResponse,
 )
 from .service import Principal
 
 router = APIRouter(prefix="/api/v1/auth", tags=["identity"])
+users_router = APIRouter(prefix="/api/v1/users", tags=["identity"])
 bearer_scheme = HTTPBearer(auto_error=False)
 NO_STORE = {"Cache-Control": {
     "schema": {
@@ -29,9 +36,10 @@ NO_STORE = {"Cache-Control": {
 
 async def admit_request(
     request: Request,
-    operation: str
+    operation: str, *,
+    allowed_roles: AbstractSet[str] | None = None
 ) -> tuple[Principal | None, str | None]:
-    """Charge applicable IP and authenticated-user budgets before input checks."""
+    """Charge applicable IP and authenticated-user budgets before role and input checks."""
     control = request.app.state.abuse_control
     if control is None:
         raise Problem("ABUSE_CONTROL_UNAVAILABLE")
@@ -59,6 +67,15 @@ async def admit_request(
     control.admit(ip, operation, user_id=principal.user_id if principal else None)
     if auth_error is not None:
         raise auth_error
+
+    if (
+        allowed_roles is not None
+        and (
+            principal is None
+            or principal.role not in allowed_roles
+        )
+    ):
+        raise Problem("FORBIDDEN")
 
     return principal, token
 
@@ -171,3 +188,152 @@ async def logout(request: Request) -> Response:
     _principal, token = await admit_request(request, "logout")
     await run_in_threadpool(request.app.state.identity.logout, token)
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
+@users_router.get(
+    "",
+    response_model=UserList,
+    operation_id="listUsers",
+    responses=problem_responses(401, 403, 422, 429, 500, 503),
+    openapi_extra={
+        "security": [{"BearerSession": []}],
+        "parameters": [
+            {
+                "name": "limit",
+                "in": "query",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 20
+                }
+            },
+            {
+                "name": "offset",
+                "in": "query",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0
+                }
+            },
+        ]
+    }
+)
+async def list_users(request: Request) -> JSONResponse:
+    """Require Admin access before parsing pagination and listing accounts."""
+    _principal, token = await admit_request(
+        request, "listUsers",
+        allowed_roles={"ADMIN"}
+    )
+    try:
+        raw_limit = request.query_params.get("limit", "20")
+        raw_offset = request.query_params.get("offset", "0")
+        if not re.fullmatch(r"[0-9]+", raw_limit) or not re.fullmatch(r"[0-9]+", raw_offset):
+            raise ValueError
+
+        limit, offset = int(raw_limit), int(raw_offset)
+        if not 1 <= limit <= 100 or offset < 0:
+            raise ValueError
+    except ValueError:
+        raise Problem("VALIDATION_ERROR", errors=[
+            {"field": "query", "code": "invalid_value"}
+        ]) from None
+
+    data = await run_in_threadpool(
+        request.app.state.identity.list_users,
+        token, limit, offset
+    )
+    response = UserList(**data)
+
+    return JSONResponse(
+        response.model_dump(mode="json"),
+        headers={"Cache-Control": "no-store"}
+    )
+
+
+@users_router.post(
+    "",
+    status_code=201,
+    response_model=UserResponse,
+    operation_id="createUser",
+    responses=problem_responses(400, 401, 403, 409, 422, 429, 500, 503),
+    openapi_extra={
+        "security": [{"BearerSession": []}],
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": CreateUserRequest.model_json_schema()
+                }
+            }
+        }
+    }
+)
+async def create_user(request: Request) -> JSONResponse:
+    """Require Admin access before validating and creating an account."""
+    _principal, token = await admit_request(
+        request, "createUser",
+        allowed_roles={"ADMIN"}
+    )
+    body = await read_body(request, CreateUserRequest)
+    data = await run_in_threadpool(
+        request.app.state.identity.create_user,
+        token, body.username,
+        body.password.get_secret_value(),
+        body.role
+    )
+
+    return JSONResponse(
+        UserResponse(**data).model_dump(mode="json"),
+        status_code=201,
+        headers={"Cache-Control": "no-store"}
+    )
+
+
+@users_router.patch(
+    "/{user_id}/role",
+    response_model=UserResponse,
+    operation_id="changeUserRole",
+    responses=problem_responses(400, 401, 403, 404, 409, 422, 429, 500, 503),
+    openapi_extra={
+        "security": [{"BearerSession": []}],
+        "parameters": [{
+            "name": "user_id",
+            "in": "path",
+            "required": True,
+            "schema": {"type": "string", "format": "uuid"}
+        }],
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": RoleChangeRequest.model_json_schema()
+                }
+            }
+        }
+    }
+)
+async def change_role(request: Request) -> JSONResponse:
+    """Validate the target UUID and requested role after Admin admission."""
+    _principal, token = await admit_request(
+        request, "changeUserRole",
+        allowed_roles={"ADMIN"}
+    )
+    try:
+        user_id = str(UUID(request.path_params["user_id"]))
+    except ValueError:
+        raise Problem("VALIDATION_ERROR", errors=[{"field": "user_id", "code": "invalid_value"}]) from None
+
+    body = await read_body(request, RoleChangeRequest)
+    data = await run_in_threadpool(
+        request.app.state.identity.change_role,
+        token,
+        user_id,
+        body.role
+    )
+
+    return JSONResponse(
+        UserResponse(**data).model_dump(mode="json"),
+        headers={"Cache-Control": "no-store"}
+    )

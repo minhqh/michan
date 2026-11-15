@@ -12,7 +12,8 @@ from sqlalchemy import insert, select, update
 from michan_backend.common.db import MutationGuard
 from michan_backend.identity.models import User
 from michan_backend.system_settings.models import GatewaySyncState, SystemSettings
-from tests.auth_support import PASSWORD, bearer, business_snapshot, login
+from tests.auth_support import PASSWORD, business_snapshot, login
+from tests.contract.test_users_api import create
 
 pytestmark = pytest.mark.database
 
@@ -21,7 +22,7 @@ def bootstrap(app, username="First", password=PASSWORD):
     return app.state.identity.bootstrap_admin(username, password)
 
 
-def test_bootstrap_defaults_once_and_login(app_factory, db_engine, fake_clock):
+def test_bootstrap_defaults_once_and_login_create_account(app_factory, db_engine, fake_clock):
     app = app_factory()
     assert bootstrap(app) is True
     with db_engine.connect() as conn:
@@ -43,7 +44,7 @@ def test_bootstrap_defaults_once_and_login(app_factory, db_engine, fake_clock):
     assert business_snapshot(db_engine) == before
     with TestClient(app) as client:
         token = login(client, "First")["access_token"]
-        assert client.get("/api/v1/auth/me", headers=bearer(token)).json()["role"] == "ADMIN"
+        assert create(client, token, "Next").status_code == 201
 
 
 def test_bootstrap_failure_rolls_back_every_table(app_factory, db_engine, database_fault):

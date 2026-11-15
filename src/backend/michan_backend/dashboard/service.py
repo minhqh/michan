@@ -168,6 +168,10 @@ class DashboardService:
         last_seen = repository.read_last_seen(session, gateway["gateway_id"])
         try:
             status, observed_at = self.connections.snapshot(gateway["gateway_id"])
+            high_water = getattr(self.connections, "observation_high_water", None)
+            pending = high_water(gateway["gateway_id"]) if high_water else None
+            if pending is not None:
+                last_seen = max(last_seen, pending) if last_seen else pending
         except ConnectionObservationUnavailable:
             status, observed_at = "UNKNOWN", None
 

@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     bootstrap_admin_username: str | None = Field(default=None, repr=False)
     bootstrap_admin_password: SecretStr | None = Field(default=None, repr=False)
 
+    gateway_credential: SecretStr | None = Field(default=None, repr=False)
+
     SPAM_WINDOW_SECONDS: ClassVar[int] = 60
     GLOBAL_IP_LIMIT: ClassVar[int] = 300
     LOGIN_IP_LIMIT: ClassVar[int] = 10

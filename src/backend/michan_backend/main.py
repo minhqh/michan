@@ -22,6 +22,8 @@ from .identity.service import IdentityService
 from .dashboard.ports import ConnectionObservationPort
 from .dashboard.router import router as dashboard_router
 from .dashboard.service import DashboardService
+from .gateway.adapter import GatewayAdapter
+from .gateway.router import router as gateway_router
 from .system_settings.gateway_port import GatewayAdapterPort
 from .system_settings.router import router as settings_router
 from .system_settings.service import SettingsService
@@ -75,7 +77,7 @@ def create_app(
     engine: Engine | None = None,
     clock: Clock | None = None,
     gateway_port: GatewayAdapterPort | None = None,
-    connection_port: ConnectionObservationPort | None = None,
+    dashboard_connections: ConnectionObservationPort | None = None,
 ) -> CORSMiddleware:
     """Compose injectable database resources and the common HTTP error boundary."""
     settings = settings or Settings()
@@ -85,9 +87,14 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         """Dispose the application-owned engine when the HTTP application stops."""
+        enabled = api.state.gateway.credential is not None
+        if enabled:
+            await api.state.gateway.start()
         try:
             yield
         finally:
+            if enabled:
+                await api.state.gateway.close()
             if owns_engine:
                 engine.dispose()
 
@@ -104,17 +111,20 @@ def create_app(
     api.state.clock = clock if clock is not None else SystemClock()
     api.state.abuse_control = AbuseControl(api.state.clock)
     api.state.identity = IdentityService(api.state.sessions, api.state.clock, settings)
+    api.state.gateway = GatewayAdapter(settings, api.state.clock)
     api.state.settings_service = SettingsService(
-        api.state.sessions, api.state.clock, settings, gateway_port
+        api.state.sessions, api.state.clock, settings, gateway_port if gateway_port is not None else api.state.gateway
     )
     api.state.dashboard = DashboardService(
-        api.state.sessions, api.state.clock, settings, connection_port
+        api.state.sessions, api.state.clock, settings, dashboard_connections if dashboard_connections is not None else (api.state.gateway if api.state.gateway.credential is not None else None)
     )
+    api.state.gateway.bind(api.state.settings_service, api.state.dashboard)
     install_error_handlers(api)
     api.include_router(identity_router)
     api.include_router(users_router)
     api.include_router(settings_router)
     api.include_router(dashboard_router)
+    api.include_router(gateway_router)
 
     def openapi() -> dict[str, Any]:
         """Document the opaque bearer scheme used by protected auth endpoints."""

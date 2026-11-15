@@ -47,8 +47,11 @@ def test_existing_twelve_operations_preserve_contract_except_declared_device_del
 def test_all_fifteen_candidate_operations_match_independent_draft(auth_app):
     generated = auth_app.api.openapi()
     draft = candidate("openapi.commands.draft.json")
-    assert set(generated["paths"]) == set(draft["paths"])
-    assert sum(len(operations) for operations in generated["paths"].values()) == 15
+    # 005–008 add four explicitly declared HTTP operations. Preserve all fifteen
+    # 004 operations; their contracts below are still compared independently.
+    additions = {"/api/v1/voice-commands", "/api/v1/suggestions", "/api/v1/suggestions/{suggestion_id}/decision", "/api/v1/alerts"}
+    assert set(generated["paths"]) == set(draft["paths"]) | additions
+    assert sum(len(operations) for operations in generated["paths"].values()) == 19
     for path in (
         "/api/v1/commands",
         "/api/v1/commands/{cmd_id}",

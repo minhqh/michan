@@ -12,9 +12,11 @@ pytestmark = pytest.mark.gateway_transport
 
 def frames(socket):
     ready = json.loads(socket.recv(timeout=10))
+    snapshot = json.loads(socket.recv(timeout=10))
     assert ready["type"] == "connection.ready"
-    assert ready["gateway_id"] == "test-gateway"
-    return ready, None
+    assert snapshot["type"] == "settings.snapshot"
+    assert ready["gateway_id"] == snapshot["gateway_id"] == "test-gateway"
+    return ready, snapshot
 
 
 def test_auth_business_identity_and_human_token_are_separate(gateway_host, db_engine):
@@ -25,8 +27,8 @@ def test_auth_business_identity_and_human_token_are_separate(gateway_host, db_en
         frames(socket)
         denial(host, 401, "GATEWAY_AUTH_FAILED", additional_headers={})
         assert host.http.get("/api/v1/gateways", headers=human).json()["items"][0]["connection"]["status"] == "ONLINE"
-        socket.send(json.dumps({"type": "heartbeat.response", "schema_version": 1,
-                                "gateway_id": "other", "heartbeat_id": "invalid"}))
+        socket.send(json.dumps({"type": "settings.applied", "schema_version": 1,
+                                "gateway_id": "other", "config_version": 1}))
         error = json.loads(socket.recv(timeout=10))
         assert error["code"] == "GATEWAY_MISMATCH"
         with pytest.raises(ConnectionClosed) as closed:

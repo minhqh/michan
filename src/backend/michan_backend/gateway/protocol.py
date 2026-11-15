@@ -42,7 +42,7 @@ def validate_direction(value: dict[str, Any], gateway_id: str, version: int = 1)
         raise ProtocolError("UNSUPPORTED_VERSION")
     if value.get("gateway_id") != gateway_id:
         raise ProtocolError("GATEWAY_MISMATCH")
-    if not isinstance(value.get("type"), str) or value["type"] not in {'heartbeat.response'}:
+    if not isinstance(value.get("type"), str) or value["type"] not in {'settings.applied', 'heartbeat.response', 'telemetry.event'}:
         raise ProtocolError("UNSUPPORTED_TYPE")
 
 

@@ -123,6 +123,21 @@ class Connection:
         self.settings_task = None
         self.settings_pending = None
 
+    async def load_settings(self) -> None:
+        """Refresh desired settings off-loop without overwriting a newer dirty hint."""
+        self.settings_dirty = False
+        try:
+            value = await self.adapter.scheduler.read_job(
+                "settings",
+                self.adapter.latest_settings
+            )
+            if self.alive.is_set() and not self.settings_dirty:
+                self.settings_pending = value
+        except (Problem, DataIntegrityError, StorageUnavailable, DBAPIError, RuntimeError):
+            self.next_settings_poll = self.adapter.state.now() + 5
+        finally:
+            self.settings_task = None
+            self.wake.set()
 
     def request_close(self, code: int, reason: str, *, error: bool = False) -> None:
         """Revoke authority once and wake the writer to close this connection."""
@@ -205,7 +220,54 @@ class Connection:
 
                     continue
 
-                raise protocol.ProtocolError("UNSUPPORTED_TYPE")
+                if kind == "telemetry.event":
+                    payload = dict(value)
+                    del payload["type"]
+                    payload["schema_version"] = 1
+                    def prepare(
+                        payload: dict[str, Any] = payload,
+                        received_at: datetime = received_at
+                    ) -> Callable[[], IngestionResult]:
+                        """Capture ingestion identity/time only after its work/result credit is reserved."""
+                        attempt = prepare_ingestion(payload, received_at)
+                        return lambda: self.adapter.ingest(self.context, attempt)
+
+                    queue_kind = "telemetry"
+                else:
+                    operation = lambda value=value: self.adapter.receipt(
+                        self.context, dict(value, schema_version=1)
+                    )
+                    prepare = lambda operation=operation: operation
+                    queue_kind = "receipt"
+
+                def completion(
+                    result: IngestionResult | ReceiptResult | Exception,
+                    queue_kind: str = queue_kind,
+                    value: dict[str, Any] = value
+                ) -> None:
+                    """Map receipt/telemetry outcomes to
+                    the corresponding bounded outbound response."""
+                    if isinstance(result, Exception):
+                        result = protocol.error(service_error(result))
+                    elif queue_kind == "receipt":
+                        result = protocol.error(
+                            "SETTINGS_STALE"
+                            if result == "stale" else "SETTINGS_INVALID"
+                        ) if result in {"stale", "invalid"} else None
+                    else:
+                        result = protocol.telemetry_result(
+                            value,
+                            result,
+                            self.adapter.settings.gateway_id
+                        )
+
+                    self.complete(result)
+
+                if not self.adapter.scheduler.submit_prepared(
+                    queue_kind, prepare, completion
+                ):
+                    self.request_close(1013, "BACKPRESSURE", error=True)
+                    return
         except protocol.ProtocolError as error:
             self.request_close(error.close, error.code, error=True)
         except (WebSocketDisconnect, OSError, RuntimeError):
@@ -231,6 +293,34 @@ class Connection:
                     if value["type"] == "connection.ready":
                         self.ready = True
 
+                    continue
+
+                if self.ready and self.settings_dirty and self.settings_task is None:
+                    self.settings_pending = None
+                    self.settings_task = asyncio.create_task(self.load_settings())
+
+                if self.settings_pending is not None and (
+                    not self.results or self.result_run >= 10
+                ):
+                    snapshot, acknowledged = self.settings_pending
+                    self.settings_pending = None
+                    if self.closing or not self.adapter.state.is_online(self.context):
+                        continue
+
+                    now = self.adapter.state.now()
+                    if self.settings_schedule.should_send(
+                        snapshot.config_version,
+                        acknowledged,
+                        now
+                    ):
+                        self.settings_schedule.started(snapshot.config_version, now)
+                        # A slow initial read must not leave polling anchored
+                        # before last_start + 5 and skip a whole retry period.
+                        self.next_settings_poll = now + 5
+                        import json
+                        await self.send(json.loads(snapshot.model_dump_json()))
+
+                    self.result_run = 0
                     continue
 
                 if self.results:
@@ -294,7 +384,7 @@ class Connection:
                     "server_time": self.adapter.clock.utcnow()
                 }
                 self.control(ready)
-                self.settings_dirty = False
+                self.settings_dirty = True
 
             if previous is not None and self.context is not None:
                 self.adapter.retiring = previous

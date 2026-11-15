@@ -142,6 +142,11 @@ class GatewayAdapter:
                             "heartbeat_id": challenge
                         })
 
+                    if self.state.now() >= connection.next_settings_poll:
+                        connection.next_settings_poll = self.state.now() + 5
+                        connection.settings_dirty = True
+                        connection.wake.set()
+
             if not self.flushing and self.state.pending is not None and self.state.now() >= self.next_flush:
                 def completed(result: None | Exception) -> None:
                     """Release flush credit and back off after a persistence failure."""
@@ -175,6 +180,24 @@ class GatewayAdapter:
             return self.service.gateway_connection_ready(context)
 
         return self.state.replace(ready, alive=alive)
+
+    def ingest(self, context: GatewayConnectionContext, attempt: IngestionAttempt) -> IngestionResult:
+        """Apply a prepared telemetry attempt while holding live-connection authority."""
+        with self.state.business(context):
+            result = self.dashboard.ingest_prepared(attempt)
+            if result["disposition"] in {"ACCEPTED", "DUPLICATE", "EVENT_ID_CONFLICT"}:
+                self.state.observe(context)
+
+            return result
+
+    def receipt(self, context: GatewayConnectionContext, payload: dict[str, Any]) -> ReceiptResult:
+        """Validate a settings receipt and refresh liveness for recognized outcomes."""
+        with self.state.business(context):
+            result = self.service.record_gateway_receipt(context, payload)
+            if result in {"accepted", "duplicate", "stale"}:
+                self.state.observe(context)
+
+            return result
 
 
     async def close(self) -> None:

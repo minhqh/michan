@@ -115,7 +115,7 @@ def main():
         if "notify" not in faults:
             original_notify(gateway_id)
     app.state.gateway.notify_settings_available = notify
-    for name in ("authenticate", "replace", "latest_settings"):
+    for name in ("authenticate", "replace", "ingest", "receipt", "latest_settings"):
         original = getattr(app.state.gateway, name)
         def wrapped(*args, _name=name, _original=original, **kwargs):
             fault = faults.get(_name)

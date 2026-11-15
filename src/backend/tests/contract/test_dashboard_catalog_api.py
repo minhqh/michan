@@ -245,19 +245,19 @@ def test_dashboard_inventory_and_examples(auth_app):
     expected = {
         "login", "getCurrentUser", "logout", "listUsers", "createUser",
         "changeUserRole", "readSystemSettings", "patchSystemSettings",
-        "listGateways", "listDevices", "readLatestSensors",
+        "listGateways", "listDevices", "readLatestSensors", "listSensorLogs",
     }
     runtime = auth_app.api.openapi()
     for document in (DOCUMENT, runtime):
         operations = [op["operationId"] for path in document["paths"].values() for op in path.values()]
-        assert len(operations) == 11
+        assert len(operations) == 12
         assert set(operations) == expected == set(OPERATION_GROUPS)
-    for op in ("listGateways", "listDevices", "readLatestSensors"):
+    for op in ("listGateways", "listDevices", "readLatestSensors", "listSensorLogs"):
         assert OPERATION_GROUPS[op] == "reads"
     examples = json.loads((CONTRACTS / "examples/dashboard-responses.json").read_bytes())
     for path, name in [
         ("/api/v1/gateways", "GatewaysResponse"), ("/api/v1/devices", "DevicesResponse"),
-        ("/api/v1/sensors/latest", "LatestSensorsResponse"),
+        ("/api/v1/sensors/latest", "LatestSensorsResponse"), ("/api/v1/sensor-logs", "SensorLogsResponse"),
     ]:
         media = DOCUMENT["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]
         example = examples["schema_examples"][name]

@@ -3,7 +3,7 @@
   "info": {
     "title": "Mi-chan backend HTTP API",
     "version": "0.5.0-draft",
-    "description": "Authentication, account administration, settings and dashboard catalog/latest reads. FE review and UAT remain pending."
+    "description": "Authentication, account administration, settings and dashboard catalog/latest/history reads. FE review and UAT remain pending."
   },
   "servers": [
     {
@@ -879,12 +879,200 @@
           "uat": "PENDING"
         }
       }
+    },
+    "/api/v1/sensor-logs": {
+      "get": {
+        "operationId": "listSensorLogs",
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "listSensorLogs",
+        "security": [
+          {
+            "BearerSession": []
+          }
+        ],
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-query-policy": "Admission and auth before parsing; reject unknown or repeated parameters; no GET body.",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact registered ID; valid but unknown/mismatched filter returns empty items."
+          },
+          {
+            "name": "sensor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact sensor ID; unknown or wrong Gateway relationship in filter returns empty items."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "description": "Inclusive; supplied together with to. Omit both for last 24 hours."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "description": "Exclusive; from < to and span <= 7 days."
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100,
+              "x-lexical-integer": true
+            },
+            "description": "Decimal digits only; no sign, fractional or exponent form."
+          },
+          {
+            "name": "continuation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192
+            },
+            "description": "Opaque token. Follow-up request must contain only this parameter; v1 has no automatic expiry."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only success; no-store. Empty items is a valid filtered result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorLogsResponse"
+                },
+                "example": {
+                  "query": {
+                    "from": "2026-11-10T03:00:02Z",
+                    "to": "2026-11-11T03:00:02Z",
+                    "gateway_id": null,
+                    "sensor_id": null,
+                    "page_size": 100
+                  },
+                  "items": [
+                    {
+                      "gateway_id": "gateway-01",
+                      "event_id": "evt-001",
+                      "sensor_id": "dht-01",
+                      "measured_at": "2026-11-11T03:00:00Z",
+                      "received_at": "2026-11-11T03:00:01Z",
+                      "is_replay": false,
+                      "quality_summary": "PARTIAL",
+                      "quantities": {
+                        "temperature": {
+                          "value": 25.5,
+                          "unit": "Cel",
+                          "quality": "VALID",
+                          "reason": null
+                        },
+                        "humidity": {
+                          "value": null,
+                          "unit": "%",
+                          "quality": "INVALID",
+                          "reason": "WRONG_TYPE"
+                        },
+                        "light": {
+                          "value": null,
+                          "unit": null,
+                          "quality": "NOT_APPLICABLE",
+                          "reason": null
+                        },
+                        "door_open": {
+                          "value": null,
+                          "unit": null,
+                          "quality": "NOT_APPLICABLE",
+                          "reason": null
+                        }
+                      }
+                    }
+                  ],
+                  "next_continuation": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-contract-review": {
+          "frontend": "PENDING",
+          "runtime": "available",
+          "uat": "PENDING"
+        }
+      }
     }
   },
   "x-contract-status": "draft-requires-FE-review",
   "x-strict-validation-note": "JSON Schema integer không phân biệt lexical 30/30.0. Trường x-strict-json-integer cần HTTP tests, schema-only validation không đủ.",
   "x-abuse-protection": {
-    "scope": "All 11 HTTP operations share the applicable IP and user budgets.",
+    "scope": "All 12 HTTP operations share the applicable IP and user budgets.",
     "policy_reference": "x-abuse-policy"
   },
   "x-abuse-policy": {
@@ -1735,6 +1923,229 @@
         },
         "required": [
           "source",
+          "quality",
+          "reason"
+        ]
+      },
+      "SensorLogsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/HistoryQuery"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorEvent"
+            },
+            "maxItems": 1000
+          },
+          "next_continuation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "query",
+          "items",
+          "next_continuation"
+        ]
+      },
+      "HistoryQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "gateway_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sensor_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "gateway_id",
+          "sensor_id",
+          "page_size"
+        ]
+      },
+      "SensorEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "event_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "sensor_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "measured_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "is_replay": {
+            "type": "boolean"
+          },
+          "quality_summary": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "PARTIAL",
+              "ALL_INVALID"
+            ]
+          },
+          "quantities": {
+            "$ref": "#/components/schemas/HistoryQuantities"
+          }
+        },
+        "required": [
+          "gateway_id",
+          "event_id",
+          "sensor_id",
+          "measured_at",
+          "received_at",
+          "is_replay",
+          "quality_summary",
+          "quantities"
+        ]
+      },
+      "HistoryQuantities": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "temperature": {
+            "$ref": "#/components/schemas/HistoryQuantity"
+          },
+          "humidity": {
+            "$ref": "#/components/schemas/HistoryQuantity"
+          },
+          "light": {
+            "$ref": "#/components/schemas/HistoryQuantity"
+          },
+          "door_open": {
+            "$ref": "#/components/schemas/HistoryQuantity"
+          }
+        },
+        "required": [
+          "temperature",
+          "humidity",
+          "light",
+          "door_open"
+        ]
+      },
+      "HistoryQuantity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "Cel",
+              "%",
+              "raw",
+              "state",
+              null
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "MISSING",
+              "INVALID",
+              "NOT_APPLICABLE"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "MISSING",
+                  "NULL_VALUE",
+                  "WRONG_TYPE",
+                  "NON_FINITE",
+                  "OUT_OF_RANGE",
+                  "NON_INTEGER"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "value",
+          "unit",
           "quality",
           "reason"
         ]

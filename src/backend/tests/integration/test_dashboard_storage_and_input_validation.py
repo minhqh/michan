@@ -2,7 +2,6 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 from pathlib import Path
 from threading import Event
 
@@ -14,8 +13,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.exc import OperationalError
 
 from michan_backend.cli import main
-from michan_backend.common.db import UTCDateTime
-from michan_backend.dashboard import models
+from michan_backend.dashboard import models, repository
 from michan_backend.dashboard.canonical import identifier
 from michan_backend.dashboard.provisioning import validate
 from michan_backend.dashboard.schemas import EntityId, GatewayId
@@ -23,84 +21,56 @@ from michan_backend.system_settings.models import SystemSettings
 from tests.auth_support import bearer, login
 from tests.contract.test_auth_api import DOCUMENT, validate_response
 from tests.dashboard_support import dashboard_state, manifest
+from tests.integration import test_dashboard_failures as failures
+from tests.integration.test_dashboard_failures import (
+    PATHS,
+    check_timestamp_response,
+    raw_timestamp,
+)
 
-PATHS = ("/api/v1/gateways", "/api/v1/devices")
-ORIGIN = "http://localhost:5173"
-
-
-@pytest.fixture
-def headers(auth_client):
-    return {**bearer(login(auth_client)["access_token"]), "Origin": ORIGIN}
-
-
-@pytest.fixture
-def read_only(db_engine):
-    def inspect_sql(conn, cursor, statement, parameters, context, executemany):
-        assert statement.lstrip().split(None, 1)[0].upper() not in {
-            "INSERT", "UPDATE", "DELETE", "CREATE", "ALTER", "DROP", "REPLACE",
-        }
-
-    @contextmanager
-    def verify():
-        sa_event.listen(db_engine, "before_cursor_execute", inspect_sql)
-        try:
-            yield
-        finally:
-            sa_event.remove(db_engine, "before_cursor_execute", inspect_sql)
-    return verify
-
-
-def raw_timestamp(engine, table, field, source):
-    where = " WHERE event_id = :source" if source else ""
-    with engine.connect() as connection:
-        return connection.execute(
-            text(f"SELECT {field} FROM {table}{where}"), {"source": source}
-        ).scalar_one()
-
-
-def check_timestamp_response(client, headers, path, code="DATA_INTEGRITY_ERROR", status=503):
-    response = client.get(path, headers=headers)
-    assert response.status_code == status, (path, response.text)
-    assert response.json()["code"] == code
-    validate_response(response, "Problem")
-    assert response.headers["content-type"].startswith("application/problem+json")
-    assert response.headers["access-control-allow-origin"] == ORIGIN
-    assert all(secret not in response.text for secret in (
-        "broken-date", "private-detail", "SELECT ", "sensor_events", "Traceback",
-        headers["Authorization"][7:],
-    ))
-
-
-@pytest.fixture
-def timestamp_decoder(db_engine, monkeypatch):
-    def inject(marker, error):
-        calls = []
-        original = UTCDateTime._cached_result_processor
-
-        def result_processor(self, dialect, coltype):
-            convert = original(self, dialect, coltype)
-
-            def decode(value):
-                result = convert(value)
-                if result == marker:
-                    calls.append(dialect.name)
-                    raise error("private-detail")
-                return result
-
-            return decode
-
-        # SQLAlchemy caches bound conversion functions during fixture seeding.
-        # Wrap the cached result processor, then rebuild statement result metadata.
-        # Real SQL, DBAPI fetches, and all unmarked timestamp conversions still run.
-        monkeypatch.setattr(UTCDateTime, "_cached_result_processor", result_processor)
-        db_engine.clear_compiled_cache()
-        return calls
-
-    return inject
-
+headers = failures.headers
+read_only = failures.read_only
+timestamp_data = failures.timestamp_data
+timestamp_decoder = failures.timestamp_decoder
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 PROVISIONING = json.loads((CONTRACTS / "dashboard-provisioning.schema.json").read_bytes())
+
+
+@pytest.mark.parametrize("stored", ["2026-11-10 07:00:00+07:00", "2026-11-10"])
+@pytest.mark.parametrize("table,field,path", [
+    ("gateway_last_seen", "last_seen", PATHS[0]),
+    ("system_settings", "updated_at", "/api/v1/system-settings"),
+    ("users", "created_at", "/api/v1/auth/me"),
+])
+def test_original_sqlite_timestamp_rejected(
+    auth_client, headers, timestamp_data, db_engine, read_only, stored, table, field, path,
+):
+    if db_engine.dialect.name != "sqlite":
+        pytest.skip("SQLite raw representation corruption; PostgreSQL normalizes typed timestamp input")
+    with db_engine.begin() as connection:
+        connection.execute(text(f"UPDATE {table} SET {field}=:value"), {"value": stored})
+    with read_only():
+        check_timestamp_response(auth_client, headers, path)
+    with db_engine.connect() as connection:
+        assert set(connection.execute(text(f"SELECT {field} FROM {table}")).scalars()) == {stored}
+
+
+@pytest.mark.parametrize("stored", [
+    "2026-11-10 00:00:00", "2026-11-10 00:00:00.000000", "2026-11-10 00:00:00.123456",
+])
+def test_legacy_sqlite_naive_timestamp_reads(auth_client, headers, timestamp_data, db_engine, stored):
+    if db_engine.dialect.name != "sqlite":
+        pytest.skip("Compatibility with SQLite text written by Python sqlite3 and SQLAlchemy")
+    with db_engine.begin() as connection:
+        for table, field in [("gateway_last_seen", "last_seen"), ("system_settings", "updated_at"), ("users", "created_at")]:
+            connection.execute(text(f"UPDATE {table} SET {field}=:value"), {"value": stored})
+    for path, field in [(PATHS[0], "last_seen"), ("/api/v1/system-settings", "updated_at"), ("/api/v1/auth/me", "created_at")]:
+        response = auth_client.get(path, headers=headers)
+        assert response.status_code == 200, response.text
+        value = response.json()["items"][0]["connection"] if path == PATHS[0] else response.json()
+        expected = stored.replace(" ", "T").replace(".000000", "") + "Z"
+        assert value[field] == expected
 
 
 @pytest.mark.parametrize("path", PATHS)
@@ -118,14 +88,16 @@ READS = [
     *[(path, "FROM dashboard_catalog") for path in PATHS],
     *[(path, "FROM mutation_guard LEFT OUTER JOIN system_settings") for path in PATHS],
     (PATHS[0], "SELECT gateway_last_seen.last_seen"),
-    (PATHS[1], "FROM dashboard_devices"),
+    (PATHS[1], "FROM dashboard_devices LEFT OUTER JOIN"),
+    (PATHS[2], " AS valid_event "),
+    (PATHS[3], "FROM sensor_events "),
 ]
 
 
 @pytest.mark.parametrize("path,fragment", READS)
 @pytest.mark.parametrize("error", [TypeError, ValueError, OverflowError, OperationalError])
 def test_before_execution_fault_classification(
-    auth_client, headers, dashboard, database_fault, read_only, path, fragment, error,
+    auth_client, headers, timestamp_data, database_fault, read_only, path, fragment, error,
 ):
     def fail():
         if error is OperationalError:
@@ -240,9 +212,8 @@ def test_id_schema_dto_runtime_parity(value, valid, group, field):
     limit = 64 if group == "gateway" else 128
     valid = valid and len(value) <= limit
     adapter = TypeAdapter(GatewayId if group == "gateway" else EntityId, config=ConfigDict(regex_engine="python-re"))
-    component = "Gateway" if group == "gateway" else "Device"
-    property_name = "gateway_id" if group == "gateway" else "device_id"
-    http_schema = DOCUMENT["components"]["schemas"][component]["properties"][property_name]
+    parameter = "gateway_id" if group == "gateway" else "sensor_id"
+    http_schema = next(p["schema"] for p in DOCUMENT["paths"][PATHS[2]]["get"]["parameters"] if p["name"] == parameter)
     entry = PROVISIONING["properties"][group]
     provision_schema = (entry if group == "gateway" else entry["items"])["properties"][field]
     for schema in (http_schema, provision_schema, adapter.json_schema()):
@@ -270,11 +241,26 @@ def test_id_schema_dto_runtime_parity(value, valid, group, field):
 
 @pytest.mark.parametrize("value,valid", [(v, ok) for v, ok in IDS if "\ud800" not in v])
 def test_id_http_parity(auth_client, dashboard, value, valid):
-    valid = valid and len(value) <= 64
-    response = auth_client.get(PATHS[1], params={"gateway_id": value}, headers=bearer(login(auth_client)["access_token"]))
+    response = auth_client.get(PATHS[2], params={"sensor_id": value}, headers=bearer(login(auth_client)["access_token"]))
     assert response.status_code == (200 if valid else 422), response.text
     if valid:
         assert response.json()["items"] == []
     else:
         assert response.json()["code"] == "VALIDATION_ERROR"
         validate_response(response, "Problem")
+
+
+@pytest.mark.parametrize("reader,fragment", [
+    (lambda s: repository.read_confirmed(s, "servo-01"), "FROM device_confirmed_observations"),
+    (lambda s: repository.read_event(s, "test-gateway", "valid"), "FROM sensor_events"),
+    (lambda s: repository.read_current_time(s, "dht-01", "temperature"), "FROM sensor_events"),
+    (repository.inspect_diagnostics, "FROM telemetry_diagnostics"),
+])
+@pytest.mark.parametrize("error", [TypeError, ValueError, OverflowError])
+def test_internal_reader_execution_faults_propagate(timestamp_data, db_sessions, database_fault, reader, fragment, error):
+    with (
+        database_fault(lambda sql: fragment in sql, lambda: error("private-detail")),
+        db_sessions() as session,
+        pytest.raises(error),
+    ):
+        reader(session)

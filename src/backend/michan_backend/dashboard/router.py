@@ -16,6 +16,7 @@ from .schemas import (
     DevicesResponse,
     GatewaysResponse,
     LatestSensorsResponse,
+    SensorLogsResponse,
     sensor_filters,
     singleton_query,
 )
@@ -139,6 +140,59 @@ async def get_latest(request: Request) -> DashboardResponse:
         request.app.state.dashboard.latest,
         digest=token_digest(token),
         **filters
+    )
+
+    return DashboardResponse(data, headers={"Cache-Control": "no-store"})
+
+
+@router.get(
+    "/sensor-logs",
+    operation_id="listSensorLogs",
+    response_model=SensorLogsResponse,
+    responses=READ_RESPONSES,
+    openapi_extra={
+        "security": [{"BearerSession": []}],
+        "parameters": [
+            GATEWAY_FILTER,
+            SENSOR_FILTER,
+            query_parameter("from", TIME_SCHEMA),
+            query_parameter("to", TIME_SCHEMA),
+            query_parameter(
+                "page_size",
+                {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "default": 100,
+                    "x-lexical-integer": True,
+                },
+            ),
+            query_parameter(
+                "continuation",
+                {"type": "string", "minLength": 1, "maxLength": 8192}
+            ),
+        ],
+    },
+)
+async def get_sensor_logs(request: Request) -> DashboardResponse:
+    """Require authorized history access and validate snapshot-continuation filters."""
+    _, token = await admit_request(
+        request,
+        "listSensorLogs",
+        allowed_roles={"ADMIN", "HOME_USER"}
+    )
+
+    pairs = request.query_params.multi_items()
+    # Body validation stays after admission, as do all query constraints.
+    singleton_query(
+        pairs,
+        {"from", "to", "gateway_id", "sensor_id", "page_size", "continuation"},
+        body=await request.body(),
+    )
+    data = await run_in_threadpool(
+        request.app.state.dashboard.history,
+        pairs,
+        digest=token_digest(token)
     )
 
     return DashboardResponse(data, headers={"Cache-Control": "no-store"})

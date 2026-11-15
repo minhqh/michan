@@ -21,7 +21,7 @@ from michan_backend.common.db import (
 from michan_backend.common.errors import Problem
 from michan_backend.identity.repository import valid_session
 
-from . import ingestion, repository, snapshot
+from . import history, ingestion, repository, snapshot
 from .canonical import canonical, identifier
 from .connection_memory import InMemoryConnectionObservations
 from .domain import aware, validate_observation
@@ -35,10 +35,12 @@ from .ports import (
 from .provisioning import validate
 from .responses import stamp
 from .schemas import (
+    HistoryResponse,
     IngestionResult,
     ItemsResponse,
     LatestResponse,
     QueryPairs,
+    history_query,
 )
 
 ProvisionResult = Literal["CREATED", "NO_CHANGE", "CATALOG_CONFLICT"]
@@ -281,6 +283,33 @@ class DashboardService:
             sensor_id=sensor_id,
         )
 
+    def history(self, pairs: QueryPairs = (), *, digest: str) -> HistoryResponse:
+        """Authorize the caller and bind history continuation tokens to that subject."""
+        with self.sessions() as session:
+            subject = self._authorize(session, digest)
+            return self._history(session, pairs, subject)
+
+    def trusted_history(
+        self,
+        pairs: QueryPairs = (),
+        *,
+        subject: str
+    ) -> HistoryResponse:
+        """Subject binds the cursor but does not supply HTTP authorization."""
+        with self.sessions() as session:
+            return self._history(session, pairs, subject)
+
+    def _history(
+        self,
+        session: Session,
+        pairs: QueryPairs,
+        subject: str
+    ) -> HistoryResponse:
+        """Validate history input and read a stable catalog-bound page."""
+        query = history_query(pairs, self.clock.utcnow())
+        metadata, catalog, _ = repository.readiness(session, self.settings.gateway_id)
+
+        return history.history(session, metadata, catalog, query, subject=subject)
 
     def record_connection(
         self,

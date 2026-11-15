@@ -135,6 +135,50 @@ class LatestSensorsResponse(DashboardDTO):
     items: list[LatestSensor]
 
 
+class HistoryQuantity(DashboardDTO):
+    """Historical quantity value and quality classification from one immutable event."""
+    value: WireNumber | None
+    unit: Unit | None
+    quality: Literal["VALID", "MISSING", "INVALID", "NOT_APPLICABLE"]
+    reason: QualityReason | None
+
+
+class HistoryQuantities(DashboardDTO):
+    """Fixed quantity slots representing a historical sensor event."""
+    temperature: HistoryQuantity
+    humidity: HistoryQuantity
+    light: HistoryQuantity
+    door_open: HistoryQuantity
+
+
+class SensorEvent(DashboardDTO):
+    """Public historical event identity, timestamps and classified measurements."""
+    gateway_id: GatewayId
+    event_id: EntityId
+    sensor_id: EntityId
+    measured_at: WireTimestamp
+    received_at: WireTimestamp
+    is_replay: bool
+    quality_summary: Literal["VALID", "PARTIAL", "ALL_INVALID"]
+    quantities: HistoryQuantities
+
+
+class HistoryQuery(DashboardDTO):
+    """Validated initial or continuation history-query fields."""
+    start: WireTimestamp = Field(alias="from")
+    to: WireTimestamp
+    gateway_id: GatewayId | None
+    sensor_id: EntityId | None
+    page_size: int = Field(ge=1, le=1000)
+
+
+class SensorLogsResponse(DashboardDTO):
+    """History page with effective filters and an optional signed continuation."""
+    query: HistoryQuery
+    items: list[SensorEvent] = Field(max_length=1000)
+    next_continuation: Annotated[str, Field(min_length=1, max_length=8192)] | None
+
+
 class QuantityDomain(TypedDict):
     """Validated provisioned unit, numeric kind and bounds for one quantity."""
     quantity: str
@@ -189,6 +233,12 @@ class LatestResponse(ItemsResponse):
     max_sensor_age_seconds: int
 
 
+class HistoryResponse(ItemsResponse):
+    """Internal history page and continuation metadata before wire serialization."""
+    query: dict[str, Any]
+    next_continuation: str | None
+
+
 def singleton_query(
     pairs: QueryPairs,
     allowed: set[str],
@@ -219,6 +269,79 @@ def singleton_query(
         )
 
     return result
+
+
+def history_query(
+    pairs: QueryPairs,
+    now: datetime,
+    *,
+    body: bytes = b""
+) -> dict[str, Any]:
+    """Validate either initial bounded history filters or an exclusive continuation token."""
+    values = singleton_query(
+        pairs,
+        {"from", "to", "gateway_id", "sensor_id", "page_size", "continuation"},
+        body=body,
+    )
+    fields = ["continuation"]
+    try:
+        if "continuation" in values:
+            if len(values) != 1 or not values["continuation"]:
+                raise ValueError
+
+            return values
+
+        if ("from" in values) != ("to" in values):
+            raise Problem(
+                "VALIDATION_ERROR",
+                errors=[
+                    {"field": "to" if "from" in values else "from", "code": "required"}
+                ],
+            )
+
+        fields = ["from"]
+        start = (
+            timestamp(values["from"]) if "from" in values else now - timedelta(days=1)
+        )
+        fields = ["to"]
+        end = timestamp(values["to"]) if "to" in values else now
+        fields = ["from", "to"]
+        if not start < end or end - start > timedelta(days=7):
+            raise ValueError
+
+        fields = ["page_size"]
+        size = values.get("page_size", "100")
+        if (
+            not isinstance(size, str)
+            or not re.fullmatch(r"[0-9]+", size)
+            or len(size.lstrip("0")) > 4
+            or not 1 <= int(size.lstrip("0") or "0") <= 1000
+        ):
+            raise ValueError
+
+        for key in ("gateway_id", "sensor_id"):
+            if key in values:
+                fields = [key]
+                identifier(values[key], 64 if key == "gateway_id" else 128)
+
+        return {
+            "from": start,
+            "to": end,
+            "gateway_id": values.get("gateway_id"),
+            "sensor_id": values.get("sensor_id"),
+            "page_size": int(size.lstrip("0")),
+        }
+    except ValueError, TypeError, OverflowError:
+        raise Problem(
+            "VALIDATION_ERROR",
+            errors=[
+                {
+                    "field": field,
+                    "code": "invalid_value",
+                }
+                for field in fields
+            ],
+        ) from None
 
 
 def sensor_filters(

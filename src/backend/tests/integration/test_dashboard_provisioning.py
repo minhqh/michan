@@ -193,6 +193,29 @@ def test_cli(accounts, database_settings, db_engine, tmp_path, capsys):
     assert main(args, settings=database_settings, engine=db_engine) == 2
 
 
+@pytest.mark.parametrize("read", ["gateways", "devices", "latest", "history"])
+def test_corrupt_current_fails_before_empty_filter(
+    dashboard, db_engine, fake_clock, read, accounts
+):
+    from michan_backend.dashboard import models
+    from tests.dashboard_support import event
+
+    dashboard.ingest(event(fake_clock))
+    with db_engine.begin() as c:
+        c.execute(
+            update(models.SensorQuantityCurrent.__table__)
+            .where(models.SensorQuantityCurrent.__table__.c.sensor_id == "dht-01")
+            .values(error_gateway_id="test-gateway", error_event_id="event-1")
+        )
+    with pytest.raises(DataIntegrityError):
+        if read == "history":
+            dashboard.trusted_history(
+                [("gateway_id", "absent")], subject=accounts["home"]
+            )
+        else:
+            getattr(dashboard, "trusted_" + read)(gateway_id="absent")
+
+
 def test_cli_setup_conflict_and_safe_failure(
     database_settings, db_engine, tmp_path, capsys, request
 ):

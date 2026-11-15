@@ -33,7 +33,7 @@ CODES = {
     "INTERNAL_ERROR": (500, "An unexpected error occurred."),
 }
 ISSUE_CODES = {"empty_patch", "invalid_precision", "invalid_type", "invalid_value", "out_of_range", "required", "unknown_field"}
-PUBLIC_FIELDS = {'sensor_id', 'user_id', 'expected_version', 'body', 'query', 'password', 'limit', 'gateway_id', 'offset', 'max_sensor_age_seconds', 'role', 'suggestion_ttl_seconds', 'temperature_threshold', 'automation_mode', 'away_mode', 'username', 'path', 'confirm_override_enabled'}
+PUBLIC_FIELDS = {'to', 'limit', 'continuation', 'from', 'gateway_id', 'max_sensor_age_seconds', 'temperature_threshold', 'user_id', 'away_mode', 'body', 'query', 'sensor_id', 'role', 'path', 'page_size', 'suggestion_ttl_seconds', 'password', 'automation_mode', 'offset', 'expected_version', 'username', 'confirm_override_enabled'}
 
 
 class Problem(Exception):

@@ -61,6 +61,7 @@ def test_all_reads_revalidate_revoked_session(dashboard, auth_client, auth_app):
         dashboard.gateways,
         dashboard.devices,
         dashboard.latest,
+        dashboard.history,
     ):
         with pytest.raises(Problem, match="SESSION_INVALID"):
             read(digest=token_digest(token))

@@ -645,3 +645,101 @@ def read_latest_rows(
     )
 
     return rows, threshold
+
+
+def read_history_page(
+    session: Session,
+    query: dict[str, Any],
+    fence: int,
+    last: dict[str, Any] | None
+) -> tuple[list[StorageRow], bool, dict[tuple[str, str], dict[str, StorageRow]]]:
+    """Read a bounded history page under its filter, revision fence and ordering cursor."""
+    from .canonical import timestamp
+
+    events = models.SensorEvent.__table__
+    instant = events.c.measured_at
+    if session.get_bind().dialect.name == "sqlite":
+        # Historical SQLite rows may omit trailing fractional zeroes. Pad text
+        # to microseconds for every predicate/order, without float date functions
+        # or rewriting stored timestamps. Materialize the original column below.
+        stored = cast(instant, String)
+        instant = type_coerce(
+            func.replace(func.substr(stored, 1, 19), "T", " ")
+            + "."
+            + func.substr(func.substr(stored, 21) + "000000", 1, 6),
+            UTCDateTime(),
+        )
+
+    criteria = [
+        events.c.ingest_revision <= fence,
+        instant >= query["from"],
+        instant < query["to"],
+    ]
+    for name in ("gateway_id", "sensor_id"):
+        if query[name] is not None:
+            criteria.append(events.c[name] == query[name])
+
+    page_criteria = list(criteria)
+    if last is not None:
+        measured_at = timestamp(last["measured_at"])
+        membership = [
+            instant == measured_at,
+            events.c.gateway_id == last["gateway_id"],
+            events.c.event_id == last["event_id"],
+        ]
+        if (
+            session.execute(
+                select(events.c.event_id).where(*criteria, *membership)
+            ).first()
+            is None
+        ):
+            raise Problem(
+                "VALIDATION_ERROR",
+                errors=[{"field": "continuation", "code": "invalid_value"}],
+            )
+
+        page_criteria.append(
+            or_(
+                instant > measured_at,
+                and_(
+                    instant == measured_at,
+                    events.c.gateway_id > last["gateway_id"],
+                ),
+                and_(
+                    instant == measured_at,
+                    events.c.gateway_id == last["gateway_id"],
+                    events.c.event_id > last["event_id"],
+                ),
+            )
+        )
+
+    statement = (
+        select(events)
+        .where(*page_criteria)
+        .order_by(instant, events.c.gateway_id, events.c.event_id)
+        .limit(query["page_size"] + 1)
+    )
+    result = session.execute(statement)
+    try:
+        rows = result.mappings().all()
+    except ValueError, TypeError, OverflowError, DataError:
+        raise DataIntegrityError() from None
+
+    more = len(rows) > query["page_size"]
+    rows = rows[: query["page_size"]]
+    by_event = {}
+    if rows:
+        keys = [(row["gateway_id"], row["event_id"]) for row in rows]
+        for quantity in session.execute(
+            select(models.SensorEventQuantity.__table__).where(
+                tuple_(
+                    models.SensorEventQuantity.__table__.c.gateway_id,
+                    models.SensorEventQuantity.__table__.c.event_id,
+                ).in_(keys)
+            )
+        ).mappings():
+            by_event.setdefault((quantity["gateway_id"], quantity["event_id"]), {})[
+                quantity["quantity"]
+            ] = quantity
+
+    return rows, more, by_event

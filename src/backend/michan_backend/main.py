@@ -1,10 +1,12 @@
-"""Backend composition for shared database and HTTP infrastructure."""
+"""Backend composition for bootstrap and session authentication."""
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.openapi.utils import get_openapi
+from typing import Any
 from sqlalchemy.engine import Engine
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -12,7 +14,10 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from .common.clock import Clock, SystemClock
 from .common.config import Settings
 from .common.db import create_database_engine, session_factory
-from .common.errors import install_error_handlers
+from .common.errors import Problem, install_error_handlers
+from .common.abuse_control import AbuseControl
+from .identity.router import router as identity_router
+from .identity.service import IdentityService
 
 
 class RequestBoundary:
@@ -43,6 +48,18 @@ class RequestBoundary:
             # Do not let Uvicorn log a traceback containing request/SQL secrets.
             if not started:
                 raise
+
+
+def require_abuse_control(request: Request) -> AbuseControl:
+    """Return the rate limiter or fail closed if it is unavailable.
+
+    Routes must charge the applicable budgets and
+    check permissions before parsing the body.
+    """
+    controller = request.app.state.abuse_control
+    if controller is None:
+        raise Problem("ABUSE_CONTROL_UNAVAILABLE")
+    return controller
 
 
 def create_app(
@@ -76,7 +93,22 @@ def create_app(
     api.state.engine = engine
     api.state.sessions = session_factory(engine)
     api.state.clock = clock if clock is not None else SystemClock()
+    api.state.abuse_control = AbuseControl(api.state.clock)
+    api.state.identity = IdentityService(api.state.sessions, api.state.clock, settings)
     install_error_handlers(api)
+    api.include_router(identity_router)
+
+    def openapi() -> dict[str, Any]:
+        """Document the opaque bearer scheme used by protected auth endpoints."""
+        if api.openapi_schema is None:
+            schema = get_openapi(title=api.title, version=api.version, routes=api.routes)
+            schema.setdefault("components", {}).setdefault("securitySchemes", {})["BearerSession"] = {
+                "type": "http", "scheme": "bearer", "description": "Opaque session token",
+            }
+            api.openapi_schema = schema
+        return api.openapi_schema
+
+    api.openapi = openapi
 
     # Uvicorn access logs include query strings; use safe application events only.
     logging.getLogger("uvicorn.access").disabled = True

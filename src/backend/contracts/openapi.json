@@ -1,0 +1,574 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mi-chan backend HTTP API",
+    "version": "0.5.0-draft",
+    "description": "Admin bootstrap and session authentication checkpoint. FE contract review and UAT are pending."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000",
+      "description": "Local validation only; deployment dùng HTTPS"
+    }
+  ],
+  "security": [
+    {
+      "BearerSession": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "identity"
+    }
+  ],
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "login",
+        "tags": [
+          "identity"
+        ],
+        "security": [],
+        "summary": "Đăng nhập bằng username/password",
+        "description": "Đăng nhập bằng tài khoản hiện có. Sai username hoặc password đều trả INVALID_CREDENTIALS. Phiên hết hạn đúng 3600 giây sau đăng nhập, kể cả khi backend khởi động lại. Token chỉ xuất hiện khi đăng nhập thành công. FE giữ token trong bộ nhớ trang và yêu cầu đăng nhập lại khi tải lại trang. Không ghi log hoặc cache token. Mỗi lần thử dùng đồng thời hai hạn mức trên cùng IP trong cửa sổ trượt 60 giây (300 request tổng cộng, 10 lần đăng nhập). Vượt một trong hai trả 429 RATE_LIMITED.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "login"
+          ]
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "getCurrentUser",
+        "tags": [
+          "identity"
+        ],
+        "summary": "Đọc danh tính/quyền hiện hành",
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                },
+                "example": {
+                  "user_id": "11111111-1111-4111-8111-111111111111",
+                  "username": "minh",
+                  "role": "ADMIN",
+                  "created_at": "2026-11-08T00:00:00Z"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "tags": [
+          "identity"
+        ],
+        "summary": "Thu hồi phiên hiện tại",
+        "description": "Thu hồi ngay phiên hiện tại và trả 204. Các phiên khác vẫn hợp lệ. Logout dùng chung hạn mức writes. Sau khi kiểm tra hạn mức áp dụng, token thiếu, sai, hết hạn hoặc đã thu hồi trả 401 SESSION_INVALID.",
+        "responses": {
+          "204": {
+            "description": "Đã thu hồi, không body.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "writes"
+          ]
+        }
+      }
+    }
+  },
+  "x-contract-status": "draft-requires-FE-review",
+  "x-abuse-protection": {
+    "scope": "All three authentication operations share the applicable IP and user budgets.",
+    "policy_reference": "x-abuse-policy"
+  },
+  "x-abuse-policy": {
+    "window_seconds": 60,
+    "window_kind": "sliding",
+    "topology": "one worker; in-memory atomic admission",
+    "budgets": {
+      "global": {
+        "key": "trusted client IP",
+        "limit": 300
+      },
+      "login": {
+        "key": "trusted client IP",
+        "limit": 10
+      },
+      "reads": {
+        "key": "user_id",
+        "limit": 120
+      },
+      "writes": {
+        "key": "user_id",
+        "limit": 20
+      }
+    },
+    "order": [
+      "IP/login precheck without debit",
+      "authentication outside counter lock",
+      "atomic recheck and commit all applicable budgets, including IP-only admission before returning invalid-session errors",
+      "payload/path/query validation and business"
+    ],
+    "blocked": "429 RATE_LIMITED; mandatory Retry-After ceil seconds until all currently applicable budgets have room absent new traffic; no budget debit or block extension; no business side effects",
+    "admitted_failures": "Count applicable budgets even if subsequent authorization, validation or business processing fails. Invalid authentication counts IP/login; no user budget without a valid identity.",
+    "restart": "Restarting the worker resets the in-memory counters and immediately restores the full budgets, even within the same 60-second window. Settings and sessions persist.",
+    "unavailable": "503 ABUSE_CONTROL_UNAVAILABLE, fail closed",
+    "client": "No automatic replay or cache of blocked requests; independent of FE debounce.",
+    "ip_source": "Connection peer after trusted-proxy handling; never trust forwarded IP headers from untrusted clients"
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Opaque random token, DB-backed revocation; không JWT/OAuth2."
+      }
+    },
+    "schemas": {
+      "LoginRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sau khi bỏ khoảng trắng ở hai đầu, username phải dài 1–64 Unicode code point và không chứa ký tự điều khiển. Tra cứu và kiểm tra trùng dùng strip().casefold(), giữ dấu và không chuẩn hóa NFKC.",
+            "x-post-trim-min-length": 1,
+            "x-post-trim-max-length": 64
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "writeOnly": true,
+            "description": "Password dài 8–128 Unicode code point. Giữ nguyên khoảng trắng và mọi ký tự, không chuẩn hóa, cắt ngắn hoặc bắt buộc tổ hợp ký tự. Backend không trả về hoặc ghi log password hay hash."
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "description": "Trường lạ hoặc thiếu trường bắt buộc trả 422 VALIDATION_ERROR. Response lỗi không chứa giá trị đầu vào."
+      },
+      "LoginResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "minLength": 40,
+            "description": "Opaque token chỉ trả khi đăng nhập thành công. FE giữ token trong bộ nhớ trang và yêu cầu đăng nhập lại khi tải lại trang. Không ghi log token hoặc header Authorization."
+          },
+          "token_type": {
+            "type": "string",
+            "const": "bearer"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$",
+            "description": "Phiên hết hạn tại thời điểm đăng nhập cộng 3600 giây. Khi now >= expires_at, token mất hiệu lực. Thời hạn này cố định qua các request và lần khởi động lại."
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_at",
+          "user"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "role",
+          "created_at"
+        ]
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "description": "HOME_USER ↔ Home User; ADMIN ↔ Admin trong SRS."
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "about:blank"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "description": "Request path, không query/secret."
+          },
+          "code": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationIssue"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "request_id"
+        ],
+        "description": "RFC 9457; không echo input, password, hash, Bearer, SQL/trace."
+      },
+      "ValidationIssue": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_type",
+              "invalid_value",
+              "required",
+              "unknown_field"
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "code"
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "JSON sai cú pháp.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "BadRequest",
+              "status": 400,
+              "detail": "JSON sai cú pháp.",
+              "instance": "/api/v1/system-settings",
+              "code": "INVALID_JSON",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Sau kiểm tra hạn mức, phiên thiếu, sai, hết hạn hoặc đã thu hồi trả 401 SESSION_INVALID với WWW-Authenticate: Bearer, kể cả khi logout. Sai thông tin đăng nhập trả INVALID_CREDENTIALS.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Unauthorized",
+              "status": 401,
+              "detail": "Thiếu/sai/hết hạn/revoked session; login dùng INVALID_CREDENTIALS.",
+              "instance": "/api/v1/system-settings",
+              "code": "SESSION_INVALID",
+              "request_id": "example-request-id"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string",
+              "const": "Bearer"
+            }
+          }
+        }
+      },
+      "Validation": {
+        "description": "422 VALIDATION_ERROR khi sai kiểu, miền giá trị, độ chính xác, có trường lạ, thiếu trường bắt buộc hoặc PATCH rỗng hay chỉ có expected_version. Backend kiểm tra token số gốc trong JSON, không trả lại giá trị đầu vào và không áp dụng một phần thay đổi.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Validation",
+              "status": 422,
+              "detail": "Payload/query sai kiểu, thiếu trường hoặc ngoài miền.",
+              "instance": "/api/v1/system-settings",
+              "code": "VALIDATION_ERROR",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Vượt bất kỳ hạn mức áp dụng nào trả 429 RATE_LIMITED. Request bị chặn không tiêu hao ngân sách, kéo dài thời gian chặn hoặc thay đổi dữ liệu nghiệp vụ. Retry-After bắt buộc, tính bằng số giây làm tròn lên đến khi tất cả hạn mức áp dụng đều có chỗ nếu không có request mới. Kiểm tra hạn mức IP và login trước xác thực, hạn mức user trước kiểm tra quyền và dữ liệu đầu vào.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "status": {
+                      "const": 429
+                    },
+                    "code": {
+                      "const": "RATE_LIMITED"
+                    }
+                  }
+                }
+              ]
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "RateLimited",
+              "status": 429,
+              "detail": "Request vượt ngân sách áp dụng; gửi yêu cầu mới sau thời gian Retry-After.",
+              "instance": "/api/v1/system-settings",
+              "code": "RATE_LIMITED",
+              "request_id": "example-request-id"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": true,
+            "description": "Bắt buộc: delay-seconds nguyên >=1; ceil(max thời gian chờ ngân sách áp dụng), không auto replay."
+          },
+          "Cache-Control": {
+            "required": true,
+            "description": "Client và proxy không được cache phản hồi giới hạn.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        }
+      },
+      "Internal": {
+        "description": "Lỗi không dự kiến, không lộ nội bộ.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Internal",
+              "status": 500,
+              "detail": "Lỗi không dự kiến, không lộ nội bộ.",
+              "instance": "/api/v1/system-settings",
+              "code": "INTERNAL_ERROR",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "ABUSE_CONTROL_UNAVAILABLE khi bộ đếm lỗi, yêu cầu dừng trước xử lý nghiệp vụ. SETUP_REQUIRED khi DB mới chưa bootstrap. DATA_INTEGRITY_ERROR khi dữ liệu khởi tạo thiếu, hỏng hoặc bootstrap dở dang. Backend không tự seed, reset hoặc sửa dữ liệu. CONFIGURATION_ERROR khi cấu hình môi trường không hợp lệ. STORAGE_UNAVAILABLE khi DB không khả dụng hoặc hết số lần thử lại.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "status": {
+                      "const": 503
+                    },
+                    "code": {
+                      "enum": [
+                        "ABUSE_CONTROL_UNAVAILABLE",
+                        "SETUP_REQUIRED",
+                        "DATA_INTEGRITY_ERROR",
+                        "CONFIGURATION_ERROR",
+                        "STORAGE_UNAVAILABLE"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Unavailable",
+              "status": 503,
+              "detail": "Database không khả dụng; không thay dữ liệu bằng mặc định.",
+              "instance": "/api/v1/system-settings",
+              "code": "STORAGE_UNAVAILABLE",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      }
+    }
+  }
+}

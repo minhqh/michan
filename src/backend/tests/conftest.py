@@ -16,6 +16,8 @@ from michan_backend.common.config import Settings
 from michan_backend.common.db import create_database_engine, session_factory
 from tests.fakes.clock import FakeClock
 
+pytest_plugins = ("tests.auth_support",)
+
 BACKEND = Path(__file__).resolve().parents[1]
 
 

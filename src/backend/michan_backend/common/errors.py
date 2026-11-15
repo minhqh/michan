@@ -22,7 +22,7 @@ ISSUE_CODES = {
     "unknown_field",
     "empty_patch"
 }
-PUBLIC_FIELDS = {'limit', 'continuation', 'client_request_id', 'requested_state', 'confirm_override_enabled', 'gateway_id', 'role', 'temperature_threshold', 'password', 'path', 'suggestion_ttl_seconds', 'username', 'device_id', 'offset', 'sensor_id', 'status', 'max_sensor_age_seconds', 'to', 'expected_version', 'page_size', 'query', 'away_mode', 'body', 'cmd_id', 'from', 'automation_mode', 'user_id'}
+PUBLIC_FIELDS = {'path', 'expected_version', 'temperature_threshold', 'confirm_override_enabled', 'query', 'password', 'status', 'sensor_id', 'continuation', 'from', 'suggestion_ttl_seconds', 'page_size', 'cmd_id', 'away_mode', 'role', 'requested_state', 'automation_mode', 'to', 'max_sensor_age_seconds', 'device_id', 'limit', 'client_request_id', 'gateway_id', 'username', 'body', 'offset', 'user_id'}
 
 
 class Problem(Exception):

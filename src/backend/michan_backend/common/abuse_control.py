@@ -19,7 +19,9 @@ OPERATION_GROUPS = {
     "listDevices": "reads",
     "readLatestSensors": "reads",
     "listSensorLogs": "reads",
-    "createCommand": "writes"
+    "createCommand": "writes",
+    "getCommand": "reads",
+    "listCommandLogs": "reads"
 }
 LIMITS = {
     "global": Settings.GLOBAL_IP_LIMIT,

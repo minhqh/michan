@@ -70,3 +70,74 @@ async def create_command(request: Request) -> JSONResponse:
         status_code=status,
         headers={"Cache-Control": "no-store"}
     )
+
+
+@router.get(
+    "/commands/{cmd_id}",
+    operation_id="getCommand",
+    response_model=CommandDTO,
+    responses=problem_responses(401, 403, 404, 422, 429, 500, 503),
+    openapi_extra={
+        "security": [{"BearerSession": []}],
+        "parameters": [
+            {
+                "name": "cmd_id",
+                "in": "path",
+                "required": True,
+                "schema": {"type": "string", "format": "uuid"},
+            }
+        ],
+    },
+)
+async def get_command(request: Request) -> JSONResponse:
+    """Validate a command UUID and return an authorized owner/Admin projection."""
+    _, token = await admit_request(
+        request,
+        "getCommand",
+        allowed_roles={"ADMIN", "HOME_USER"}
+    )
+
+    singleton_query(
+        request.query_params.multi_items(),
+        set(),
+        body=await request.body()
+    )
+    try:
+        cmd_id = canonical_uuid(request.path_params["cmd_id"])
+    except ValueError:
+        raise Problem(
+            "VALIDATION_ERROR",
+            errors=[{"field": "cmd_id", "code": "invalid_value"}]
+        ) from None
+
+    result = await run_in_threadpool(
+        request.app.state.commands.get,
+        cmd_id,
+        digest=token_digest(token)
+    )
+
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@router.get(
+    "/command-logs",
+    operation_id="listCommandLogs",
+    response_model=CommandList,
+    responses=problem_responses(401, 403, 422, 429, 500, 503),
+    openapi_extra={
+        "security": [{"BearerSession": []}],
+        "parameters": history_parameters(),
+    },
+)
+async def get_history(request: Request) -> JSONResponse:
+    """Require Admin admission before querying bounded command history."""
+    _, token = await admit_request(request, "listCommandLogs", allowed_roles={"ADMIN"})
+
+    result = await run_in_threadpool(
+        request.app.state.commands.history,
+        request.query_params.multi_items(),
+        digest=token_digest(token),
+        body=await request.body(),
+    )
+
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})

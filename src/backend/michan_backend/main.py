@@ -147,6 +147,10 @@ def create_app(
             schema = get_openapi(title=api.title, version=api.version, routes=api.routes)
             schema["components"]["schemas"]["LedAlert"] = LedAlert.model_json_schema()
             schema["components"]["schemas"]["CommandDTO"] = CommandDTO.model_json_schema()
+            command_list = CommandList.model_json_schema(ref_template="#/components/schemas/{model}")
+            command_list.pop("$defs", None)
+            schema["components"]["schemas"]["CommandList"] = command_list
+            schema["paths"]["/api/v1/command-logs"]["get"]["parameters"] = history_parameters()
             schema.setdefault("components", {}).setdefault("securitySchemes", {})["BearerSession"] = {
                 "type": "http", "scheme": "bearer", "description": "Opaque session token",
             }

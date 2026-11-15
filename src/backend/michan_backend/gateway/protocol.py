@@ -9,7 +9,7 @@ from michan_backend.dashboard.schemas import IngestionResult
 
 SUBPROTOCOL = "michan.gateway.v1"
 SUBPROTOCOL_V2 = "michan.gateway.v2"
-
+SUBPROTOCOL_V3 = "michan.gateway.v3"
 CAPABILITIES = ["durable-command-v1", "source-order-v1", "override-sync-v1", "led-alert-v1"]
 MAX_BYTES = 16384
 
@@ -43,8 +43,10 @@ def validate_direction(value: dict[str, Any], gateway_id: str, version: int = 1)
         raise ProtocolError("UNSUPPORTED_VERSION")
 
     allowed = {"telemetry.event", "settings.applied", "heartbeat.response"}
+    if version == 3:
+        allowed.add("alarm.applied")
 
-    if version == 2:
+    if version in {2, 3}:
         from michan_backend.commands.wire import INPUTS
         allowed |= set(INPUTS)
 
@@ -54,7 +56,18 @@ def validate_direction(value: dict[str, Any], gateway_id: str, version: int = 1)
     if value.get("gateway_id") != gateway_id:
         raise ProtocolError("GATEWAY_MISMATCH")
 
-    if version == 2 and value["type"] in INPUTS:
+    if value["type"] == "alarm.applied" and (
+        set(value) != {
+            "type", "schema_version", "gateway_id", "version", "delivery_status"
+        }
+        or type(value["version"]) is not int
+        or not 1 <= value["version"] <= 9223372036854775807
+        or not isinstance(value["delivery_status"], str)
+        or value["delivery_status"] not in {"SIMULATED", "UNSUPPORTED", "UNKNOWN"}
+    ):
+        raise ProtocolError("INVALID_ENVELOPE")
+
+    if version in {2, 3} and value["type"] in INPUTS:
         from pydantic import ValidationError
         try:
             if version == 2 and isinstance(value.get("evidence"), dict) and value["evidence"].get("stored_manual_override_until") is None:

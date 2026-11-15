@@ -204,7 +204,20 @@ class CommandService(ControlService, ExecutionService):
         ):
             return "GATEWAY_UNAVAILABLE"
 
+        if getattr(connection, "version", 1) == 3 and not getattr(
+            connection,
+            "alarm_version",
+            0
+        ):
+            return "GATEWAY_UNAVAILABLE"
+
         if device.type == "LED":
+            from michan_backend.alerts.models import AlarmOutput
+
+            desired = session.get(AlarmOutput, device.gateway_id)
+            if desired is not None and desired.desired == "ACTIVE":
+                return "PRIORITY_BLOCKED"
+
             overlay = self.led_projection(session, device.device_id, connection)
             if overlay["state"] == "ACTIVE":
                 return "PRIORITY_BLOCKED"

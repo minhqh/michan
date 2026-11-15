@@ -85,6 +85,8 @@ class SettingsService:
                 self.config.gateway_id,
                 version=updated["settings_version"]
             )
+            if hasattr(self, "on_change"):
+                self.on_change(session, updated)
 
             return repository.public_settings(updated), projection_changed
 

@@ -1,49 +1,58 @@
-"""Backend composition for identity, settings and provisioned dashboard catalogs."""
+"""Backend composition: identity, account administration and system settings."""
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.openapi.utils import get_openapi
-from typing import Any
+from sqlalchemy import event
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import DBAPIError
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from starlette.concurrency import run_in_threadpool
-from sqlalchemy.exc import DBAPIError
-from .common.db import DataIntegrityError, StorageUnavailable
+from .alerts import models as alert_models  # noqa: F401
+from .alerts.router import router as alerts_router
+from .alerts.service import AlertService
+from .automation import models as automation_models  # noqa: F401
+from .automation.router import router as automation_router
+from .automation.service import AutomationService
 from .commands.recovery import CommandRuntime
 from .commands.router import router as command_router
 from .commands.schemas import CommandDTO, CommandList, history_parameters
-from .dashboard.schemas import LedAlert
-from .voice import models as voice_models  # noqa: F401
-from .automation import models as automation_models  # noqa: F401
-from .alerts import models as alert_models  # noqa: F401
-from sqlalchemy import event
+from .common.abuse_control import AbuseControl
 from .common.changes import track_models
-from .events.hub import EventHub
-from .events.router import router as events_router
-from .voice.adapter import NLPAdapter
-from .voice.router import router as voice_router
-from .voice.service import VoiceService
 from .common.clock import Clock, SystemClock
 from .common.config import Settings
-from .common.db import create_database_engine, session_factory
+from .common.db import (
+    DataIntegrityError,
+    StorageUnavailable,
+    create_database_engine,
+    session_factory,
+)
 from .common.errors import Problem, install_error_handlers
-from .common.abuse_control import AbuseControl
+from .dashboard.ports import ConnectionObservationPort
+from .dashboard.router import router as dashboard_router
+from .dashboard.schemas import LedAlert
+from .dashboard.service import DashboardService
+from .events.hub import EventHub
+from .events.router import router as events_router
+from .gateway.adapter import GatewayAdapter
+from .gateway.router import router as gateway_router
 from .identity.router import router as identity_router
 from .identity.router import users_router
 from .identity.service import IdentityService
-from .dashboard.ports import ConnectionObservationPort
-from .dashboard.router import router as dashboard_router
-from .dashboard.service import DashboardService
-from .gateway.adapter import GatewayAdapter
-from .gateway.router import router as gateway_router
 from .system_settings.gateway_port import GatewayAdapterPort
 from .system_settings.router import router as settings_router
 from .system_settings.service import SettingsService
+from .voice import models as voice_models  # noqa: F401
+from .voice.adapter import NLPAdapter
+from .voice.router import router as voice_router
+from .voice.service import VoiceService
 
 
 class RequestBoundary:
@@ -94,29 +103,49 @@ def create_app(
     engine: Engine | None = None,
     clock: Clock | None = None,
     gateway_port: GatewayAdapterPort | None = None,
-    dashboard_connections: ConnectionObservationPort | None = None,
+    dashboard_connections: ConnectionObservationPort | None = None
 ) -> CORSMiddleware:
-    """Compose injectable database resources and the common HTTP error boundary."""
+    """Compose the single-worker backend and its injectable infrastructure."""
     settings = settings or Settings()
     owns_engine = engine is None
     engine = engine or create_database_engine(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        """Dispose the application-owned engine when the HTTP application stops."""
+        # Without a valid startup credential no Gateway can be admitted. Keep
+        # HTTP-only/injected-port applications free of loop-owned transport tasks.
+        """Start event delivery and Gateway work; drain tasks and owned resources on exit."""
         api.state.events.start()
-        enabled = api.state.gateway.credential is not None
-        if enabled:
+        gateway_enabled = api.state.gateway.credential is not None
+        if gateway_enabled:
             try:
                 await run_in_threadpool(api.state.commands.recover)
             except (Problem, DataIntegrityError, StorageUnavailable, DBAPIError):
+                # Identity/setup stays available; command admission retries readiness.
                 pass
             await api.state.gateway.start()
+
+        async def expire_suggestions() -> None:
+            # Lifecycle only: rules remain driven by fresh telemetry, never polling.
+            """Materialize expired suggestions when no Gateway timer is running."""
+            while True:
+                await asyncio.sleep(1)
+                try:
+                    await run_in_threadpool(api.state.automation.sweep_expired)
+                except (Problem, DataIntegrityError, StorageUnavailable, DBAPIError):
+                    logging.getLogger(__name__).warning("SUGGESTION_EXPIRY_UNAVAILABLE")
+
+        expiry_task = None if gateway_enabled else asyncio.create_task(expire_suggestions())
         try:
             yield
         finally:
-            if enabled:
+            if expiry_task is not None:
+                expiry_task.cancel()
+                await asyncio.gather(expiry_task, return_exceptions=True)
+
+            if gateway_enabled:
                 await api.state.gateway.close()
+
             api.state.events.close()
             if owns_engine:
                 engine.dispose()
@@ -126,31 +155,66 @@ def create_app(
         lifespan=lifespan,
         docs_url="/docs",
         redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        openapi_url="/openapi.json"
     )
     api.state.settings = settings
     api.state.engine = engine
     api.state.sessions = session_factory(engine)
     api.state.clock = clock if clock is not None else SystemClock()
     api.state.events = EventHub(api.state.clock)
-    api.state.sessions.configure(info={"publisher": api.state.events})
+    api.state.sessions.configure(info={"publisher":api.state.events})
+
     event.listen(api.state.sessions, "after_flush", track_models)
+
     api.state.abuse_control = AbuseControl(api.state.clock)
+
     api.state.identity = IdentityService(api.state.sessions, api.state.clock, settings)
-    api.state.gateway = GatewayAdapter(settings, api.state.clock)
+    api.state.identity.events = api.state.events
+
     api.state.settings_service = SettingsService(
-        api.state.sessions, api.state.clock, settings, gateway_port if gateway_port is not None else api.state.gateway
+        api.state.sessions,
+        api.state.clock,
+        settings,
+        gateway_port
     )
+
     api.state.dashboard = DashboardService(
-        api.state.sessions, api.state.clock, settings, dashboard_connections if dashboard_connections is not None else (api.state.gateway if api.state.gateway.credential is not None else None)
+        api.state.sessions, api.state.clock, settings, dashboard_connections
     )
+
+    api.state.gateway = GatewayAdapter(settings, api.state.clock)
     api.state.gateway.bind(api.state.settings_service, api.state.dashboard)
-    api.state.commands = CommandRuntime(api.state.sessions, settings, api.state.clock, api.state.gateway)
+
+    api.state.commands = CommandRuntime(
+        api.state.sessions, settings, api.state.clock, api.state.gateway
+    )
+
+    api.state.alerts = AlertService(api.state.commands)
+
+    api.state.automation = AutomationService(
+        api.state.commands,
+        api.state.dashboard,
+        api.state.alerts
+    )
+    api.state.settings_service.on_change = api.state.alerts.settings_changed
+    api.state.gateway.automation = api.state.automation
+    api.state.gateway.alert_service = api.state.alerts
+    api.state.gateway.publisher = api.state.events
+
+    api.state.voice = VoiceService(
+        api.state.commands,
+        api.state.dashboard,
+        NLPAdapter(settings)
+    )
     api.state.dashboard.commands = api.state.commands
     api.state.gateway.commands = api.state.commands
-    api.state.identity.events = api.state.events
-    api.state.gateway.publisher = api.state.events
-    api.state.voice = VoiceService(api.state.commands, api.state.dashboard, NLPAdapter(settings))
+
+    if gateway_port is None:
+        api.state.settings_service.gateway_port = api.state.gateway
+
+    if dashboard_connections is None and settings.gateway_credential is not None:
+        api.state.dashboard.connections = api.state.gateway
+
     install_error_handlers(api)
     api.include_router(identity_router)
     api.include_router(users_router)
@@ -160,21 +224,35 @@ def create_app(
     api.include_router(command_router)
     api.include_router(events_router)
     api.include_router(voice_router)
+    api.include_router(automation_router)
+    api.include_router(alerts_router)
 
     def openapi() -> dict[str, Any]:
-        """Document the opaque bearer scheme used by protected auth endpoints."""
+        """Build the HTTP schema while preserving exact integer and command constraints."""
         if api.openapi_schema is None:
             schema = get_openapi(title=api.title, version=api.version, routes=api.routes)
+            # FastAPI's OpenAPI Schema coerces maximum to float and rounds int64.
+            # Preserve the independently authored DTO's exact integer constraints.
             schema["components"]["schemas"]["LedAlert"] = LedAlert.model_json_schema()
             schema["components"]["schemas"]["CommandDTO"] = CommandDTO.model_json_schema()
-            command_list = CommandList.model_json_schema(ref_template="#/components/schemas/{model}")
+
+            command_list = CommandList.model_json_schema(
+                ref_template="#/components/schemas/{model}"
+            )
             command_list.pop("$defs", None)
             schema["components"]["schemas"]["CommandList"] = command_list
+
             schema["paths"]["/api/v1/command-logs"]["get"]["parameters"] = history_parameters()
-            schema.setdefault("components", {}).setdefault("securitySchemes", {})["BearerSession"] = {
-                "type": "http", "scheme": "bearer", "description": "Opaque session token",
+
+            schema.setdefault("components", {}).setdefault(
+                "securitySchemes", {}
+            )["BearerSession"] = {
+                "type": "http",
+                "scheme": "bearer",
+                "description": "Opaque session token",
             }
             api.openapi_schema = schema
+
         return api.openapi_schema
 
     api.openapi = openapi
@@ -191,4 +269,5 @@ def create_app(
     )
     application.api = api
     application.state = api.state
+
     return application

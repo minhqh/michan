@@ -81,6 +81,90 @@ def test_voice_rejections_never_create_command(
         assert session.scalar(select(func.count()).select_from(Command)) == 0
 
 
+def sensor(app, clock, **changes):
+    value = {
+        "schema_version": 1,
+        "gateway_id": "test-gateway",
+        "event_id": str(uuid4()),
+        "sensor_id": "dht-01",
+        "measured_at": clock.utcnow().isoformat(),
+        "is_replay": False,
+        "measurements": {"temperature": 33, "humidity": 60},
+    } | changes
+    return app.state.automation.ingest(prepare_ingestion(value, clock.utcnow())), value
+
+
+def test_rule_suggestion_replay_decline_expiry(
+    auth_client, auth_app, dashboard, fake_clock, db_sessions
+):
+    dashboard.record_confirmed(
+        {
+            "device_id": "fan-01",
+            "state": "OFF",
+            "observed_at": fake_clock.utcnow(),
+            "last_command_id": None,
+            "manual_override_until": None,
+            "source_revision": 1,
+            "source_kind": "DRAFT_MOCK",
+        }
+    )
+    h = headers(auth_client)
+    result, event = sensor(auth_app, fake_clock)
+    assert result["disposition"] == "ACCEPTED", result
+    result, _ = sensor(auth_app, fake_clock, **event)
+    assert result["disposition"] == "DUPLICATE"
+    result, _ = sensor(auth_app, fake_clock, is_replay=True, event_id=str(uuid4()))
+    rows = auth_client.get("/api/v1/suggestions", headers=h).json()["items"]
+    assert len(rows) == 1, rows
+    url = "/api/v1/suggestions/" + rows[0]["suggestion_id"] + "/decision"
+    response = auth_client.post(
+        url, headers=h, json={"text": "kh\u00f4ng \u0111\u1ed3ng \u00fd"}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "DECLINED"
+    assert (
+        auth_client.post(url, headers=h, json={"decision": "DECLINE"}).json()
+        == response.json()
+    )
+    assert (
+        auth_client.post(url, headers=h, json={"decision": "CONFIRM"}).status_code
+        == 409
+    )
+    with db_sessions() as session:
+        assert session.scalar(select(func.count()).select_from(Command)) == 0
+
+
+def test_alert_security_fault_recovery(auth_client, auth_app, dashboard, fake_clock):
+    h = headers(auth_client)
+    r = auth_client.patch(
+        "/api/v1/system-settings",
+        headers=h,
+        json={"expected_version": 1, "away_mode": True},
+    )
+    assert r.status_code == 200, r.text
+    result, _event = sensor(
+        auth_app, fake_clock, sensor_id="reed-01", measurements={"door_open": 1}
+    )
+    assert result["disposition"] == "ACCEPTED", result
+    active = auth_client.get("/api/v1/alerts", headers=h).json()
+    assert [a["kind"] for a in active["items"]] == ["SECURITY"], active
+    assert active["alarm_output"]["desired"] == "ACTIVE"
+    fake_clock.advance(wall_seconds=1, monotonic_ns=1000000000)
+    result, _ = sensor(
+        auth_app, fake_clock, sensor_id="reed-01", measurements={"door_open": 0}
+    )
+    assert result["disposition"] == "ACCEPTED"
+    assert auth_client.get("/api/v1/alerts", headers=h).json()["items"] == []
+    sensor(auth_app, fake_clock, measurements={"temperature": -999, "humidity": 60})
+    assert (
+        auth_client.get("/api/v1/alerts", headers=h).json()["items"][0]["kind"]
+        == "SENSOR_FAULT"
+    )
+    fake_clock.advance(wall_seconds=1, monotonic_ns=1000000000)
+    sensor(auth_app, fake_clock, measurements={"temperature": 22, "humidity": 60})
+    assert auth_client.get("/api/v1/alerts", headers=h).json()["items"] == []
+
+
 def test_frontend_events_auth_subscription_and_cleanup(
     auth_client, auth_app, dashboard
 ):
@@ -100,3 +184,89 @@ def test_frontend_events_auth_subscription_and_cleanup(
         assert response.status_code == 200, response.text
         assert ws.receive_json()["type"] == "settings.updated"
     assert not auth_app.state.events.subscribers
+
+
+def test_alert_replay_and_old_close_cannot_resolve_security(
+    auth_client, auth_app, dashboard, fake_clock
+):
+    h = headers(auth_client)
+    assert (
+        auth_client.patch(
+            "/api/v1/system-settings",
+            headers=h,
+            json={"expected_version": 1, "away_mode": True},
+        ).status_code
+        == 200
+    )
+    _, original = sensor(
+        auth_app, fake_clock, sensor_id="reed-01", measurements={"door_open": 1}
+    )
+    fake_clock.advance(wall_seconds=1, monotonic_ns=1_000_000_000)
+    sensor(
+        auth_app,
+        fake_clock,
+        sensor_id="reed-01",
+        measurements={"door_open": 0},
+        is_replay=True,
+    )
+    sensor(
+        auth_app,
+        fake_clock,
+        sensor_id="reed-01",
+        measurements={"door_open": 0},
+        measured_at=original["measured_at"],
+    )
+    active = auth_client.get("/api/v1/alerts", headers=h).json()["items"]
+    assert len(active) == 1 and active[0]["kind"] == "SECURITY"
+    fake_clock.advance(wall_seconds=1, monotonic_ns=1_000_000_000)
+    sensor(auth_app, fake_clock, sensor_id="reed-01", measurements={"door_open": 0})
+    assert auth_client.get("/api/v1/alerts", headers=h).json()["items"] == []
+
+
+def test_auto_recommendation_door_stays_pending_and_fan_off_loses_to_hot_rule(
+    auth_client, auth_app, dashboard, fake_clock, db_sessions
+):
+    h = headers(auth_client)
+    assert (
+        auth_client.patch(
+            "/api/v1/system-settings",
+            headers=h,
+            json={"expected_version": 1, "automation_mode": "Auto"},
+        ).status_code
+        == 200
+    )
+    dashboard.record_confirmed(
+        {
+            "device_id": "fan-01",
+            "state": "ON",
+            "observed_at": fake_clock.utcnow(),
+            "last_command_id": None,
+            "manual_override_until": None,
+            "source_revision": 1,
+            "source_kind": "DRAFT_MOCK",
+        }
+    )
+    sensor(auth_app, fake_clock)
+
+    def recommend(device, intent):
+        return auth_app.state.commands.commit(
+            lambda session, resources: auth_app.state.automation.suggest(
+                session,
+                resources,
+                device_id=device,
+                intent=intent,
+                source="RECOMMENDER",
+                trigger=str(uuid4()),
+            )
+        )
+
+    door = recommend("servo-01", "OPEN_DOOR")
+    assert door.status == "PENDING" and door.cmd_id is None
+    fan = recommend("fan-01", "TURN_OFF_FAN")
+    assert (
+        fan.status == "SKIPPED"
+        and fan.reason == "POLICY_BLOCKED"
+        and fan.cmd_id is None
+    )
+    with db_sessions() as session:
+        assert session.scalar(select(func.count()).select_from(Command)) == 0

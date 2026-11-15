@@ -44,8 +44,12 @@ class GatewayAdapter:
         self.settings, self.clock = settings, clock
         self.state = GatewayState(settings.gateway_id, clock)
         self.service = self.dashboard = None
-        self.last_public_state = None
         self.commands = None
+        self.automation = None
+        self.alert_service = None
+        self.next_flow_tick = 0
+        self.last_public_state = None
+        self.last_led_states = {}
         self.scheduler = None
         self.loop = None
         self.connection = None
@@ -142,7 +146,7 @@ class GatewayAdapter:
                     self.command_ticking = False
                     if not isinstance(result, Exception) and connection is not None and self.connection is connection and connection.alive.is_set():
                         for frame in result:
-                            if frame["type"] in {"control.sync"}:
+                            if frame["type"] in {"control.sync", "alarm.desired"}:
                                 connection.sync_pending = type(connection.sync_pending)(
                                     old for old in connection.sync_pending if (old["type"], old.get("device_id")) != (frame["type"], frame.get("device_id")))
                                 connection.sync_pending.append(frame)
@@ -191,8 +195,36 @@ class GatewayAdapter:
             await asyncio.sleep(0.1)
 
     def tick_commands(self, connection: Connection | None) -> list[dict[str, Any]]:
-        """Run command deadlines and reconciliation in the bounded data worker."""
-        return self.commands.tick(connection)
+        """Maintain commands, expire suggestions and project alarms in the data worker."""
+        frames = self.commands.tick(connection)
+        if self.automation is not None and self.state.now() >= self.next_flow_tick:
+            from sqlalchemy import select
+
+            from michan_backend.dashboard.models import DashboardDevice
+            with self.commands.sessions() as session:
+                for device in session.scalars(select(DashboardDevice).where(DashboardDevice.type=="LED")):
+                    state=self.commands.led_projection(session, device.device_id)["state"]
+                    if self.last_led_states.get(device.device_id)!=state:
+                        self.last_led_states[device.device_id]=state
+                        if getattr(self, "publisher", None):
+                            self.publisher.publish("device.updated", device.device_id)
+
+            def operation(session: Session) -> None:
+                """Apply suggestion expiry and trusted liveness alerts in one guarded mutation."""
+                self.automation.expire(session)
+                self.alert_service.tick(session, self.state.snapshot(self.settings.gateway_id)[0])
+
+            self.commands.transaction(operation)
+            self.next_flow_tick = self.state.now() + 1
+
+        if connection is not None and connection.version == 3 and self.state.now() >= getattr(connection, "next_alarm_sync", 0):
+            frame=self.alert_service.frame(connection) if self.alert_service else None
+            if frame:
+                frames.append(frame)
+
+            connection.next_alarm_sync=self.state.now()+1
+
+        return frames
 
     def notify_settings_available(self, gateway_id: str) -> None:
         """Schedule a best-effort settings hint from the post-commit worker thread."""
@@ -219,7 +251,7 @@ class GatewayAdapter:
     def ingest(self, context: GatewayConnectionContext, attempt: IngestionAttempt) -> IngestionResult:
         """Apply a prepared telemetry attempt while holding live-connection authority."""
         with self.state.business(context):
-            result = self.dashboard.ingest_prepared(attempt)
+            result = self.automation.ingest(attempt) if self.automation is not None else self.dashboard.ingest_prepared(attempt)
             if result["disposition"] in {"ACCEPTED", "DUPLICATE", "EVENT_ID_CONFLICT"}:
                 self.state.observe(context)
 

@@ -298,6 +298,7 @@ def ingest(
                         "error_event_id": None,
                     }
 
+                session.info.setdefault("current_samples", []).append(quantity)
                 from michan_backend.common.changes import changed
                 changed(
                     session,

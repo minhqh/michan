@@ -7,6 +7,14 @@ from .config import Settings
 from .errors import Problem
 
 OPERATION_GROUPS = {
+    "frontendEvents": "reads",
+    "createVoiceCommand": "writes",
+    "listSuggestions": "reads",
+    "decideSuggestion": "writes",
+    "listAlerts": "reads",
+    "createCommand": "writes",
+    "getCommand": "reads",
+    "listCommandLogs": "reads",
     "login": "login",
     "getCurrentUser": "reads",
     "logout": "writes",
@@ -19,11 +27,6 @@ OPERATION_GROUPS = {
     "listDevices": "reads",
     "readLatestSensors": "reads",
     "listSensorLogs": "reads",
-    "createCommand": "writes",
-    "getCommand": "reads",
-    "listCommandLogs": "reads",
-    "frontendEvents": "reads",
-    "createVoiceCommand": "writes"
 }
 LIMITS = {
     "global": Settings.GLOBAL_IP_LIMIT,

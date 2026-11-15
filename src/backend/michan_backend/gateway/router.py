@@ -258,6 +258,24 @@ class Connection:
 
                 protocol.validate_direction(value, self.adapter.settings.gateway_id, self.version)
                 kind = value["type"]
+                if kind == "alarm.applied":
+                    def completed(result: dict[str, Any] | None | Exception) -> None:
+                        """Convert a worker failure to a safe frame and hand the result to the writer."""
+                        self.complete(
+                            protocol.error(service_error(result))
+                            if isinstance(result, Exception) else None
+                        )
+
+                    if not self.adapter.scheduler.submit(
+                        "evidence",
+                        lambda value=value:self.adapter.alert_service.receipt(self.context, value),
+                        completed
+                    ):
+                        self.request_close(1013, "BACKPRESSURE")
+                        return
+
+                    continue
+
                 if kind in {
                     "control.applied",
                     "led.alert.state",
@@ -492,14 +510,14 @@ class Connection:
                     "gateway_id": context.gateway_id,
                     "server_time": self.adapter.clock.utcnow()
                 }
-                if self.version == 2:
+                if self.version in {2, 3}:
                     ready.update(
                         connection_id=self.wire_id,
                         capabilities=protocol.CAPABILITIES
                     )
 
                 self.control(ready)
-                if self.version == 2:
+                if self.version in {2, 3}:
                     self.sync_pending.extend(
                         await self.adapter.command_job(
                             lambda: self.adapter.commands.control_sync(self)
@@ -562,6 +580,7 @@ async def gateway(socket: WebSocket) -> None:
         offered = socket.scope.get("subprotocols", [])
         selected = next(
             (v for v in (
+                protocol.SUBPROTOCOL_V3,
                 protocol.SUBPROTOCOL_V2,
                 protocol.SUBPROTOCOL
             ) if v in offered),
@@ -595,6 +614,7 @@ async def gateway(socket: WebSocket) -> None:
         await Connection(
             socket,
             adapter,
+            3 if selected == protocol.SUBPROTOCOL_V3 else
             2 if selected == protocol.SUBPROTOCOL_V2 else 1
         ).run()
 

@@ -1,4 +1,4 @@
-"""Scripted v2 peer for backend transport checks; no device execution ledger."""
+"""Scripted v2/v3 peer for backend transport checks; no device execution ledger."""
 
 import json
 import time
@@ -10,8 +10,6 @@ from tests.command_contract_support import wire_validator
 
 class CommandPeer:
     def __init__(self, host, *, clock_status="TRUSTED", alert="INACTIVE", version=2):
-        if version != 2:
-            raise ValueError("Only v2 is supported at this checkpoint")
         self.host = host
         self.version = version
         self.socket = host.connect(subprotocols=[f"michan.gateway.v{version}"])
@@ -32,7 +30,7 @@ class CommandPeer:
             self.handle(self.receive())
 
     def validate(self, frame):
-        wire_validator().validate(frame)
+        wire_validator(self.version).validate(frame)
 
     def close(self):
         self.socket.close()
@@ -57,7 +55,17 @@ class CommandPeer:
 
     def handle(self, frame):
         kind = frame["type"]
-        if kind == "heartbeat.request":
+        if kind == "alarm.desired":
+            self.send(
+                {
+                    "type": "alarm.applied",
+                    "schema_version": 3,
+                    "gateway_id": "test-gateway",
+                    "version": frame["version"],
+                    "delivery_status": "UNSUPPORTED",
+                }
+            )
+        elif kind == "heartbeat.request":
             self.send(
                 {
                     "type": "heartbeat.response",

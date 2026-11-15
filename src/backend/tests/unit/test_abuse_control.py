@@ -25,6 +25,19 @@ def expect_limit(call, retry=60):
     assert error.value.retry_after == retry
 
 
+def test_all_operations_match_contract_budgets():
+    module = importlib.import_module("michan_backend.common.abuse_control")
+    document = json.loads((Path(__file__).resolve().parents[4] /
+                          "src/backend/contracts/drafts/core/openapi.core.draft.json").read_text(encoding="utf-8"))
+    operations = {op["operationId"]: op["x-abuse-protection"]["budgets"]
+                  for path in document["paths"].values() for op in path.values()}
+    assert operations == {operation: ["global", group] for operation, group in module.OPERATION_GROUPS.items() if operation != "frontendEvents"}
+    assert module.OPERATION_GROUPS["frontendEvents"] == "reads"
+    policy = document["x-abuse-policy"]
+    assert {group: budget["limit"] for group, budget in policy["budgets"].items()} == module.LIMITS
+    assert policy["window_seconds"] * 1_000_000_000 == module.WINDOW_NS
+
+
 @pytest.mark.parametrize(("operation", "budget"), [("login", 10), ("getCurrentUser", 120), ("logout", 20)])
 def test_exact_limits_and_precheck_never_debits(fake_clock, operation, budget):
     control = limiter(fake_clock)

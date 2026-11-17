@@ -193,6 +193,7 @@ mlruns/
 exports/
 *.txt
 !exports/.gitkeep
+!src/hardware/requirements.txt
 
 # =========================
 # LATEX BUILD ARTIFACTS

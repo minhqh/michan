@@ -1,0 +1,1587 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://michan.local/draft/gateway-v3.schema.json",
+  "title": "MiChan Gateway v3 core flow DRAFT",
+  "description": "DRAFT. Normative gateway-command.md defines session, durable evidence, order, clock, crash and raw-token rules. Not HW approved.",
+  "x-status": "DRAFT-DESIGN-COMPLETE-REVIEW-PENDING",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/connectionReady"
+    },
+    {
+      "$ref": "#/$defs/heartbeatRequest"
+    },
+    {
+      "$ref": "#/$defs/heartbeatResponse"
+    },
+    {
+      "$ref": "#/$defs/telemetryEvent"
+    },
+    {
+      "$ref": "#/$defs/telemetryResult"
+    },
+    {
+      "$ref": "#/$defs/settingsSnapshot"
+    },
+    {
+      "$ref": "#/$defs/settingsApplied"
+    },
+    {
+      "$ref": "#/$defs/protocolError"
+    },
+    {
+      "$ref": "#/$defs/controlSync"
+    },
+    {
+      "$ref": "#/$defs/controlApplied"
+    },
+    {
+      "$ref": "#/$defs/commandExecute"
+    },
+    {
+      "$ref": "#/$defs/commandEvidence"
+    },
+    {
+      "$ref": "#/$defs/commandReceipt"
+    },
+    {
+      "$ref": "#/$defs/commandQuery"
+    },
+    {
+      "$ref": "#/$defs/commandQueryResult"
+    },
+    {
+      "$ref": "#/$defs/ledAlertState"
+    },
+    {
+      "$ref": "#/$defs/alarmDesired"
+    },
+    {
+      "$ref": "#/$defs/alarmApplied"
+    }
+  ],
+  "$defs": {
+    "version": {
+      "type": "integer",
+      "const": 3,
+      "x-json-token-type": "integer",
+      "description": "Integer JSON token 3 only."
+    },
+    "gatewayId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+    },
+    "entityId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "configVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "x-json-token-type": "integer"
+    },
+    "heartbeatId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "issue": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "enum": [
+            "body",
+            "schema_version",
+            "gateway_id",
+            "event_id",
+            "sensor_id",
+            "measured_at",
+            "is_replay",
+            "measurements",
+            "measurements.temperature",
+            "measurements.humidity",
+            "measurements.light",
+            "measurements.door_open"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "path",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/issue"
+      },
+      "maxItems": 8
+    },
+    "eventSummary": {
+      "type": "object",
+      "properties": {
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "sensor_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "measured_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "received_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "is_replay": {
+          "type": "boolean"
+        },
+        "quality_summary": {
+          "enum": [
+            "VALID",
+            "PARTIAL",
+            "ALL_INVALID"
+          ]
+        }
+      },
+      "required": [
+        "gateway_id",
+        "event_id",
+        "sensor_id",
+        "measured_at",
+        "received_at",
+        "is_replay",
+        "quality_summary"
+      ],
+      "additionalProperties": false
+    },
+    "projection": {
+      "type": "object",
+      "properties": {
+        "automation_mode": {
+          "enum": [
+            "Suggest",
+            "Auto"
+          ]
+        },
+        "temperature_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 50,
+          "multipleOf": 0.1
+        }
+      },
+      "required": [
+        "automation_mode",
+        "temperature_threshold"
+      ],
+      "additionalProperties": false
+    },
+    "handshake": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "const": "/ws/v1/gateway"
+        },
+        "subprotocol": {
+          "const": "michan.gateway.v2"
+        },
+        "authorization": {
+          "type": "string",
+          "pattern": "^Bearer [A-Za-z0-9_-]{43,}$",
+          "description": "Synthetic contract example only. Actual key is private unpadded base64url with decoded entropy >=32 random bytes; no query/cookie/human-token alternative."
+        }
+      },
+      "required": [
+        "path",
+        "subprotocol",
+        "authorization"
+      ],
+      "additionalProperties": false
+    },
+    "handshakeDenial": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "enum": [
+                "GATEWAY_AUTH_FAILED",
+                "ORIGIN_FORBIDDEN",
+                "AUTH_TIMEOUT",
+                "UNSUPPORTED_PROTOCOL",
+                "HANDSHAKE_LIMITED",
+                "SETUP_REQUIRED",
+                "CONFIGURATION_ERROR",
+                "DATA_INTEGRITY_ERROR",
+                "STORAGE_UNAVAILABLE"
+              ]
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema_version",
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "connectionReady": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "connection.ready"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "server_time": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "connection_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "capabilities": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "const": "durable-command-v1"
+            },
+            {
+              "const": "source-order-v1"
+            },
+            {
+              "const": "override-sync-v1"
+            },
+            {
+              "const": "led-alert-v1"
+            }
+          ],
+          "minItems": 4,
+          "maxItems": 4
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "server_time",
+        "connection_id",
+        "capabilities"
+      ],
+      "additionalProperties": false
+    },
+    "heartbeatRequest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "heartbeat.request"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "heartbeat_id": {
+          "$ref": "#/$defs/heartbeatId"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "heartbeat_id"
+      ],
+      "additionalProperties": false
+    },
+    "heartbeatResponse": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "heartbeat.response"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "heartbeat_id": {
+          "$ref": "#/$defs/heartbeatId"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "heartbeat_id"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryEvent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.event"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "sensor_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "measured_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "is_replay": {
+          "type": "boolean"
+        },
+        "measurements": {
+          "type": "object",
+          "properties": {
+            "temperature": {},
+            "humidity": {},
+            "light": {},
+            "door_open": {}
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "sensor_id",
+        "measured_at",
+        "is_replay",
+        "measurements"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryAccepted": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "disposition": {
+          "const": "ACCEPTED"
+        },
+        "event": {
+          "$ref": "#/$defs/eventSummary"
+        },
+        "issues": {
+          "$ref": "#/$defs/issues"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "disposition",
+        "event",
+        "issues"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryDuplicate": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "disposition": {
+          "const": "DUPLICATE"
+        },
+        "event": {
+          "$ref": "#/$defs/eventSummary"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "disposition",
+        "event"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryRejected": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "disposition": {
+          "enum": [
+            "EVENT_ID_CONFLICT",
+            "INVALID_ENVELOPE",
+            "INVALID_TIMESTAMP",
+            "UNKNOWN_ID",
+            "RELATION_MISMATCH"
+          ]
+        },
+        "attempt_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "received_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "issues": {
+          "$ref": "#/$defs/issues"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "disposition",
+        "attempt_id",
+        "received_at",
+        "issues"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryStorageUnavailable": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "disposition": {
+          "const": "STORAGE_UNAVAILABLE"
+        },
+        "attempt_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "retry_after_seconds": {
+          "const": 10
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "disposition",
+        "retry_after_seconds"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryPaused": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "disposition": {
+          "enum": [
+            "SETUP_REQUIRED",
+            "CONFIGURATION_ERROR",
+            "DATA_INTEGRITY_ERROR"
+          ]
+        },
+        "attempt_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "disposition"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryLimited": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "disposition": {
+          "enum": [
+            "RATE_LIMITED",
+            "BACKPRESSURE"
+          ]
+        },
+        "retry_after_seconds": {
+          "const": 10
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "disposition",
+        "retry_after_seconds"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryResult": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/telemetryAccepted"
+        },
+        {
+          "$ref": "#/$defs/telemetryDuplicate"
+        },
+        {
+          "$ref": "#/$defs/telemetryRejected"
+        },
+        {
+          "$ref": "#/$defs/telemetryStorageUnavailable"
+        },
+        {
+          "$ref": "#/$defs/telemetryPaused"
+        },
+        {
+          "$ref": "#/$defs/telemetryLimited"
+        }
+      ]
+    },
+    "settingsSnapshot": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "settings.snapshot"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "config_version": {
+          "$ref": "#/$defs/configVersion"
+        },
+        "settings": {
+          "$ref": "#/$defs/projection"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "config_version",
+        "settings"
+      ],
+      "additionalProperties": false
+    },
+    "settingsApplied": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "settings.applied"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "config_version": {
+          "$ref": "#/$defs/configVersion"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "config_version"
+      ],
+      "additionalProperties": false
+    },
+    "protocolError": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "protocol.error"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "code": {
+          "enum": [
+            "INVALID_JSON",
+            "UNSUPPORTED_TYPE",
+            "UNSUPPORTED_VERSION",
+            "PROTOCOL_STATE",
+            "GATEWAY_MISMATCH",
+            "MESSAGE_TOO_LARGE",
+            "HEARTBEAT_INVALID",
+            "HEARTBEAT_TIMEOUT",
+            "SESSION_SUPERSEDED",
+            "SETTINGS_STALE",
+            "SETTINGS_INVALID",
+            "BACKPRESSURE",
+            "RATE_LIMITED",
+            "INTERNAL_ERROR",
+            "EVENT_ID_CONFLICT",
+            "INVALID_ENVELOPE",
+            "INVALID_TIMESTAMP",
+            "UNKNOWN_ID",
+            "RELATION_MISMATCH",
+            "STORAGE_UNAVAILABLE",
+            "SETUP_REQUIRED",
+            "CONFIGURATION_ERROR",
+            "DATA_INTEGRITY_ERROR"
+          ]
+        },
+        "retry_after_seconds": {
+          "type": "integer",
+          "minimum": 10
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036854775807,
+      "x-json-token-type": "integer"
+    },
+    "counter": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854775807,
+      "x-json-token-type": "integer"
+    },
+    "target": {
+      "type": "string",
+      "enum": [
+        "ON",
+        "OFF",
+        "OPEN",
+        "CLOSED"
+      ]
+    },
+    "intent": {
+      "type": "string",
+      "enum": [
+        "TURN_ON_FAN",
+        "TURN_OFF_FAN",
+        "TURN_ON_LIGHT",
+        "TURN_OFF_LIGHT",
+        "OPEN_DOOR",
+        "CLOSE_DOOR"
+      ]
+    },
+    "controlSync": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "control.sync"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "sync_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "device_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "control_version": {
+          "$ref": "#/$defs/sequence"
+        },
+        "manual_override_until": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/timestamp"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_revision_floor": {
+          "$ref": "#/$defs/counter"
+        },
+        "expected_ledger_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "sync_id",
+        "device_id",
+        "control_version",
+        "manual_override_until",
+        "source_revision_floor",
+        "expected_ledger_id"
+      ]
+    },
+    "controlApplied": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "control.applied"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "sync_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "device_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "control_version": {
+          "$ref": "#/$defs/sequence"
+        },
+        "stored_manual_override_until": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/timestamp"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_revision_floor": {
+          "$ref": "#/$defs/counter"
+        },
+        "ledger_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "clock_status": {
+          "enum": [
+            "TRUSTED",
+            "UNTRUSTED"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "sync_id",
+        "device_id",
+        "control_version",
+        "stored_manual_override_until",
+        "source_revision_floor",
+        "ledger_id",
+        "clock_status"
+      ]
+    },
+    "commandExecute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "command.execute"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "cmd_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "device_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "device_sequence": {
+          "$ref": "#/$defs/sequence"
+        },
+        "intent": {
+          "$ref": "#/$defs/intent"
+        },
+        "requested_state": {
+          "$ref": "#/$defs/target"
+        },
+        "accepted_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "dispatch_started_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "execute_before": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "manual_override_until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "original_connection_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "command_source": {
+          "enum": [
+            "UI_BUTTON",
+            "VOICE",
+            "SUGGESTION_CONFIRM",
+            "TEMP_RULE",
+            "RECOMMENDER"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "cmd_id",
+        "device_id",
+        "device_sequence",
+        "intent",
+        "requested_state",
+        "accepted_at",
+        "dispatch_started_at",
+        "execute_before",
+        "manual_override_until",
+        "original_connection_id",
+        "command_source"
+      ]
+    },
+    "originalEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "cmd_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "device_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "device_sequence": {
+          "$ref": "#/$defs/sequence"
+        },
+        "ledger_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "original_connection_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "kind": {
+          "enum": [
+            "MICROBIT_ACK",
+            "NEVER_FORWARDED"
+          ]
+        },
+        "source_revision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sequence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "intent": {
+          "$ref": "#/$defs/intent"
+        },
+        "requested_state": {
+          "$ref": "#/$defs/target"
+        },
+        "outcome": {
+          "enum": [
+            "APPLIED",
+            "FAILED",
+            "NEVER_FORWARDED"
+          ]
+        },
+        "confirmed_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/target"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "enum": [
+                "DEVICE_FAILURE",
+                "COMMAND_EXPIRED",
+                "PRIORITY_BLOCKED",
+                "STORAGE_FULL",
+                "CLOCK_UNTRUSTED"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "applied_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gateway_ack_received_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clock_quality": {
+          "enum": [
+            "TRUSTED",
+            "UNTRUSTED",
+            "ABSENT"
+          ]
+        },
+        "durably_stored_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "stored_manual_override_until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "evidence_id",
+        "cmd_id",
+        "gateway_id",
+        "device_id",
+        "device_sequence",
+        "ledger_id",
+        "original_connection_id",
+        "kind",
+        "source_revision",
+        "intent",
+        "requested_state",
+        "outcome",
+        "confirmed_state",
+        "error_code",
+        "applied_at",
+        "gateway_ack_received_at",
+        "clock_quality",
+        "durably_stored_at",
+        "stored_manual_override_until"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "MICROBIT_ACK"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "source_revision": {
+                "$ref": "#/$defs/sequence"
+              },
+              "outcome": {
+                "enum": [
+                  "APPLIED",
+                  "FAILED"
+                ]
+              },
+              "gateway_ack_received_at": {
+                "$ref": "#/$defs/timestamp"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "APPLIED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "MICROBIT_ACK"
+              },
+              "confirmed_state": {
+                "$ref": "#/$defs/target"
+              },
+              "error_code": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "FAILED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "MICROBIT_ACK"
+              },
+              "confirmed_state": {
+                "type": "null"
+              },
+              "error_code": {
+                "const": "DEVICE_FAILURE"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "NEVER_FORWARDED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "outcome": {
+                "const": "NEVER_FORWARDED"
+              },
+              "source_revision": {
+                "type": "null"
+              },
+              "confirmed_state": {
+                "type": "null"
+              },
+              "applied_at": {
+                "type": "null"
+              },
+              "gateway_ack_received_at": {
+                "type": "null"
+              },
+              "error_code": {
+                "enum": [
+                  "COMMAND_EXPIRED",
+                  "PRIORITY_BLOCKED",
+                  "STORAGE_FULL",
+                  "CLOCK_UNTRUSTED"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "commandEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "command.evidence"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "evidence": {
+          "$ref": "#/$defs/originalEvidence"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "evidence"
+      ]
+    },
+    "commandReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "command.receipt"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "cmd_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "evidence_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "disposition": {
+          "enum": [
+            "ACCEPTED",
+            "DUPLICATE",
+            "CONFLICT"
+          ]
+        },
+        "result_version": {
+          "type": "integer",
+          "enum": [
+            1,
+            2,
+            3
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "cmd_id",
+        "evidence_id",
+        "disposition",
+        "result_version"
+      ]
+    },
+    "commandQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "command.query"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "query_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "cmd_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "device_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "device_sequence": {
+          "$ref": "#/$defs/sequence"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "query_id",
+        "cmd_id",
+        "device_id",
+        "device_sequence"
+      ]
+    },
+    "commandQueryResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "command.query_result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "query_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "cmd_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "device_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "device_sequence": {
+          "$ref": "#/$defs/sequence"
+        },
+        "lookup_status": {
+          "enum": [
+            "EVIDENCE",
+            "UNRESOLVED",
+            "NOT_SEEN"
+          ]
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/originalEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "query_id",
+        "cmd_id",
+        "device_id",
+        "device_sequence",
+        "lookup_status",
+        "evidence"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "lookup_status": {
+                "const": "EVIDENCE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "evidence": {
+                "$ref": "#/$defs/originalEvidence"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "evidence": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ledAlertState": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "led.alert.state"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "device_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "ledger_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sync_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "report_sequence": {
+          "$ref": "#/$defs/sequence"
+        },
+        "source_revision": {
+          "$ref": "#/$defs/sequence"
+        },
+        "state": {
+          "enum": [
+            "ACTIVE",
+            "INACTIVE",
+            "UNKNOWN"
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "DISCONNECT",
+              "SECURITY"
+            ]
+          },
+          "uniqueItems": true,
+          "maxItems": 2
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "clock_status": {
+          "enum": [
+            "TRUSTED",
+            "UNTRUSTED"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "device_id",
+        "ledger_id",
+        "sync_id",
+        "report_sequence",
+        "source_revision",
+        "state",
+        "reasons",
+        "observed_at",
+        "clock_status"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "ACTIVE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reasons": {
+                "minItems": 1
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reasons": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "alarmDesired": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "version",
+        "security",
+        "sound_requested"
+      ],
+      "properties": {
+        "type": {
+          "const": "alarm.desired"
+        },
+        "schema_version": {
+          "const": 3
+        },
+        "gateway_id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "security": {
+          "type": "boolean"
+        },
+        "sound_requested": {
+          "type": "boolean"
+        }
+      }
+    },
+    "alarmApplied": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "version",
+        "delivery_status"
+      ],
+      "properties": {
+        "type": {
+          "const": "alarm.applied"
+        },
+        "schema_version": {
+          "const": 3
+        },
+        "gateway_id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "delivery_status": {
+          "enum": [
+            "SIMULATED",
+            "UNSUPPORTED",
+            "UNKNOWN"
+          ]
+        }
+      }
+    }
+  },
+  "x-baseline-sha256": "e8e98952191b34fe5412a6b88e5aaf82f62d60c474ef903c58d635a89c3f0a11"
+}

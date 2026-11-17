@@ -98,6 +98,15 @@ redis_data/
 *.db
 *.sqlite
 *.sqlite3
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
 
 # =========================
 
@@ -193,6 +202,7 @@ mlruns/
 exports/
 *.txt
 !exports/.gitkeep
+!src/hardware/requirements.txt
 
 # =========================
 # LATEX BUILD ARTIFACTS

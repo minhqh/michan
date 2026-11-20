@@ -7,6 +7,13 @@ from pydantic import BaseModel, Field
 
 from config import AI_CREDENTIAL, API_HOST, API_PORT, MODEL_NAME
 from src.classifier.predict import is_model_loaded, predict_intent, warmup_model
+from src.integration.contract import RecommendRequest, RecommendResponse
+from src.recommender.association_analyzer import AssociationAnalyzer
+from src.recommender.data_processor import DataProcessor
+from src.recommender.frequency_analyzer import FrequencyAnalyzer
+from src.recommender.recommendation_engine import EngineConfig, RecommendationEngine
+from src.recommender.result_formatter import ResultFormatter
+from src.recommender.time_pattern_analyzer import TimePatternAnalyzer
 
 logger = logging.getLogger(__name__)
 
@@ -26,8 +33,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Mi-chan AI NLP Service",
-    version="1.0.0",
+    title="Mi-chan AI Service",
+    version="1.1.0",
     lifespan=lifespan,
 )
 
@@ -115,6 +122,48 @@ def classify_intent(payload: NLPRequest) -> NLPResponse:
         intent=result["intent"],
         confidence=result["confidence"],
     )
+
+
+@app.post(
+    "/recommend",
+    response_model=RecommendResponse,
+    dependencies=[Depends(verify_ai_credential)],
+)
+def recommend_automations(payload: RecommendRequest) -> RecommendResponse:
+    """
+    Phân tích lịch sử điều khiển thiết bị và trả về danh sách gợi ý tự động hóa.
+    AI chỉ đề xuất kèm cờ `requires_confirmation`, không tự động thực thi lệnh.
+    """
+    try:
+        raw_records = [item.model_dump() for item in payload.command_history]
+        dp = DataProcessor()
+        clean_df, transactions, _ = dp.process(raw_records)
+
+        freq_summary = FrequencyAnalyzer().analyze(clean_df)
+        time_patterns = TimePatternAnalyzer().analyze(
+            clean_df,
+            observation_days=payload.observation_days,
+        )
+        assoc_rules = AssociationAnalyzer().analyze(transactions)
+
+        engine = RecommendationEngine(
+            EngineConfig(max_recommendations=payload.max_recommendations)
+        )
+        engine_result = engine.generate(freq_summary, time_patterns, assoc_rules)
+        formatted = ResultFormatter().format(engine_result)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        logger.exception("Lỗi nội bộ khi sinh gợi ý Recommender.")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Recommendation inference failed.",
+        ) from exc
+
+    return RecommendResponse(**formatted.to_dict())
 
 
 if __name__ == "__main__":

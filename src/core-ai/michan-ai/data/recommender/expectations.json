@@ -1,0 +1,128 @@
+{
+  "dataset_01_stable.csv": {
+    "dataset": "dataset_01_stable.csv",
+    "description": "Thói quen rất ổn định 14/14 ngày",
+    "expected_status": "READY",
+    "expected_valid_commands": 56,
+    "expected_time_automations": [
+      {
+        "device_id": "fan-01",
+        "intent": "TURN_ON_FAN",
+        "hour": 6,
+        "day_scope": "ALL_DAYS"
+      },
+      {
+        "device_id": "fan-01",
+        "intent": "TURN_OFF_FAN",
+        "hour": 8,
+        "day_scope": "ALL_DAYS"
+      },
+      {
+        "device_id": "led-01",
+        "intent": "TURN_ON_LIGHT",
+        "hour": 18,
+        "day_scope": "ALL_DAYS"
+      },
+      {
+        "device_id": "door-01",
+        "intent": "CLOSE_DOOR",
+        "hour": 22,
+        "day_scope": "ALL_DAYS"
+      }
+    ],
+    "min_consistency": 0.9
+  },
+  "dataset_02_noisy.csv": {
+    "dataset": "dataset_02_noisy.csv",
+    "description": "Thói quen ổn định có trộn nhiễu lỗi, nguồn tự động và trùng ID",
+    "expected_status": "READY",
+    "expected_valid_commands": 26,
+    "expected_dropped_invalid_status": 12,
+    "expected_dropped_automated_source": 6,
+    "expected_dropped_duplicates": 3,
+    "expected_time_automations": [
+      {
+        "device_id": "fan-01",
+        "intent": "TURN_ON_FAN",
+        "hour": 6,
+        "day_scope": "ALL_DAYS"
+      },
+      {
+        "device_id": "led-01",
+        "intent": "TURN_ON_LIGHT",
+        "hour": 19,
+        "day_scope": "ALL_DAYS"
+      }
+    ]
+  },
+  "dataset_03_variable.csv": {
+    "dataset": "dataset_03_variable.csv",
+    "description": "Khung giờ thay đổi rõ giữa ngày thường và cuối tuần",
+    "expected_status": "READY",
+    "expected_valid_commands": 26,
+    "expected_scoped_patterns": [
+      {
+        "device_id": "door-01",
+        "intent": "OPEN_DOOR",
+        "hour": 7,
+        "day_scope": "WEEKDAYS"
+      },
+      {
+        "device_id": "led-01",
+        "intent": "TURN_ON_LIGHT",
+        "hour": 17,
+        "day_scope": "WEEKDAYS"
+      },
+      {
+        "device_id": "door-01",
+        "intent": "OPEN_DOOR",
+        "hour": 9,
+        "day_scope": "WEEKENDS"
+      },
+      {
+        "device_id": "led-01",
+        "intent": "TURN_ON_LIGHT",
+        "hour": 20,
+        "day_scope": "WEEKENDS"
+      }
+    ]
+  },
+  "dataset_04_association.csv": {
+    "dataset": "dataset_04_association.csv",
+    "description": "Các cặp hành động đi kèm nhau trong phiên 10 phút nhưng lệch giờ giữa các ngày",
+    "expected_status": "READY",
+    "expected_valid_commands": 40,
+    "expected_time_automation_count": 0,
+    "expected_scenarios": [
+      [
+        "door-01:OPEN_DOOR",
+        "led-01:TURN_ON_LIGHT"
+      ],
+      [
+        "door-01:CLOSE_DOOR",
+        "fan-01:TURN_ON_FAN"
+      ]
+    ]
+  },
+  "dataset_05_frequency.csv": {
+    "dataset": "dataset_05_frequency.csv",
+    "description": "Tần suất sử dụng chênh lệch mạnh giữa quạt (65%), đèn (30%) và cửa (5%)",
+    "expected_valid_commands": 40,
+    "expected_device_counts": {
+      "fan-01": 26,
+      "led-01": 12,
+      "door-01": 2
+    },
+    "expected_top_device": "fan-01",
+    "forbidden_automation_devices": [
+      "door-01"
+    ]
+  },
+  "dataset_06_random.csv": {
+    "dataset": "dataset_06_random.csv",
+    "description": "Dữ liệu ngẫu nhiên phân tán, không có quy luật lặp lại",
+    "expected_status": "NO_PATTERNS",
+    "expected_valid_commands": 18,
+    "expected_total_recommendations": 0
+  }
+}

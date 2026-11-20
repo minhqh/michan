@@ -57,13 +57,13 @@ The paths below are relative to the project root unless noted otherwise:
 | [`train.py`](./train.py) | Validates the dataset, trains both models, prints test metrics, and saves artifacts. |
 | [`predict.py`](./predict.py) | Loads/caches model artifacts and predicts an intent and confidence. |
 | [`../preprocessing/text_processor.py`](../preprocessing/text_processor.py) | Implements text normalization and Underthesea tokenization. |
-| [`../api/main.py`](../api/main.py) | FastAPI application with `/health` and `/nlp` endpoints. |
+| [`../api/main.py`](../api/main.py) | FastAPI application with `/health` and `/nlp`; the shared service also exposes `/recommend`. |
 | [`../../config.py`](../../config.py) | Model selection, file paths, allowed intents, threshold, and API settings. |
 | [`../../data/intents.csv`](../../data/intents.csv) | Training dataset with `text` and `intent` columns. |
 | `../../models/logistic_regression.joblib` | Saved Logistic Regression model and associated vectorizer/metadata. |
 | `../../models/svm.joblib` | Saved calibrated Linear SVM model and associated vectorizer/metadata. |
 | [`../../tests/test_api.py`](../../tests/test_api.py) | API contract, latency, safety-example, input validation, and authentication tests. |
-| `../../tests/test_classifier.py` | Present but currently empty; it contains no classifier tests. |
+| [`../../tests/test_classifier.py`](../../tests/test_classifier.py) | Contains 31 classifier test cases. |
 | [`../../requirements.txt`](../../requirements.txt) | Python dependencies (versions are not pinned). |
 
 ## Workflow

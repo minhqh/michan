@@ -1,11 +1,224 @@
-\chapter{Tìm hiểu công nghệ}
-% Trình bày lý luận, so sánh và giải thích LÝ DO lựa chọn các công nghệ này thay vì công nghệ khác để lấy trọn 20% điểm.
+\chapter{Tìm hiểu công nghệ và Thiết bị phần cứng}
 
-\section{Nền tảng IoT và giao thức truyền thông}
-% Đánh giá Microbit, ESP32, giao thức MQTT so với HTTP.
+Thay vì liệt kê rời rạc lý thuyết công cụ, chương này trình bày các linh kiện phần cứng và nền tảng công nghệ được sử dụng trong từng lớp của hệ thống Mi-chan, đi kèm phân tích so sánh và lập luận kỹ thuật cho từng quyết định lựa chọn kiến trúc.
 
-\section{Trí tuệ nhân tạo và Machine Learning}
-% Cơ sở lý thuyết về NLP, nhận diện giọng nói, LLM (tiền đề cho tính năng đặc trưng AI).
+\section{Thiết bị phần cứng}
 
-\section{Các công nghệ Backend và Frontend}
-% NodeJS, Python, Web Speech API, React/HTML-CSS...
+\subsection{Nền tảng vi điều khiển trung tâm: Yolo:Bit và Yolo:Home Kit}
+Ở giai đoạn khảo sát ban đầu, nhóm cân nhắc hai nền tảng giáo dục phổ biến là BBC micro:bit V2 và mạch \textbf{Yolo:Bit} (hệ sinh thái OhStem, xây dựng trên vi điều khiển ESP32 hỗ trợ MicroPython) đi kèm bộ mở rộng \textbf{Yolo:Home Kit}. Nhóm lựa chọn \textbf{Yolo:Bit + Yolo:Home Kit} vì ba lý do thực tiễn: (i) tài nguyên bộ nhớ RAM/Flash của ESP32 đủ rộng để chạy firmware MicroPython theo kiến trúc hướng đối tượng tách lớp HAL và đóng gói JSON kèm kiểm lỗi CRC-8; (ii) hệ thống cổng cắm chuẩn trên Shield mở rộng (I2C, PWM, ADC, Digital) giảm thiểu rủi ro lỏng dây hoặc đấu nhầm nguồn so với cắm dây rời trên breadboard; và (iii) tích hợp sẵn loa Buzzer trên mạch phục vụ trực tiếp bài toán báo động an ninh.
+
+\subsection{Đặc tả thiết bị Đầu vào (Input) và Đầu ra (Output)}
+Bảng~\ref{tab:hardware-catalog} tổng hợp toàn bộ 8 ngoại vi phần cứng được kết nối trên Yolo:Home Kit cùng cấu hình điện, chân GPIO và định danh logic ánh xạ lên Gateway (\texttt{gateway-01}).
+
+{\renewcommand{\arraystretch}{1.22}
+\begin{xltabular}{\textwidth}{|>{\bfseries}L{2.6cm}|L{2.3cm}|L{2.1cm}|Y|}
+    \caption{Đặc tả thiết bị phần cứng, sơ đồ chân và ánh xạ Catalog trên Yolo:Home Kit}
+    \label{tab:hardware-catalog} \\
+    \hline
+    \textbf{Thiết bị} & \textbf{Cổng / Chân} & \textbf{Catalog ID} & \textbf{Đặc tính kỹ thuật và Vai trò trong hệ thống} \\
+    \hline
+    \endfirsthead
+
+    \multicolumn{4}{c}{\textit{(Tiếp theo Bảng~\ref{tab:hardware-catalog})}} \\
+    \hline
+    \textbf{Thiết bị} & \textbf{Cổng / Chân} & \textbf{Catalog ID} & \textbf{Đặc tính kỹ thuật và Vai trò trong hệ thống} \\
+    \hline
+    \endhead
+
+    \hline
+    \endfoot
+
+    \multicolumn{4}{|c|}{\textbf{Nhóm Thiết bị Đầu vào (Input Devices -- Module 1)}} \\
+    \hline
+    Cảm biến nhiệt độ -- độ ẩm DHT20 / DHT11 &
+    I2C 1 \newline P19 (SCL), P20 (SDA) &
+    \texttt{dht-01} &
+    Giao tiếp I2C tốc độ $400\text{ kHz}$ (tự động nhận diện driver DHT20 hoặc fallback sang DHT11). Đo nhiệt độ ($-20 \dots 80^\circ\text{C}$, làm tròn 1 chữ số thập phân) và độ ẩm ($0 \dots 100\%$). Khi cảm biến lỗi hoặc tuột dây, firmware trả giá trị đặc biệt \texttt{-999} kèm cờ \texttt{ok: false}. \\
+    \hline
+    Cảm biến ánh sáng (LDR) &
+    Cổng P1 \newline P1 (ADC) &
+    \texttt{ldr-01} &
+    Cấu hình suy hao \texttt{ADC.ATTN\_11DB} đo toàn dải điện áp $0 \dots 3.3\text{ V}$, quy đổi sang giá trị số nguyên \texttt{light} trong miền $0 \dots 1023$ (\texttt{raw}) nhằm đánh giá cường độ sáng trong phòng. \\
+    \hline
+    Cảm biến siêu âm (Mô phỏng cửa) &
+    Cổng P2/P12 \newline Trig: P2, Echo: P12 &
+    \texttt{reed-01} &
+    Phát xung kích $10\ \mu\text{s}$ tại P2, đo xung phản hồi tại P12 (timeout $30{,}000\ \mu\text{s}$) để tính khoảng cách tới cánh cửa (\texttt{dist\_cm}). Áp dụng trễ ngưỡng (\textit{hysteresis}: $\le 12.0\text{ cm}$ là đóng, $> 15.0\text{ cm}$ là mở) kết hợp lọc 2 mẫu liên tiếp (\textit{debounce}) để ánh xạ ổn định sang trạng thái \texttt{door\_open} ($0/1$). \\
+    \hline
+    \multicolumn{4}{|c|}{\textbf{Nhóm Thiết bị Đầu ra và Hiển thị (Output Devices -- Module 3)}} \\
+    \hline
+    Động cơ Quạt mini &
+    Cổng P10 \newline P10 (PWM) &
+    \texttt{fan-01} &
+    Điều khiển bằng xung PWM tần số $1000\text{ Hz}$. Trạng thái \texttt{ON} xuất hệ số lấp đầy (\textit{duty cycle}) $80\%$; trạng thái \texttt{OFF} xuất $0\%$. \\
+    \hline
+    Động cơ Servo SG90 (Chốt cửa) &
+    Cổng P16 (S1) \newline P16 (PWM) &
+    \texttt{servo-01} &
+    Xung PWM chuẩn $50\text{ Hz}$ (chu kỳ $20\text{ ms}$). Góc quay $0^\circ$ (độ rộng xung $0.5\text{ ms}$) ứng với trạng thái \texttt{CLOSED}; góc $90^\circ$ ($2.5\text{ ms}$) ứng với \texttt{OPEN}. \\
+    \hline
+    Chuỗi 4 đèn LED RGB (NeoPixel) &
+    Cổng P14 \newline P14 (Digital) &
+    \texttt{led-01} &
+    Chuỗi 4 bóng WS2812B. Khi bình thường: \texttt{ON} phát sáng trắng ấm $(255, 240, 200)$, \texttt{OFF} tắt $(0,0,0)$. Khi có cảnh báo: chớp Đỏ/Xanh cho \texttt{SECURITY} hoặc Vàng cam cho \texttt{DISCONNECT} theo sự phân xử của \texttt{LedArbiter}. \\
+    \hline
+    Màn hình LCD 16x2 I2C &
+    I2C 2 \newline P19 (SCL), P20 (SDA) &
+    \textit{(Local Display)} &
+    Giao tiếp I2C (địa chỉ mặc định \texttt{0x21}), hiển thị 2 dòng $\times$ 16 ký tự các thông số nhiệt độ, độ ẩm, trạng thái thiết bị và cảnh báo ngay trên mô hình nhà. \\
+    \hline
+    Loa Buzzer tích hợp &
+    On-board Yolo:Bit &
+    \texttt{alarm.desired} &
+    Điều khiển qua đối tượng \texttt{yolobit.buzzer} hoặc PWM $2200\text{ Hz}$. Phát âm báo động ngắt quãng khi \texttt{sound\_requested = true}. \\
+    \hline
+\end{xltabular}}
+
+\noindent\textbf{Lưu ý kỹ thuật về việc sử dụng cảm biến siêu âm cho trạng thái cửa:} So với cảm biến cửa từ công tắc lưỡi gà (reed switch) trong thiết kế phác thảo ban đầu, bộ Yolo:Home Kit trang bị sẵn cảm biến siêu âm đo khoảng cách liên tục. Bằng cách áp dụng vùng trễ \textit{hysteresis} ($12.0 \dots 15.0\text{ cm}$) và \textit{debounce} 2 mẫu liên tiếp ngay trên firmware rồi ánh xạ vào định danh \texttt{reed-01}, hệ thống vừa tận dụng được phần cứng sẵn có, vừa tránh hiện tượng nhấp nháy trạng thái cửa khi cánh cửa rung nhẹ quanh điểm ngưỡng.
+
+\section{Giao thức truyền thông IoT}
+
+\subsection{Giao thức Serial UART: JSON Compact kết hợp CRC-8-CCITT}
+Giữa mạch Yolo:Bit và máy chạy Gateway sử dụng đường truyền nối tiếp USB-UART với cấu hình \texttt{115200 8N1}, mã hóa UTF-8. Do động cơ quạt và servo có thể gây nhiễu điện từ trên cáp truyền thực tế, nhóm thay thế định dạng chuỗi ký tự thô (như \texttt{T:33|H:80}) bằng khung truyền tự định nghĩa dùng chung cho cả MicroPython và CPython:
+\begin{center}
+    \texttt{<JSON\_COMPACT>*<CRC8\_HEX\_2\_CHARS>\textbackslash n}
+\end{center}
+Trong đó, phần thân \texttt{<JSON\_COMPACT>} là đối tượng JSON đã loại bỏ khoảng trắng thừa (không chấp nhận \texttt{NaN}/\texttt{Infinity}); hai ký tự thập lục phân sau dấu \texttt{*} là mã kiểm lỗi \textbf{CRC-8-CCITT} sử dụng đa thức sinh $x^8 + x^2 + x + 1$ (\texttt{0x07}, giá trị khởi tạo \texttt{0x00}, không đảo bit, kiểm chuẩn \texttt{crc8\_ccitt("123456789") == 0xF4}). Cơ chế này cho phép mở rộng trường dữ liệu linh hoạt (như gắn kèm \texttt{cmd\_id} UUID và trạng thái từng cảm biến) đồng thời loại bỏ triệt để gói tin bị cắt mảnh hoặc sai bit.
+
+\subsection{Giao thức WebSocket và Lý do thay thế MQTT/Adafruit IO}
+Ở giai đoạn thiết kế ý tưởng ban đầu, nhóm dự kiến dùng giao thức MQTT thông qua dịch vụ công cộng Adafruit IO làm trung gian. Tuy nhiên, khi thiết kế sâu các ràng buộc độ tin cậy cho hệ thống (xác nhận thực thi bằng bằng chứng phần cứng, kiểm soát thứ tự lệnh theo thiết bị, ghi đè thủ công và phân xử ưu tiên đèn LED), nhóm đã chuyển sang kiến trúc kết nối trực tiếp hai chiều qua \textbf{WebSocket} tại endpoint \texttt{/ws/v1/gateway} với subprotocol tường minh \texttt{michan.gateway.v3} (\texttt{schema\_version: 3}). Bảng~\ref{tab:protocol-compare} đối chiếu hai phương án này.
+
+\begin{table}[H]
+    \centering
+    \caption{So sánh giao thức MQTT/Adafruit IO và WebSocket~\texttt{michan.gateway.v3}}
+    \label{tab:protocol-compare}
+    \renewcommand{\arraystretch}{1.22}
+    \begin{tabularx}{\textwidth}{|>{\bfseries}L{2.9cm}|Y|Y|}
+        \hline
+        \textbf{Tiêu chí đánh giá} & \textbf{MQTT qua Adafruit IO (Phương án ban đầu)} & \textbf{WebSocket~\texttt{michan.gateway.v3} (Lựa chọn thực tế)} \\
+        \hline
+        Kiểm soát hợp đồng dữ liệu (Schema) & Payload trên các feed rời rạc, khó cưỡng chế phiên bản khung tin và ràng buộc nghiêm ngặt từng trường. & Thương lượng subprotocol tường minh; mọi frame mang \texttt{schema\_version: 3}, cấm trường lạ và khóa trùng lặp. \\
+        \hline
+        Xác nhận lệnh \& Chống lặp (Idempotency) & QoS 1 chỉ đảm bảo gói tin tới broker, không mang ngữ nghĩa xác nhận phần cứng đã xuất xung PWM/Servo. & Hỗ trợ trọn vòng đời \texttt{command.execute} $\rightarrow$ \texttt{command.evidence} gắn \texttt{cmd\_id} UUID và \texttt{device\_sequence}. \\
+        \hline
+        Giới hạn băng thông \& Độ trễ & Phụ thuộc hạn mức API (rate-limit) của gói miễn phí Adafruit IO và trễ qua máy chủ trung gian bên thứ ba. & Kết nối trực tiếp Gateway $\leftrightarrow$ Backend; tự chủ tốc độ (20 ctrl/s, 10 tel/s) và heartbeat ưu tiên ($20\text{ s}/60\text{ s}$). \\
+        \hline
+        Xử lý rớt mạng \& Đồng bộ lại & Dữ liệu mất khi offline khó đối soát thứ tự hoặc phân biệt mẫu phát lại (\textit{replay}). & Kết hợp sổ cái SQLite WAL tại biên (đệm 5.000 mẫu) và cơ chế đồng bộ trạng thái \texttt{control.sync}, \texttt{command.query}. \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+\subsection{Cơ sở dữ liệu bền vững tại biên: SQLite chế độ WAL}
+Tại lớp IoT Gateway, nhóm sử dụng \textbf{SQLite} tích hợp sẵn trong Python kết hợp chế độ ghi nhật ký \textbf{Write-Ahead Logging (WAL)} và cờ đồng bộ nguyên tử \texttt{PRAGMA synchronous = FULL} cho tệp \texttt{ledger.db}. Lựa chọn này giải quyết bài toán mất điện hoặc khởi động lại đột ngột của Gateway mà không cần cài đặt thêm dịch vụ CSDL nặng tại biên: mọi bản ghi cấu hình (\texttt{settings\_state}), sổ cái lệnh chỉ thêm (\texttt{command\_ledger}), khóa thủ công (\texttt{device\_control\_state}) và bộ đệm cảm biến (\texttt{telemetry\_buffer}) đều được lưu bền vững trước khi phát xác nhận ra ngoài.
+
+\section{Nền tảng Backend \& Cơ sở dữ liệu}
+
+\subsection{Khung làm việc Backend: Python FastAPI}
+Máy chủ Backend đóng vai trò bộ điều phối trung tâm (\textit{Orchestrator}), đồng thời phục vụ REST API cho Frontend, hai kênh WebSocket (\texttt{/ws/v1/gateway} cho phần cứng và \texttt{/api/v1/events} cho thông báo làm mới giao diện) và giao tiếp HTTP tới dịch vụ Core AI. Nhóm lựa chọn \textbf{Python FastAPI} (chạy trên ASGI/Uvicorn với cấu hình 1 tiến trình/1 worker phù hợp phạm vi một hộ gia đình -- một Gateway) thay cho Node.js/Express dựa trên các tiêu chí tại Bảng~\ref{tab:backend-compare}.
+
+\begin{table}[H]
+    \centering
+    \caption{So sánh lựa chọn công nghệ Backend: Python FastAPI và Node.js (Express)}
+    \label{tab:backend-compare}
+    \renewcommand{\arraystretch}{1.22}
+    \begin{tabularx}{\textwidth}{|>{\bfseries}L{2.9cm}|Y|Y|}
+        \hline
+        \textbf{Tiêu chí} & \textbf{Node.js (Express)} & \textbf{Python FastAPI (Lựa chọn thực tế)} \\
+        \hline
+        Đồng nhất hệ sinh thái & Khác ngôn ngữ với IoT Gateway (Python) và dịch vụ AI/NLP (Python). & Thống nhất ngôn ngữ Python xuyên suốt Gateway, Backend và Core AI, giúp chia sẻ tư duy kiểm định dữ liệu và giảm chi phí phối hợp chéo. \\
+        \hline
+        Kiểm định Schema \& Tài liệu API & Cần cấu hình bổ sung thư viện kiểm định và công cụ sinh đặc tả OpenAPI. & Kiểm định chặt chẽ qua kiểu dữ liệu/schema và sinh đặc tả OpenAPI chuẩn hóa làm hợp đồng giao tiếp cho Frontend. \\
+        \hline
+        Xử lý bất đồng bộ (WebSocket) & Hỗ trợ tốt qua mô hình Event Loop. & Hỗ trợ gốc \texttt{asyncio} cho WebSocket kết hợp \texttt{run\_in\_threadpool} tách các giao dịch CSDL đồng bộ khỏi vòng lặp sự kiện chính. \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+\subsection{Cơ sở dữ liệu quan hệ và Lớp ánh xạ ORM}
+Hệ thống Backend sử dụng \textbf{SQLAlchemy ORM} kết hợp công cụ quản lý phiên bản lược đồ \textbf{Alembic} để quản trị dữ liệu quan hệ (tài khoản người dùng, phiên đăng nhập, danh mục thiết bị -- cảm biến, sự kiện đo đạc, vòng đời lệnh điều khiển, bằng chứng xác nhận, gợi ý và cảnh báo). Nhờ lớp trừu tượng của SQLAlchemy, mã nguồn Backend vận hành và kiểm thử đồng nhất trên cả \textbf{SQLite} (triển khai gọn nhẹ, kiểm thử cục bộ nhanh) lẫn \textbf{PostgreSQL} (môi trường máy chủ nhiều kết nối đồng thời) mà không phải viết lại truy vấn nghiệp vụ.
+
+\section{Công nghệ AI/NLP tiếng Việt}
+
+\subsection{Bài toán phân loại ý định (Intent Classification) tiếng Việt}
+Chức năng cốt lõi của trợ lý ảo Mi-chan là chuyển đổi câu nói tự nhiên bằng tiếng Việt của người dùng (nhận được dưới dạng văn bản từ trình duyệt) thành một trong \textbf{8 nhãn ý định cố định}: \texttt{TURN\_ON\_FAN}, \texttt{TURN\_OFF\_FAN}, \texttt{OPEN\_DOOR}, \texttt{CLOSE\_DOOR}, \texttt{TURN\_ON\_LIGHT}, \texttt{TURN\_OFF\_LIGHT}, \texttt{GET\_ENV\_STATUS} và \texttt{UNKNOWN}. Dịch vụ Core AI được đóng gói thành một microservice độc lập không trạng thái (\textit{stateless}) viết bằng FastAPI, nhận văn bản qua HTTP và trả về cặp \texttt{\{intent, confidence\}}.
+
+\subsection{Chuỗi xử lý (Pipeline) và Lập luận lựa chọn mô hình Học máy}
+Thay vì sử dụng các mô hình ngôn ngữ lớn (LLM qua API trả phí) hoặc mô hình học sâu nặng như PhoBERT đòi hỏi GPU và có độ trễ cao, nhóm lựa chọn pipeline Học máy cổ điển gồm:
+\begin{enumerate}
+    \item \textbf{Chuẩn hóa và Tách từ tiếng Việt (\texttt{Underthesea}):} Chuẩn hóa bảng mã Unicode, chuyển chữ thường, lọc dấu câu và thực hiện tách từ (\textit{Word Segmentation}) bằng thư viện \texttt{Underthesea} nhằm giữ nguyên ngữ nghĩa các từ ghép tiếng Việt (ví dụ: \textit{``bật quạt''}, \textit{``nhiệt\_độ''}, \textit{``mở cửa''}).
+    \item \textbf{Trích xuất đặc trưng (\texttt{TF-IDF}):} Sử dụng \texttt{TfidfVectorizer} của thư viện \texttt{scikit-learn} để biểu diễn câu văn thành vector số học theo trọng số tần suất từ -- tần suất nghịch tài liệu, làm nổi bật các từ khóa hành động và tên thiết bị.
+    \item \textbf{Mô hình phân lớp có hiệu chỉnh xác suất:} Huấn luyện và đối sánh thực nghiệm hai thuật toán chủ lực là \textbf{Logistic Regression} và \textbf{Linear SVM kết hợp hiệu chỉnh xác suất (\texttt{CalibratedClassifierCV})}. Việc hiệu chỉnh xác suất trên Linear SVM đặc biệt quan trọng để mô hình trả ra điểm tin cậy (\textit{confidence score}) có ý nghĩa xác suất chuẩn hóa, phục vụ trực tiếp cho ngưỡng từ chối $0.6$ đối với các câu ngoài miền (\texttt{UNKNOWN}).
+\end{enumerate}
+
+Bảng~\ref{tab:ai-compare} phân tích sự phù hợp của hướng tiếp cận này so với các phương pháp thay thế trong ràng buộc của đồ án.
+
+\begin{table}[H]
+    \centering
+    \caption{So sánh các phương pháp phân loại ý định tiếng Việt cho hệ thống Mi-chan}
+    \label{tab:ai-compare}
+    \renewcommand{\arraystretch}{1.22}
+    \begin{tabularx}{\textwidth}{|>{\bfseries}L{2.7cm}|Y|Y|Y|}
+        \hline
+        \textbf{Tiêu chí} & \textbf{Luật cứng (Keyword/Regex)} & \textbf{TF-IDF + LR / Calibrated Linear SVM (Đã chọn)} & \textbf{Mô hình Transformer (PhoBERT / LLM API)} \\
+        \hline
+        Xử lý diễn đạt tự nhiên & Kém; dễ sai khi người dùng nói vòng vo hoặc đổi cấu trúc câu. & Tốt trên miền hẹp 8 intent với tập 500--1000 câu huấn luyện. & Rất tốt, bao quát ngữ cảnh rộng. \\
+        \hline
+        Tài nguyên \& Độ trễ & Cực nhẹ ($< 1\text{ ms}$). & Rất nhẹ, chạy mượt trên CPU cục bộ (vài mili giây), không tốn chi phí API ngoài. & Nặng (cần GPU/RAM lớn) hoặc phụ thuộc mạng và chi phí gọi API bên thứ ba. \\
+        \hline
+        Kiểm soát sai số \& Đánh giá & Không có điểm xác suất để đặt ngưỡng tin cậy. & Có xác suất chuẩn hóa cho ngưỡng $0.6$; dễ phân tích Confusion Matrix và lỗi sai từng lớp. & Khó giải thích chi tiết lỗi dự đoán và dễ quá khớp (overfit) nếu tinh chỉnh trên tập dữ liệu nhỏ. \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+\noindent\textbf{Cơ chế dự phòng kết hợp (Hybrid Fallback):} Để tăng tính sẵn sàng, bên cạnh mô hình ML trên dịch vụ Core AI, tầng Backend còn tích hợp bảng đối khớp chính xác (\textit{exact fallback}) cho 7 cụm lệnh cơ bản (như \textit{``bật quạt''}, \textit{``tắt quạt''}, \textit{``mở cửa''}, \textit{``đóng cửa''}, \textit{``bật đèn''}, \textit{``tắt đèn''}, \textit{``xem môi trường''}) nhằm duy trì khả năng điều khiển tối thiểu ngay cả khi microservice NLP tạm thời không khả dụng.
+
+\section{Công nghệ Frontend}
+
+\subsection{Kiến trúc ứng dụng SPA với React và Phân tầng dịch vụ}
+Ứng dụng Web Dashboard được phát triển theo mô hình ứng dụng trang đơn (SPA -- Single Page Application) sử dụng \textbf{React} kết hợp hệ thống kiểu dáng CSS hiện đại và thư viện vẽ biểu đồ thời gian thực. Mã nguồn Frontend được tổ chức chặt chẽ theo kiến trúc phân tầng \texttt{pages $\rightarrow$ services $\rightarrow$ apiClient}:
+\begin{itemize}
+    \item Tách biệt hoàn toàn giao diện hiển thị khỏi cơ chế gọi mạng, cho phép bật/tắt linh hoạt giữa \textbf{Mock API} (phục vụ phát triển và kiểm thử giao diện độc lập ngay từ giai đoạn đầu) và \textbf{HTTP/WebSocket API thật} kết nối Backend mà không phải sửa mã nguồn trang React.
+    \item Kết hợp giao tiếp \textbf{HTTP REST} (gửi lệnh điều khiển, truy vấn lịch sử, cập nhật cấu hình) với kênh \textbf{WebSocket Invalidation} (\texttt{/api/v1/events}) để cập nhật trạng thái thiết bị, cảm biến và cảnh báo theo thời gian thực ngay khi có thay đổi từ phần cứng.
+\end{itemize}
+
+\subsection{Tích hợp giọng nói hai chiều: Web Speech API và Text-to-Speech}
+Để người dùng có thể ra lệnh bằng giọng nói tiếng Việt trực tiếp trên trình duyệt mà không cần cài đặt ứng dụng bổ trợ hay gửi tệp âm thanh dung lượng lớn qua mạng, Frontend khai thác hai chuẩn giao diện lập trình tích hợp sẵn của trình duyệt:
+\begin{itemize}
+    \item \textbf{SpeechRecognition (Web Speech API):} Thu âm giọng nói tiếng Việt từ micro thiết bị, chuyển đổi trực tiếp sang chuỗi văn bản ngay phía client để gửi về Backend, kết hợp kỹ thuật \textit{Debounce/Throttle} khóa nút thu âm trong lúc đang xử lý nhằm ngăn chặn spam yêu cầu.
+    \item \textbf{SpeechSynthesis (Text-to-Speech):} Đọc to thông điệp phản hồi tự nhiên bằng tiếng Việt sau khi Backend trả về kết quả thực thi hoặc thông báo trạng thái môi trường, hoàn thiện trải nghiệm trợ lý ảo hai chiều.
+\end{itemize}
+
+\section{Tổng hợp ngăn xếp công nghệ (Technology Stack)}
+Bảng~\ref{tab:tech-stack-summary} tóm tắt toàn bộ ngôn ngữ, thư viện, giao thức và vai trò của 4 phân hệ trong hệ thống Mi-chan, đóng vai trò nền tảng kỹ thuật cho phần phân tích và thiết kế chi tiết ở Chương~3.
+
+\begin{table}[H]
+    \centering
+    \caption{Tổng hợp ngăn xếp công nghệ xuyên suốt 4 phân hệ của hệ thống Mi-chan}
+    \label{tab:tech-stack-summary}
+    \renewcommand{\arraystretch}{1.22}
+    \begin{tabularx}{\textwidth}{|>{\bfseries}L{2.3cm}|L{2.5cm}|L{2.9cm}|Y|}
+        \hline
+        \textbf{Phân hệ} & \textbf{Vị trí triển khai} & \textbf{Ngôn ngữ / Nền tảng} & \textbf{Giao thức, Thư viện \& Thuật toán trọng tâm} \\
+        \hline
+        Phần cứng \& Gateway &
+        Edge (Yolo:Bit) + Local (PC/RPi) &
+        MicroPython, Python &
+        HAL trừu tượng, UART \texttt{JSON+CRC-8-CCITT}, WebSocket~\texttt{michan.gateway.v3}, SQLite WAL (\texttt{ledger.db}), Hysteresis/Debounce, \texttt{LedArbiter}, Offline Auto. \\
+        \hline
+        Backend Core &
+        Cloud / Host Server &
+        Python (FastAPI), SQL &
+        HTTP REST API, WebSocket (\texttt{/ws/v1/gateway}, \texttt{/api/v1/events}), SQLAlchemy + Alembic (SQLite/PostgreSQL), Rule Engine, Evidence Verification, Manual Override, Rate-limit. \\
+        \hline
+        Core AI / NLP &
+        Cloud / Local Microservice &
+        Python (FastAPI, scikit-learn) &
+        HTTP JSON (\texttt{/nlp}), Underthesea (Word Tokenize), TF-IDF, Logistic Regression \& Calibrated Linear SVM, Confidence Threshold ($0.6$), Confusion Matrix. \\
+        \hline
+        Frontend Web &
+        Trình duyệt Client &
+        JavaScript, React, HTML/CSS &
+        HTTP + WebSocket Invalidation, kiến trúc \texttt{pages $\rightarrow$ services $\rightarrow$ apiClient}, Web Speech API (STT/TTS), Biểu đồ thời gian thực, Debounce/Throttle. \\
+        \hline
+    \end{tabularx}
+\end{table}

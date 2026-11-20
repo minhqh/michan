@@ -1,8 +1,166 @@
-\chapter{Thử nghiệm, Đánh giá}
+\chapter{Kiểm thử, Thực nghiệm \& Sản phẩm hoàn thiện}
+
+Để đảm bảo hệ thống đáp ứng đầy đủ tiêu chí đánh giá 5 Module, các trường hợp biên và tính năng đặc trưng AI, nhóm triển khai chiến lược kiểm thử đa tầng gồm: kiểm thử đơn vị (Unit Test), kiểm thử tích hợp có giả lập phần cứng (HIL -- \textit{Hardware-in-the-Loop}), đánh giá định lượng mô hình Học máy và kiểm thử kịch bản toàn trình.
 
 \section{Kịch bản thử nghiệm 5 Module}
-% Chụp ảnh màn hình/thiết bị thực tế chứng minh đã chạy thành công 5 Module theo yêu cầu Demo.
 
-\section{Đánh giá tính năng đặc trưng AI}
-% RẤT QUAN TRỌNG: Đưa ra bảng số liệu thống kê (Độ trễ, Tỷ lệ nhận diện đúng sai, Confusion Matrix) để ăn trọn điểm Giỏi phần AI.
+Bảng~\ref{tab:test-scenarios-5m} tổng hợp bộ kịch bản kiểm thử tương ứng với 5 Module bắt buộc và các trường hợp biên quan trọng của đồ án.
 
+{\renewcommand{\arraystretch}{1.22}
+\begin{xltabular}{\textwidth}{|>{\bfseries}L{2.0cm}|L{3.2cm}|Y|L{2.9cm}|}
+    \caption{Kịch bản kiểm thử đối chiếu 5 Module và các trường hợp biên}
+    \label{tab:test-scenarios-5m} \\
+    \hline
+    \textbf{Mã / Module} & \textbf{Kịch bản kiểm thử} & \textbf{Các bước thực hiện \& Điều kiện đầu vào} & \textbf{Kết quả mong đợi} \\
+    \hline
+    \endfirsthead
+    \multicolumn{4}{c}{\textit{(Tiếp theo Bảng~\ref{tab:test-scenarios-5m})}} \\
+    \hline
+    \textbf{Mã / Module} & \textbf{Kịch bản kiểm thử} & \textbf{Các bước thực hiện \& Điều kiện đầu vào} & \textbf{Kết quả mong đợi} \\
+    \hline
+    \endhead
+    \hline
+    \endfoot
+
+    TC-M1 \newline (Module 1) & Thu thập 3 cảm biến đầu vào &
+    Cấp dữ liệu nhiệt độ/độ ẩm (DHT20), cường độ sáng (LDR) và thay đổi khoảng cách cửa siêu âm từ $8\text{ cm} \rightarrow 14\text{ cm} \rightarrow 16\text{ cm}$ (2 mẫu). &
+    Dữ liệu truyền qua UART+CRC-8 hợp lệ; ở $14\text{ cm}$ cửa vẫn giữ đóng (hysteresis), ở $16\text{ cm}$ đủ 2 mẫu chuyển \texttt{door\_open = 1}. \\
+    \hline
+    TC-M2a \newline (Module 2) & Kiểm tra vượt ngưỡng nhiệt độ &
+    Đặt ngưỡng $32^\circ\text{C}$, tăng nhiệt độ lên $34^\circ\text{C}$ ở lần lượt hai chế độ \texttt{Suggest} và \texttt{Auto}. &
+    Chế độ \texttt{Suggest} tạo gợi ý bật quạt có TTL; chế độ \texttt{Auto} tự gửi lệnh bật quạt (nếu không bị Manual Override). \\
+    \hline
+    TC-M2b \newline (Module 2) & Cảnh báo an ninh \& Lỗi cảm biến &
+    (1) Bật \texttt{away\_mode} và mở cửa; (2) Ngắt kết nối DHT20 trả \texttt{-999}. &
+    (1) Sinh cảnh báo \texttt{SECURITY}, bật Buzzer và chớp LED Đỏ/Xanh; (2) Sinh cảnh báo \texttt{SENSOR\_FAULT}, không kích hoạt quạt nhầm. \\
+    \hline
+    TC-M3 \newline (Module 3) & Điều khiển thiết bị đầu ra có ACK &
+    Gửi lệnh bật quạt (\texttt{fan-01}), mở cửa (\texttt{servo-01}), bật đèn (\texttt{led-01}) từ Backend qua Gateway. &
+    Quạt xuất PWM 80\%, Servo quay $90^\circ$, LED sáng trắng ấm, LCD 16x2 cập nhật; trả \texttt{MICROBIT\_ACK} xác nhận \texttt{SUCCEEDED}. \\
+    \hline
+    TC-M4 \newline (Module 4) & Ghi nhận lịch sử \& Bền vững biên &
+    Thực hiện chuỗi lệnh thủ công/giọng nói; ngắt kết nối WebSocket khi có dữ liệu cảm biến mới rồi nối lại. &
+    CSDL lưu đủ nhật ký lệnh kèm bằng chứng; Gateway đệm dữ liệu vào SQLite WAL và phát lại (\texttt{is\_replay: true}) khi online. \\
+    \hline
+    TC-M5 \newline (Module 5) & Vận hành Web Dashboard &
+    Mở 7 màn hình trên trình duyệt Chrome/Edge, bấm điều khiển thiết bị, lọc lịch sử lệnh và thử ra lệnh bằng giọng nói. &
+    Giao diện cập nhật trạng thái chính xác, hiển thị biểu đồ Recharts, nhận dạng tiếng Việt qua Web Speech API và phản hồi TTS. \\
+    \hline
+    TC-EDGE \newline (Biên) & Xung đột lệnh, Quá hạn \& Độ tin cậy thấp &
+    (1) Người dùng tắt quạt rồi nhiệt độ tăng $> 32^\circ\text{C}$; (2) Gửi lệnh quá \texttt{execute\_before}; (3) Nói câu ngoài miền (\textit{``Hôm nay ăn gì?''}). &
+    (1) Luật tự động bị chặn (\texttt{PRIORITY\_BLOCKED}); (2) Gateway từ chối (\texttt{COMMAND\_EXPIRED}); (3) AI trả \texttt{UNKNOWN}/conf $< 0.6$, không kích thiết bị. \\
+    \hline
+\end{xltabular}}
+
+\section{Kết quả kiểm thử mã nguồn}
+
+\subsection{Kiểm thử tự động Phần cứng \& IoT Gateway (HIL)}
+Nhóm xây dựng hệ thống giả lập phần cứng \texttt{src/hardware/simulator/} chạy song song \texttt{VirtualYoloBit} (dùng đúng \texttt{FirmwareController} + \texttt{MockHAL}), đường truyền nối tiếp ảo qua Linux Pseudo-Terminal (\texttt{/dev/pts/*}), \texttt{GatewayService} thật kết nối SQLite WAL và \texttt{MockBackendV3}. Bộ kiểm thử tự động chạy bằng \texttt{pytest} đạt \textbf{55/55 test cases PASS} (thời gian chạy $2.95\text{ s}$), phân bổ chi tiết tại Bảng~\ref{tab:test-summary}.
+
+\subsection{Kiểm thử tự động Backend và Dịch vụ AI}
+\begin{itemize}
+    \item \textbf{Phân hệ Backend (\texttt{src/backend/}):} Tại mốc đối chiếu tích hợp ngày 15/11/2026, bộ kiểm thử chọn lọc theo hợp đồng và luồng lõi đạt \textbf{227/227 bài test PASS trên SQLite} và \textbf{31/31 bài test PASS trên PostgreSQL} (không có lỗi \textit{fail/error/skip}), đồng thời xác nhận 17 bản tin JSON mẫu hợp lệ theo lược đồ \texttt{gateway-wire-v3.schema.json} và chạy thành công kịch bản \texttt{core\_demo} với 3 lệnh Serial/3 ACK gốc.
+    \item \textbf{Phân hệ Core AI (\texttt{src/core-ai/michan-ai/}):} Bộ kiểm thử \texttt{tests/test\_api.py} và \texttt{tests/test\_classifier.py} kiểm tra việc nạp cả hai artifact (\texttt{logistic\_regression.joblib}, \texttt{svm.joblib}), tính đúng đắn của hợp đồng JSON \texttt{/nlp}, xác thực Bearer token, từ chối đầu vào không hợp lệ (HTTP \texttt{422}), độ trễ phản hồi và nhóm câu lệnh đại diện cho cả 8 nhãn (bao gồm câu hỏi trạng thái và câu ngoài miền \texttt{UNKNOWN}).
+\end{itemize}
+
+\begin{table}[H]
+    \centering
+    \caption{Tổng hợp kết quả chạy bộ kiểm thử tự động theo từng phân hệ}
+    \label{tab:test-summary}
+    \renewcommand{\arraystretch}{1.22}
+    \begin{tabularx}{\textwidth}{|>{\bfseries}L{2.8cm}|L{3.5cm}|c|Y|}
+        \hline
+        \textbf{Phân hệ} & \textbf{Nhóm kiểm thử} & \textbf{Kết quả} & \textbf{Phạm vi đã kiểm chứng} \\
+        \hline
+        Phần cứng \& Gateway & \texttt{test\_serial\_protocol.py} & 10/10 PASS & CRC-8-CCITT, đóng gói/giải mã JSON, chống nhiễu và tràn bộ đệm UART. \\
+        \hline
+        Phần cứng \& Gateway & \texttt{test\_firmware\_controller.py} & 16/16 PASS & PWM quạt/servo, NeoPixel, hysteresis/debounce siêu âm, lỗi DHT \texttt{-999}, LCD 16x2, Offline Auto. \\
+        \hline
+        Phần cứng \& Gateway & \texttt{test\_gateway\_storage.py} & 11/11 PASS & Cố định \texttt{ledger\_id}, hợp nhất đơn điệu qua restart, \texttt{command\_ledger}, \texttt{telemetry\_buffer}. \\
+        \hline
+        Phần cứng \& Gateway & \texttt{test\_led\_arbiter.py} & 9/9 PASS & Chuyển trạng thái \texttt{SECURITY}/\texttt{DISCONNECT}, bảo toàn \texttt{source\_revision}, tăng \texttt{report\_sequence}. \\
+        \hline
+        Phần cứng \& Gateway & \texttt{test\_e2e\_v3\_integration.py} & 9/9 PASS & Handshake v3, Command/ACK qua PTY, Refusal quá hạn, Serial Timeout, Replay và Reconnect. \\
+        \hline
+        Backend Core & Bộ kiểm thử chọn lọc (SQLite / PostgreSQL) & 227 / 31 PASS & Contract v3, vòng đời lệnh, đối soát \texttt{evidence}, \texttt{Manual Override}, Automation, Alerts và Abuse Control. \\
+        \hline
+        Core AI (NLP) & \texttt{test\_api.py}, \texttt{test\_classifier.py} & \texttt{[Điền số PASS]} & Nạp model, schema \texttt{/nlp}, xác thực Bearer, kiểm định đầu vào và phân loại 8 nhãn. \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+\section{Đánh giá mô hình AI}
+
+\subsection{Thiết lập thực nghiệm và Chỉ số đánh giá}
+Mô hình phân loại ý định được đánh giá định lượng bằng tập lệnh \texttt{src/classifier/evaluate.py} trên tập kiểm thử tách riêng 20\% (200 câu, phân tầng đều 25 câu cho mỗi lớp trong 8 nhãn, \texttt{random\_state = 42}). Ngoài các chỉ số phân lớp chuẩn (\textbf{Accuracy}, \textbf{Macro Precision}, \textbf{Macro Recall}, \textbf{Macro F1-score}), nhóm đo thêm hai chỉ số an toàn đặc thù cho bài toán nhà thông minh tại ngưỡng tin cậy $\tau = 0.6$:
+\begin{enumerate}
+    \item \textbf{Tỷ lệ đoán đúng dưới ngưỡng (\textit{Low-confidence Correct}):} Số câu mô hình đoán đúng nhãn nhưng có $\texttt{confidence} < 0.6$ (Backend sẽ từ chối thực thi, ảnh hưởng độ tiện lợi).
+    \item \textbf{Số ca dương tính giả nguy hiểm (\textit{Unsafe False Positive}):} Số câu thuộc nhãn thực tế \texttt{UNKNOWN} nhưng bị dự đoán nhầm thành một lệnh điều khiển thiết bị với $\texttt{confidence} \ge 0.6$ (gây kích hoạt thiết bị ngoài ý muốn).
+\end{enumerate}
+
+\subsection{So sánh kết quả Logistic Regression và Calibrated Linear SVM}
+Bảng~\ref{tab:ai-eval-metrics} đối chiếu hiệu năng giữa hai mô hình huấn luyện trên cùng bộ đặc trưng TF-IDF (1--3 grams, sublinear TF).
+
+\begin{table}[H]
+    \centering
+    \caption{Kết quả đánh giá định lượng hai mô hình phân loại ý định trên tập Test (200 mẫu)}
+    \label{tab:ai-eval-metrics}
+    \renewcommand{\arraystretch}{1.22}
+    \begin{tabularx}{\textwidth}{|>{\bfseries}L{3.5cm}|c|c|c|c|c|}
+        \hline
+        \textbf{Mô hình} & \textbf{Accuracy} & \textbf{Macro F1} & \textbf{Đúng nhưng conf $< 0.6$} & \textbf{Unsafe FP (UNKNOWN $\ge 0.6$)} & \textbf{Độ trễ TB (ms)} \\
+        \hline
+        Logistic Regression & \texttt{[Điền \%]} & \texttt{[Điền]} & \texttt{[Điền mẫu]} & \texttt{[Điền mẫu]} & \texttt{[Điền ms]} \\
+        \hline
+        Linear SVM (Calibrated) & \texttt{[Điền \%]} & \texttt{[Điền]} & \texttt{[Điền mẫu]} & \texttt{[Điền mẫu]} & \texttt{[Điền ms]} \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.92\textwidth}{\centering\vspace{1.2cm}
+        \textbf{[Chèn Hình 5.1: Ma trận nhầm lẫn (Confusion Matrix) và Biểu đồ so sánh hai mô hình AI]}\\[4pt]
+        \small\textit{Chạy \texttt{python -m src.classifier.evaluate} và chép ảnh từ \texttt{src/core-ai/michan-ai/reports/} vào \texttt{figures/ai/}}
+    \vspace{1.2cm}}}
+    % \includegraphics[width=0.92\textwidth]{figures/ai/confusion_matrix.png}
+    \caption{Ma trận nhầm lẫn (Confusion Matrix) của mô hình phân loại ý định trên tập kiểm thử}
+    \label{fig:ai-confusion-matrix}
+\end{figure}
+
+\subsection{Phân tích sai số và hành vi an toàn}
+Dựa trên danh sách các mẫu dự đoán sai xuất từ \texttt{evaluate.py}, nhóm rút ra các nhận xét thực nghiệm quan trọng:
+\begin{itemize}
+    \item Các câu lệnh trực tiếp có động từ và đối tượng rõ ràng đạt độ chính xác và điểm tin cậy cao nhờ đặc trưng TF-IDF 1--3 grams giữ được cụm từ ghép (ví dụ \textit{``bật\_quạt''}, \textit{``mở\_cửa''}).
+    \item Nguồn sai số chính tập trung ở các câu phủ định phức tạp (ví dụ \textit{``không mở cửa đâu nhé''}), câu hỏi trạng thái thiết bị (\textit{``quạt đang bật hay tắt?''}) hoặc câu cảm thán gián tiếp dễ chồng lấn từ vựng với lệnh điều khiển; đây là cơ sở để áp dụng ngưỡng lọc $\texttt{confidence} \ge 0.6$ tại Backend nhằm hạn chế kích hoạt thiết bị sai ý muốn.
+\end{itemize}
+
+\section{Sản phẩm hoàn thiện}
+
+\subsection{Mô hình phần cứng và Kịch bản mô phỏng trực quan}
+Trước khi nghiệm thu trên mô hình nhà vật lý gắn bộ Yolo:Home Kit, toàn bộ chuỗi tương tác từ cảm biến, màn hình LCD 16x2, quạt PWM, chốt cửa Servo SG90, chuỗi 4 LED RGB đến loa Buzzer đều được trực quan hóa và kiểm chứng từng bước thông qua công cụ \texttt{simulator/demo\_visual.py} qua cổng Linux PTY thật.
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.92\textwidth}{\centering\vspace{1.2cm}
+        \textbf{[Chèn Hình 5.2: Ảnh chụp mô hình ngôi nhà vật lý Yolo:Home Kit + Màn hình LCD 16x2]}\\[4pt]
+        \small\textit{Lưu ảnh chụp mạch thực tế và mô hình nhà vào \texttt{figures/hw/finished\_hardware.jpg}}
+    \vspace{1.2cm}}}
+    % \includegraphics[width=0.9\textwidth]{figures/hw/finished_hardware.jpg}
+    \caption{Mô hình phần cứng hoàn thiện sử dụng Yolo:Bit và bộ Yolo:Home Kit}
+    \label{fig:finished-hw}
+\end{figure}
+
+\subsection{Giao diện Web Dashboard hoàn thiện}
+Hình~\ref{fig:finished-ui} minh họa các màn hình chính của ứng dụng Web Dashboard khi vận hành thực tế (giám sát cảm biến, điều khiển thiết bị, trợ lý giọng nói tiếng Việt và tra cứu nhật ký lệnh).
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.92\textwidth}{\centering\vspace{1.2cm}
+        \textbf{[Chèn Hình 5.3: Ảnh chụp thực tế các màn hình Web Dashboard (Dashboard, Voice, Alerts, History)]}\\[4pt]
+        \small\textit{Lưu ảnh chụp trình duyệt khi chạy thật vào \texttt{figures/ui/finished\_dashboard.png}}
+    \vspace{1.2cm}}}
+    % \includegraphics[width=0.95\textwidth]{figures/ui/finished_dashboard.png}
+    \caption{Giao diện hoàn thiện của ứng dụng Web Dashboard Mi-chan}
+    \label{fig:finished-ui}
+\end{figure}

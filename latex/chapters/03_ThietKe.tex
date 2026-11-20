@@ -1,14 +1,279 @@
-\chapter{Thiết kế hệ thống}
-% Trình bày các bản vẽ, sơ đồ kiến trúc (20% điểm Thiết kế + ABET LO2).
+\chapter{Phân tích và Thiết kế hệ thống}
 
-\section{Kiến trúc hệ thống tổng thể}
-% Vẽ sơ đồ Architecture/Block Diagram kết nối từ Hardware -> Gateway -> Server -> UI.
+Chương này trình bày chi tiết thiết kế kiến trúc, luồng nghiệp vụ, cấu trúc hướng đối tượng, lược đồ cơ sở dữ liệu và giao diện người dùng của hệ thống Mi-chan, đảm bảo đáp ứng các ràng buộc kỹ thuật đặt ra ở Chương~1 và Chương~2.
 
-\section{Thiết kế phần cứng và sơ đồ mạch}
-% Sơ đồ nguyên lý, sơ đồ nối dây các cảm biến/thiết bị vào Microbit/ESP.
+\section{Đặc tả các use-case và Biểu đồ hoạt động}
+
+\subsection{Danh mục Use-case chính}
+Từ 3 nhóm tác nhân đã phân tích (Người dùng gia đình, Quản trị viên và Hệ thống cốt lõi/Phần cứng IoT), hành vi của hệ thống Mi-chan được đặc tả qua 5 nhóm Use-case trọng tâm:
+\begin{itemize}
+    \item \textbf{UC-01:} Điều khiển thiết bị thủ công qua giao diện Web có xác nhận bằng chứng phần cứng (\texttt{UI\_BUTTON}).
+    \item \textbf{UC-02:} Ra lệnh bằng giọng nói tiếng Việt qua Trợ lý ảo AI và phản hồi âm thanh (\texttt{VOICE}).
+    \item \textbf{UC-03:} Giám sát môi trường và tự động hóa theo ngưỡng nhiệt độ (\texttt{Suggest} / \texttt{Auto} + \texttt{Manual Override}).
+    \item \textbf{UC-04:} Phát hiện mở cửa ở chế độ Vắng nhà (\texttt{Away Mode}), kích hoạt báo động và phân xử đèn LED cảnh báo.
+    \item \textbf{UC-05:} Tra cứu lịch sử cảm biến, nhật ký lệnh và cấu hình tham số hệ thống.
+\end{itemize}
+
+\subsection{Đặc tả chi tiết các Use-case tiêu biểu}
+Các Bảng~\ref{tab:uc-02}, \ref{tab:uc-03} và \ref{tab:uc-04} trình bày đặc tả chi tiết luồng chính, luồng rẽ nhánh và ngoại lệ cho ba Use-case cốt lõi nhất của hệ thống.
+
+{\renewcommand{\arraystretch}{1.22}
+\begin{xltabular}{\textwidth}{|>{\bfseries}L{3.1cm}|Y|}
+    \caption{Đặc tả Use-case UC-02: Điều khiển thiết bị bằng giọng nói tiếng Việt}
+    \label{tab:uc-02} \\
+    \hline
+    \textbf{Thuộc tính} & \textbf{Nội dung chi tiết} \\
+    \hline
+    \endfirsthead
+    \multicolumn{2}{c}{\textit{(Tiếp theo Bảng~\ref{tab:uc-02})}} \\
+    \hline
+    \textbf{Thuộc tính} & \textbf{Nội dung chi tiết} \\
+    \hline
+    \endhead
+    \hline
+    \endfoot
+
+    Mã / Tên Use-case & UC-02 -- Ra lệnh bằng giọng nói tiếng Việt (Trợ lý ảo Mi-chan). \\
+    \hline
+    Tác nhân & Người dùng gia đình / Quản trị viên; Dịch vụ Core AI (NLP); IoT Gateway \& Yolo:Bit. \\
+    \hline
+    Tiền điều kiện & Người dùng đã đăng nhập; trình duyệt cấp quyền micro; Gateway đang kết nối (\texttt{ONLINE}). \\
+    \hline
+    Luồng chính (Normal Flow) &
+    1. Người dùng nhấn nút Micro trên trang Trợ lý giọng nói và đọc lệnh (ví dụ: \textit{``Bật quạt giúp tôi''}). \newline
+    2. Trình duyệt dùng Web Speech API chuyển giọng nói thành chuỗi văn bản, khóa tạm nút bấm (Debounce) và gửi HTTP POST kèm \texttt{client\_request\_id} tới Backend. \newline
+    3. Backend mở giao dịch đầu tiên để lưu vết \texttt{VoiceRequest} ở trạng thái \texttt{PROCESSING}, sau đó đóng giao dịch trước khi gọi HTTP \texttt{POST /nlp} tới dịch vụ Core AI. \newline
+    4. Core AI chuẩn hóa Unicode NFC, tách từ Underthesea, biến đổi TF-IDF và dự đoán \texttt{\{intent, confidence\}}. \newline
+    5. Khi \texttt{intent} hợp lệ và $\texttt{confidence} \ge 0.6$, Backend nạp lệnh vào \texttt{CommandService}, đặt khóa ghi đè thủ công (\texttt{manual\_override\_until}) và đẩy khung \texttt{command.execute} qua WebSocket xuống Gateway. \newline
+    6. Gateway ghi bền vững trạng thái \texttt{MAY\_SEND} vào SQLite, chuyển khung UART+CRC-8 xuống Yolo:Bit. Yolo:Bit thực thi phần cứng (PWM/Servo/LED) và trả \texttt{ACK} gốc. \newline
+    7. Gateway ghi nhận \texttt{MICROBIT\_ACK} rồi gửi \texttt{command.evidence} lên Backend; Backend đối soát cập nhật \texttt{SUCCEEDED} và phát thông báo làm mới qua \texttt{/api/v1/events}. \newline
+    8. Giao diện cập nhật trạng thái mới và phát phản hồi âm thanh tiếng Việt bằng Text-to-Speech. \\
+    \hline
+    Luồng thay thế (Alternative Flow) &
+    -- \textit{Ý định hỏi môi trường (\texttt{GET\_ENV\_STATUS}):} Tại bước~5, Backend đọc trực tiếp giá trị mới nhất từ Dashboard và trả về câu trả lời mà không phát lệnh xuống phần cứng. \newline
+    -- \textit{Dịch vụ NLP không khả dụng:} Backend tự động kích hoạt bảng đối khớp chính xác (\textit{exact fallback}) cho 7 cụm lệnh chuẩn tiếng Việt. \\
+    \hline
+    Ngoại lệ (Exceptions) &
+    -- \textit{Độ tin cậy thấp ($< 0.6$) hoặc \texttt{UNKNOWN}:} Hệ thống từ chối điều khiển thiết bị và phản hồi yêu cầu người dùng nói lại. \newline
+    -- \textit{Gateway mất mạng hoặc quá hạn \texttt{execute\_before}:} Lệnh chuyển \texttt{REJECTED} hoặc \texttt{FAILED (COMMAND\_EXPIRED)}. \newline
+    -- \textit{Mất gói ACK từ mạch:} Lệnh giữ trạng thái \texttt{UNKNOWN} để chờ đối soát qua \texttt{command.query}, không giả lập thành công. \\
+    \hline
+\end{xltabular}}
+
+{\renewcommand{\arraystretch}{1.22}
+\begin{xltabular}{\textwidth}{|>{\bfseries}L{3.1cm}|Y|}
+    \caption{Đặc tả Use-case UC-03: Giám sát môi trường và Tự động hóa theo ngưỡng nhiệt độ}
+    \label{tab:uc-03} \\
+    \hline
+    \textbf{Thuộc tính} & \textbf{Nội dung chi tiết} \\
+    \hline
+    \endfirsthead
+    \multicolumn{2}{c}{\textit{(Tiếp theo Bảng~\ref{tab:uc-03})}} \\
+    \hline
+    \textbf{Thuộc tính} & \textbf{Nội dung chi tiết} \\
+    \hline
+    \endhead
+    \hline
+    \endfoot
+
+    Mã / Tên Use-case & UC-03 -- Giám sát cảm biến và Tự động hóa / Gợi ý điều khiển quạt. \\
+    \hline
+    Tác nhân & Hệ thống cốt lõi (Rule Engine), IoT Gateway, Người dùng (xác nhận gợi ý). \\
+    \hline
+    Tiền điều kiện & Cảm biến \texttt{dht-01} hoạt động bình thường; ngưỡng nhiệt độ (\texttt{temperature\_threshold}) và chế độ (\texttt{Suggest}/\texttt{Auto}) đã cấu hình. \\
+    \hline
+    Luồng chính (Normal Flow) &
+    1. Yolo:Bit đọc DHT20/11, LDR và siêu âm định kỳ $2.0\text{ s}$, gửi khung UART+CRC-8 lên Gateway. \newline
+    2. Gateway tách thành 3 sự kiện cảm biến chuẩn (\texttt{dht-01}, \texttt{ldr-01}, \texttt{reed-01}) và đẩy khung \texttt{telemetry.event} lên Backend. \newline
+    3. Backend ghi sự kiện vào CSDL, cập nhật bảng đo mới nhất và chạy luật kiểm tra vượt ngưỡng trong cùng giao dịch. \newline
+    4. Khi nhiệt độ vượt ngưỡng, quạt đang tắt (\texttt{OFF}) và không bị khóa \texttt{Manual Override}: \newline
+    \quad -- Ở chế độ \texttt{Suggest}: Tạo bản ghi \texttt{Suggestion} trạng thái \texttt{PENDING} có thời hạn (\texttt{expires\_at}) và thông báo lên Web để người dùng chọn Xác nhận (\texttt{CONFIRMED}) hoặc Từ chối (\texttt{DECLINED}). \newline
+    \quad -- Ở chế độ \texttt{Auto}: Tự động phát lệnh \texttt{TURN\_ON\_FAN} (nguồn \texttt{TEMP\_RULE}) qua \texttt{CommandService}. \\
+    \hline
+    Ngoại lệ (Exceptions) &
+    -- \textit{Lỗi cảm biến (\texttt{-999} / \texttt{ok: false}):} Hệ thống không kích hoạt luật điều khiển mà tạo cảnh báo \texttt{SENSOR\_FAULT}. \newline
+    -- \textit{Đang bị Manual Override:} Lệnh tự động bị từ chối với mã \texttt{PRIORITY\_BLOCKED}. \newline
+    -- \textit{Mất kết nối Internet:} Yolo:Bit tự kích hoạt chế độ \textit{Offline Auto} tại chỗ khi ở chế độ \texttt{Auto} và vượt ngưỡng an toàn. \\
+    \hline
+\end{xltabular}}
+
+{\renewcommand{\arraystretch}{1.22}
+\begin{xltabular}{\textwidth}{|>{\bfseries}L{3.1cm}|Y|}
+    \caption{Đặc tả Use-case UC-04: Cảnh báo an ninh chế độ Vắng nhà và Phân xử đèn LED}
+    \label{tab:uc-04} \\
+    \hline
+    \textbf{Thuộc tính} & \textbf{Nội dung chi tiết} \\
+    \hline
+    \endfirsthead
+    \multicolumn{2}{c}{\textit{(Tiếp theo Bảng~\ref{tab:uc-04})}} \\
+    \hline
+    \textbf{Thuộc tính} & \textbf{Nội dung chi tiết} \\
+    \hline
+    \endhead
+    \hline
+    \endfoot
+
+    Mã / Tên Use-case & UC-04 -- Phát hiện đột nhập khi Vắng nhà và đồng bộ báo động phần cứng. \\
+    \hline
+    Tác nhân & Quản trị viên, Hệ thống cốt lõi (Alerts), IoT Gateway (\texttt{LedArbiter}), Yolo:Bit. \\
+    \hline
+    Tiền điều kiện & Chế độ \texttt{away\_mode} đang bật; cảm biến cửa (\texttt{reed-01}) hoạt động bình thường. \\
+    \hline
+    Luồng chính (Normal Flow) &
+    1. Cảm biến siêu âm phát hiện khoảng cách $> 15.0\text{ cm}$ trong 2 mẫu liên tiếp; firmware chuyển \texttt{door\_open = 1} và gửi ngay sự kiện lên Gateway. \newline
+    2. Backend tiếp nhận sự kiện mới (không phải mẫu replay cũ), kiểm tra \texttt{away\_mode = true} và tạo cảnh báo loại \texttt{SECURITY}. \newline
+    3. Backend đẩy khung \texttt{alarm.desired} (\texttt{security: true, sound\_requested: true}) xuống Gateway kèm số phiên bản đơn điệu. \newline
+    4. Gateway lưu bền vững \texttt{alarm\_state}, cập nhật lý do \texttt{SECURITY} trong \texttt{LedArbiter} và gửi lệnh overlay xuống Yolo:Bit để hú còi Buzzer và nháy Đỏ/Xanh trên 4 đèn LED RGB (ưu tiên đè trạng thái đèn thường). \newline
+    5. Khi người dùng xác nhận/tắt cảnh báo trên Web, Backend gửi \texttt{alarm.desired} mới để tắt còi và trả LED về trạng thái bình thường. \\
+    \hline
+    Ngoại lệ (Exceptions) &
+    -- Nếu đồng thời mất kết nối mạng, \texttt{LedArbiter} tổ hợp cả hai lý do \texttt{["DISCONNECT", "SECURITY"]} và chỉ tắt lớp phủ LED khi cả hai nguyên nhân đều đã được gỡ bỏ. \\
+    \hline
+\end{xltabular}}
+
+\subsection{Biểu đồ hoạt động (Activity Diagrams)}
+Hình~\ref{fig:act-voice} minh họa biểu đồ hoạt động theo phân làn (\textit{swimlane}) cho luồng điều khiển giọng nói tiếng Việt (UC-02), làm rõ ranh giới giao dịch CSDL của Backend (không giữ khóa DB khi gọi HTTP sang Core AI) và cơ chế xác nhận bằng chứng từ phần cứng.
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.92\textwidth}{\centering\vspace{1.2cm}
+        \textbf{[Chèn Hình 3.1: Biểu đồ hoạt động (Activity Diagram) -- Luồng xử lý giọng nói UC-02]}\\[4pt]
+        \small\textit{Xuất từ sơ đồ Mermaid/Draw.io vào \texttt{figures/uml/activity\_voice.png} rồi bỏ chú thích lệnh \texttt{\textbackslash includegraphics}}
+    \vspace{1.2cm}}}
+    % \includegraphics[width=0.95\textwidth]{figures/uml/activity_voice.png}
+    \caption{Biểu đồ hoạt động của luồng xử lý lệnh giọng nói và xác thực phần cứng}
+    \label{fig:act-voice}
+\end{figure}
+
+\section{Kiến trúc hệ thống}
+
+\subsection{Kiến trúc phân lớp và luồng dữ liệu}
+Hệ thống Mi-chan được tách thành 4 lớp độc lập về trách nhiệm nhằm cô lập lỗi và dễ dàng kiểm thử:
+\begin{enumerate}
+    \item \textbf{Lớp Thiết bị vật lý (Edge Layer -- \texttt{src/hardware/firmware/}):} Chạy trên mạch Yolo:Bit (ESP32/MicroPython), giao tiếp trực tiếp với các cảm biến và cơ cấu chấp hành qua lớp trừu tượng HAL, đóng gói bản tin UART+CRC-8-CCITT và vận hành luật dự phòng Offline.
+    \item \textbf{Lớp Trạm trung chuyển (Gateway Layer -- \texttt{src/hardware/gateway/}):} Dịch vụ Python chạy cục bộ trên máy trạm/Raspberry Pi, thực hiện cầu nối giữa Serial UART và WebSocket \texttt{michan.gateway.v3}, quản lý sổ cái bền vững SQLite WAL (\texttt{ledger.db}) và phân xử lớp phủ cảnh báo đèn LED.
+    \item \textbf{Lớp Dịch vụ Đám mây (Cloud Layer -- \texttt{src/backend/} \& \texttt{src/core-ai/}):} Gồm máy chủ điều phối \texttt{michan\_backend} (FastAPI, 1 tiến trình/1 worker, 19 thao tác HTTP, 2 kênh WebSocket \texttt{/ws/v1/gateway} và \texttt{/api/v1/events}) giao tiếp HTTP với microservice độc lập \texttt{michan-ai} (\texttt{/nlp}, \texttt{/health}) và cơ sở dữ liệu quan hệ trung tâm.
+    \item \textbf{Lớp Ứng dụng (Application Layer -- \texttt{src/frontend/}):} Ứng dụng React SPA giao tiếp hoàn toàn qua tầng dịch vụ (\texttt{pages $\rightarrow$ services $\rightarrow$ apiClient}), không kết nối trực tiếp xuống phần cứng hay CSDL.
+\end{enumerate}
+
+\subsection{Sơ đồ triển khai (Deployment View)}
+Hình~\ref{fig:deployment-view} thể hiện cách bố trí các nút triển khai vật lý/logic, gói phần mềm và giao thức truyền thông giữa các phân hệ của Mi-chan.
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.92\textwidth}{\centering\vspace{1.2cm}
+        \textbf{[Chèn Hình 3.2: Sơ đồ triển khai (Deployment Diagram) của hệ thống Mi-chan]}\\[4pt]
+        \small\textit{Xuất sơ đồ 4 nút (Client Browser, Cloud Server, Local Gateway, Edge Yolo:Bit) vào \texttt{figures/uml/deployment\_view.png}}
+    \vspace{1.2cm}}}
+    % \includegraphics[width=0.95\textwidth]{figures/uml/deployment_view.png}
+    \caption{Sơ đồ triển khai (Deployment View) của hệ thống Mi-chan}
+    \label{fig:deployment-view}
+\end{figure}
+
+\section{Thiết kế hướng đối tượng \& Mẫu thiết kế}
+
+Để nâng cao khả năng bảo trì, kiểm thử độc lập và đảm bảo tính đúng đắn trong môi trường bất đồng bộ IoT, hệ thống áp dụng có chủ đích 5 mẫu thiết kế phần mềm (Design Patterns) chủ chốt, được tóm tắt tại Bảng~\ref{tab:design-patterns}.
+
+\begin{table}[H]
+    \centering
+    \caption{Các mẫu thiết kế (Design Patterns) áp dụng trong hệ thống Mi-chan}
+    \label{tab:design-patterns}
+    \renewcommand{\arraystretch}{1.22}
+    \begin{tabularx}{\textwidth}{|>{\bfseries}L{2.8cm}|L{2.8cm}|Y|}
+        \hline
+        \textbf{Mẫu thiết kế} & \textbf{Phân hệ áp dụng} & \textbf{Cách hiện thực và Lợi ích kỹ thuật} \\
+        \hline
+        Adapter / Strategy (Lớp trừu tượng HAL) & Firmware Yolo:Bit (\texttt{hal\_base.py}, \texttt{hal\_yolobit.py}, \texttt{hal\_mock.py}) &
+        Tách biệt logic điều khiển trong \texttt{FirmwareController} khỏi driver vật lý ESP32. Cho phép chạy cùng một bộ mã firmware trên mạch thật (\texttt{HALYoloBit}) lẫn môi trường giả lập kiểm thử (\texttt{MockHAL}). \\
+        \hline
+        Bridge Pattern & IoT Gateway (\texttt{service.py}, \texttt{serial\_link.py}, \texttt{ws\_client.py}) &
+        Tách rời kênh giao tiếp phía biên (Serial UART / Linux PTY) và kênh giao tiếp phía máy chủ (WebSocket v3), giúp thay đổi cơ chế truyền tải mà không ảnh hưởng sổ cái bền vững. \\
+        \hline
+        State Machine \& Arbiter Pattern & Firmware \& Gateway (\texttt{FirmwareController}, \texttt{LedArbiter}) &
+        Quản lý chặt chẽ trạng thái thiết bị, bộ lọc cửa hysteresis/debounce và cơ chế phân xử mức ưu tiên lớp phủ đèn LED (\texttt{SECURITY}, \texttt{DISCONNECT}) với số phiên bản đơn điệu (\texttt{source\_revision}, \texttt{report\_sequence}). \\
+        \hline
+        Orchestrator \& Port/Adapter & Backend (\texttt{michan\_backend/}) &
+        Tách Backend thành 10 module miền nghiệp vụ (\texttt{identity}, \texttt{dashboard}, \texttt{system\_settings}, \texttt{gateway}, \texttt{commands}, \texttt{events}, \texttt{voice}, \texttt{automation}, \texttt{alerts}, \texttt{common}) gắn kết tập trung qua \texttt{create\_app} và các giao diện \texttt{ports.py}. \\
+        \hline
+        Facade / Layered Service & Frontend (\texttt{src/frontend/src/}) &
+        Che giấu nguồn dữ liệu sau tầng \texttt{services/} và \texttt{api/client.js}, cho phép chuyển đổi tức thì giữa \texttt{mockApi.js} và HTTP Backend thật mà không sửa các thành phần UI. \\
+        \hline
+    \end{tabularx}
+\end{table}
 
 \section{Thiết kế cơ sở dữ liệu}
-% Sơ đồ ERD, mô tả các Table/Collection lưu trữ lịch sử thiết bị.
 
-\section{Cấu trúc và thiết kế mô hình AI}
-% Sơ đồ luồng xử lý: Nhận Voice -> Chuyển thành Text -> Xử lý Intent -> Trả về lệnh điều khiển.
+Hệ thống Mi-chan duy trì hai tầng lưu trữ dữ liệu bền vững phục vụ hai mục tiêu bổ trợ nhau: cơ sở dữ liệu quan hệ trung tâm tại Backend và sổ cái SQLite WAL tại biên Gateway.
+
+\subsection{Cơ sở dữ liệu trung tâm (Backend Relational Database)}
+Lược đồ CSDL Backend được quản lý theo phiên bản thông qua các tệp di trú Alembic (\texttt{0001} đến \texttt{0004\_core\_flows}) và kiểm tra tương thích tường minh khi khởi động. Các nhóm thực thể chính gồm:
+\begin{itemize}
+    \item \textbf{Định danh \& Cấu hình:} \texttt{users}, \texttt{auth\_sessions} (quản lý tài khoản \texttt{ADMIN}/\texttt{HOME\_USER} và phiên đăng nhập) và nhóm bảng \texttt{system\_settings} (lưu ngưỡng nhiệt độ theo số nguyên phần mười \texttt{temperature\_tenths}, chế độ \texttt{Suggest/Auto}, \texttt{away\_mode} và phiên bản đồng bộ Gateway).
+    \item \textbf{Danh mục \& Quan trắc (\texttt{dashboard}):} \texttt{dashboard\_catalog}, \texttt{dashboard\_gateways}, \texttt{dashboard\_devices}, \texttt{dashboard\_sensors}, \texttt{quantity\_definitions}, \texttt{sensor\_events}, \texttt{sensor\_event\_quantities}, \texttt{sensor\_quantity\_current} và \texttt{device\_confirmed\_observations}. Thiết kế tách rõ độ mới dữ liệu (\textit{freshness}), trạng thái kết nối Gateway và trạng thái xác nhận của thiết bị chấp hành.
+    \item \textbf{Điều khiển lệnh \& Đối soát (\texttt{commands}):} \texttt{commands}, \texttt{device\_controls} (giữ \textit{active slot} và \texttt{manual\_override\_until} theo từng thiết bị), \texttt{command\_dispatches}, \texttt{command\_evidence}, \texttt{command\_reconciliations} và \texttt{led\_alert\_observations}.
+    \item \textbf{Giọng nói, Tự động hóa \& Cảnh báo:} \texttt{voice\_requests}, \texttt{suggestions} (lưu trạng thái \texttt{PENDING}, \texttt{CONFIRMED}, \texttt{DECLINED}, \texttt{EXPIRED}, \texttt{AUTO\_DISPATCHED}, \texttt{SKIPPED} và liên kết \texttt{cmd\_id}) và nhóm bảng \texttt{alerts} (\texttt{SECURITY}, \texttt{SENSOR\_FAULT}, \texttt{GATEWAY\_OFFLINE} cùng trạng thái mong muốn của báo động).
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.92\textwidth}{\centering\vspace{1.2cm}
+        \textbf{[Chèn Hình 3.3: Sơ đồ thực thể kết hợp (ERD) Cơ sở dữ liệu Backend]}\\[4pt]
+        \small\textit{Xuất sơ đồ ERD từ mã Mermaid đã chuẩn bị vào \texttt{figures/db/backend\_erd.png}}
+    \vspace{1.2cm}}}
+    % \includegraphics[width=0.95\textwidth]{figures/db/backend_erd.png}
+    \caption{Sơ đồ thực thể kết hợp (ERD) các bảng cốt lõi tại Backend}
+    \label{fig:backend-erd}
+\end{figure}
+
+\subsection{Cơ sở dữ liệu bền vững tại biên (Gateway SQLite \texttt{ledger.db})}
+Để đảm bảo tính đúng đắn khi mất điện hoặc rớt mạng, lớp \texttt{DurableStorage} tại Gateway quản lý 7 bảng dữ liệu trong tệp \texttt{ledger.db} (cấu hình \texttt{WAL} + \texttt{synchronous = FULL}, ghi trong giao dịch \texttt{BEGIN IMMEDIATE}), chi tiết tại Bảng~\ref{tab:edge-db}.
+
+\begin{table}[H]
+    \centering
+    \caption{Cấu trúc các bảng lưu trữ bền vững tại biên trong \texttt{ledger.db}}
+    \label{tab:edge-db}
+    \renewcommand{\arraystretch}{1.22}
+    \begin{tabularx}{\textwidth}{|>{\bfseries}L{3.2cm}|L{2.5cm}|Y|}
+        \hline
+        \textbf{Tên bảng} & \textbf{Khóa chính} & \textbf{Nội dung lưu trữ và Vai trò bền vững} \\
+        \hline
+        \texttt{meta} & \texttt{key} & Lưu mã \texttt{ledger\_id} (UUID v4) khởi tạo đúng một lần và cố định suốt vòng đời Gateway để đối soát \texttt{expected\_ledger\_id}. \\
+        \hline
+        \texttt{settings\_state} & \texttt{id = 1} & Lưu cấu hình đồng bộ từ Backend (\texttt{version}, \texttt{automation\_mode}, \texttt{temperature\_threshold}) để đồng bộ xuống Yolo:Bit. \\
+        \hline
+        \texttt{device\_control\_state} & \texttt{device\_id} & Theo dõi \texttt{source\_revision}, \texttt{control\_version}, \texttt{manual\_override\_until}, \texttt{last\_sync\_id} và \texttt{confirmed\_state} cho 3 thiết bị. \\
+        \hline
+        \texttt{alarm\_state} & \texttt{id = 1} & Lưu phiên bản báo động (\texttt{version}, \texttt{security}, \texttt{sound\_requested}) phục vụ khôi phục còi/LED sau khi khởi động lại. \\
+        \hline
+        \texttt{command\_ledger} & \texttt{cmd\_id} & Sổ cái chỉ thêm (\textit{append-only}, không xóa) ghi trạng thái \texttt{MAY\_SEND}, \texttt{EVIDENCE}, \texttt{NEVER\_FORWARDED} và toàn bộ JSON bằng chứng gốc để trả lời \texttt{command.query}. \\
+        \hline
+        \texttt{telemetry\_buffer} & \texttt{event\_id} & Bộ đệm lưu trữ tối đa 5.000 mẫu cảm biến khi mất mạng (giữ nguyên \texttt{measured\_at} gốc, quản lý \texttt{attempts} và mốc \texttt{next\_retry\_at} $\ge 10\text{ s}$). \\
+        \hline
+        \texttt{led\_state} & \texttt{id = 1} & Lưu trạng thái hiện tại của \texttt{LedArbiter} (\texttt{sync\_id}, \texttt{report\_sequence}, \texttt{source\_revision}, \texttt{state}, \texttt{reasons}, \texttt{observed\_at}). \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+\section{Thiết kế giao diện người dùng}
+
+Giao diện Web Dashboard được thiết kế theo phong cách hiện đại với thanh điều hướng bên trái (\textit{Sidebar}), thanh tiêu đề (\textit{Header}) tích hợp biểu tượng cảnh báo nhanh và vùng nội dung chính hiển thị 7 màn hình chức năng hoạt động:
+\begin{enumerate}
+    \item \textbf{Tổng quan (\texttt{DashboardPage}):} Hiển thị các thẻ thông số môi trường tức thời (Nhiệt độ, Độ ẩm, Ánh sáng, Trạng thái cửa), huy hiệu trạng thái thiết bị (\texttt{DeviceBadge}) và biểu đồ vùng (\texttt{AreaChart}) theo dõi biến thiên môi trường.
+    \item \textbf{Điều khiển thiết bị (\texttt{DevicesPage}):} Công tắc bật/tắt thủ công cho quạt, chốt cửa servo và đèn LED kèm phản hồi trạng thái thực thi.
+    \item \textbf{Trợ lý giọng nói (\texttt{VoicePage}):} Nút thu âm micro (có hiệu ứng đang nghe và khóa chống spam), hiển thị văn bản nhận diện, nhãn ý định AI, điểm tin cậy và phản hồi âm thanh TTS.
+    \item \textbf{Cảnh báo \& Gợi ý (\texttt{AlertsPage}):} Danh sách cảnh báo an ninh/lỗi cảm biến kèm nút xác nhận và danh sách gợi ý tự động hóa (Xác nhận / Từ chối).
+    \item \textbf{Lịch sử cảm biến (\texttt{HistoryPage}):} Bộ lọc theo khoảng thời gian, đồ thị lịch sử và bảng dữ liệu chi tiết.
+    \item \textbf{Nhật ký lệnh (\texttt{CommandHistoryPage}):} Tra cứu lệnh theo nguồn phát, ý định, thiết bị, trạng thái (\textit{Thành công, Thất bại, Không xác định, Đang xử lý}) và tìm kiếm văn bản.
+    \item \textbf{Cài đặt hệ thống (\texttt{SettingsPage}):} Điều chỉnh ngưỡng nhiệt độ, chuyển đổi chế độ \texttt{Suggest}/\texttt{Auto} và bật/tắt chế độ Vắng nhà.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.92\textwidth}{\centering\vspace{1.2cm}
+        \textbf{[Chèn Hình 3.4: Thiết kế Mockup / Wireframe các màn hình chính của Web Dashboard]}\\[4pt]
+        \small\textit{Đưa ảnh phác thảo hoặc chụp giao diện có chú thích thành phần vào \texttt{figures/ui/dashboard\_mockup.png}}
+    \vspace{1.2cm}}}
+    % \includegraphics[width=0.95\textwidth]{figures/ui/dashboard_mockup.png}
+    \caption{Thiết kế bố cục giao diện Web Dashboard của hệ thống Mi-chan}
+    \label{fig:ui-mockup}
+\end{figure}

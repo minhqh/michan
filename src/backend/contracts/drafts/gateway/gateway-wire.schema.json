@@ -1,0 +1,689 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:michan:gateway-wire:1:draft",
+  "title": "Mi-chan Gateway WebSocket v1 — DRAFT",
+  "description": "Feature 003 design, not reviewed shared baseline. Protocol Markdown defines direction, byte/rate/deadline/identity/commit and raw JSON semantics. No command ACK or HTTP operation.",
+  "x-status": "DRAFT",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/connectionReady"
+    },
+    {
+      "$ref": "#/$defs/heartbeatRequest"
+    },
+    {
+      "$ref": "#/$defs/heartbeatResponse"
+    },
+    {
+      "$ref": "#/$defs/telemetryEvent"
+    },
+    {
+      "$ref": "#/$defs/telemetryResult"
+    },
+    {
+      "$ref": "#/$defs/settingsSnapshot"
+    },
+    {
+      "$ref": "#/$defs/settingsApplied"
+    },
+    {
+      "$ref": "#/$defs/protocolError"
+    }
+  ],
+  "$defs": {
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "x-json-token-type": "integer",
+      "description": "Runtime requires integer JSON token 1; reject 1.0/1e0/bool/string. JSON Schema alone does not enforce lexical form."
+    },
+    "gatewayId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+    },
+    "entityId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "configVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "x-json-token-type": "integer"
+    },
+    "heartbeatId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "issue": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "enum": [
+            "body",
+            "schema_version",
+            "gateway_id",
+            "event_id",
+            "sensor_id",
+            "measured_at",
+            "is_replay",
+            "measurements",
+            "measurements.temperature",
+            "measurements.humidity",
+            "measurements.light",
+            "measurements.door_open"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "path",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/issue"
+      },
+      "maxItems": 8
+    },
+    "eventSummary": {
+      "type": "object",
+      "properties": {
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "sensor_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "measured_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "received_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "is_replay": {
+          "type": "boolean"
+        },
+        "quality_summary": {
+          "enum": [
+            "VALID",
+            "PARTIAL",
+            "ALL_INVALID"
+          ]
+        }
+      },
+      "required": [
+        "gateway_id",
+        "event_id",
+        "sensor_id",
+        "measured_at",
+        "received_at",
+        "is_replay",
+        "quality_summary"
+      ],
+      "additionalProperties": false
+    },
+    "projection": {
+      "type": "object",
+      "properties": {
+        "automation_mode": {
+          "enum": [
+            "Suggest",
+            "Auto"
+          ]
+        },
+        "temperature_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 50,
+          "multipleOf": 0.1
+        }
+      },
+      "required": [
+        "automation_mode",
+        "temperature_threshold"
+      ],
+      "additionalProperties": false
+    },
+    "handshake": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "const": "/ws/v1/gateway"
+        },
+        "subprotocol": {
+          "const": "michan.gateway.v1"
+        },
+        "authorization": {
+          "type": "string",
+          "pattern": "^Bearer [A-Za-z0-9_-]{43,}$",
+          "description": "Synthetic contract example only. Actual key is private unpadded base64url with decoded entropy >=32 random bytes; no query/cookie/human-token alternative."
+        }
+      },
+      "required": [
+        "path",
+        "subprotocol",
+        "authorization"
+      ],
+      "additionalProperties": false
+    },
+    "handshakeDenial": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "enum": [
+                "GATEWAY_AUTH_FAILED",
+                "ORIGIN_FORBIDDEN",
+                "AUTH_TIMEOUT",
+                "UNSUPPORTED_PROTOCOL",
+                "HANDSHAKE_LIMITED",
+                "SETUP_REQUIRED",
+                "CONFIGURATION_ERROR",
+                "DATA_INTEGRITY_ERROR",
+                "STORAGE_UNAVAILABLE"
+              ]
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema_version",
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "connectionReady": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "connection.ready"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "server_time": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "server_time"
+      ],
+      "additionalProperties": false
+    },
+    "heartbeatRequest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "heartbeat.request"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "heartbeat_id": {
+          "$ref": "#/$defs/heartbeatId"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "heartbeat_id"
+      ],
+      "additionalProperties": false
+    },
+    "heartbeatResponse": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "heartbeat.response"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "heartbeat_id": {
+          "$ref": "#/$defs/heartbeatId"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "heartbeat_id"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryEvent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.event"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "sensor_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "measured_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "is_replay": {
+          "type": "boolean"
+        },
+        "measurements": {
+          "type": "object",
+          "properties": {
+            "temperature": {},
+            "humidity": {},
+            "light": {},
+            "door_open": {}
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "sensor_id",
+        "measured_at",
+        "is_replay",
+        "measurements"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryAccepted": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "disposition": {
+          "const": "ACCEPTED"
+        },
+        "event": {
+          "$ref": "#/$defs/eventSummary"
+        },
+        "issues": {
+          "$ref": "#/$defs/issues"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "disposition",
+        "event",
+        "issues"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryDuplicate": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "disposition": {
+          "const": "DUPLICATE"
+        },
+        "event": {
+          "$ref": "#/$defs/eventSummary"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "disposition",
+        "event"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryRejected": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "disposition": {
+          "enum": [
+            "EVENT_ID_CONFLICT",
+            "INVALID_ENVELOPE",
+            "INVALID_TIMESTAMP",
+            "UNKNOWN_ID",
+            "RELATION_MISMATCH"
+          ]
+        },
+        "attempt_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "received_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "issues": {
+          "$ref": "#/$defs/issues"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "disposition",
+        "attempt_id",
+        "received_at",
+        "issues"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryStorageUnavailable": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "disposition": {
+          "const": "STORAGE_UNAVAILABLE"
+        },
+        "attempt_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "retry_after_seconds": {
+          "const": 10
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "disposition",
+        "retry_after_seconds"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryPaused": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "disposition": {
+          "enum": [
+            "SETUP_REQUIRED",
+            "CONFIGURATION_ERROR",
+            "DATA_INTEGRITY_ERROR"
+          ]
+        },
+        "attempt_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "disposition"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryLimited": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry.result"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "event_id": {
+          "$ref": "#/$defs/entityId"
+        },
+        "disposition": {
+          "enum": [
+            "RATE_LIMITED",
+            "BACKPRESSURE"
+          ]
+        },
+        "retry_after_seconds": {
+          "const": 10
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "event_id",
+        "disposition",
+        "retry_after_seconds"
+      ],
+      "additionalProperties": false
+    },
+    "telemetryResult": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/telemetryAccepted"
+        },
+        {
+          "$ref": "#/$defs/telemetryDuplicate"
+        },
+        {
+          "$ref": "#/$defs/telemetryRejected"
+        },
+        {
+          "$ref": "#/$defs/telemetryStorageUnavailable"
+        },
+        {
+          "$ref": "#/$defs/telemetryPaused"
+        },
+        {
+          "$ref": "#/$defs/telemetryLimited"
+        }
+      ]
+    },
+    "settingsSnapshot": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "settings.snapshot"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "config_version": {
+          "$ref": "#/$defs/configVersion"
+        },
+        "settings": {
+          "$ref": "#/$defs/projection"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "config_version",
+        "settings"
+      ],
+      "additionalProperties": false
+    },
+    "settingsApplied": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "settings.applied"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "gateway_id": {
+          "$ref": "#/$defs/gatewayId"
+        },
+        "config_version": {
+          "$ref": "#/$defs/configVersion"
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "gateway_id",
+        "config_version"
+      ],
+      "additionalProperties": false
+    },
+    "protocolError": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "protocol.error"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/version"
+        },
+        "code": {
+          "enum": [
+            "INVALID_JSON",
+            "UNSUPPORTED_TYPE",
+            "UNSUPPORTED_VERSION",
+            "PROTOCOL_STATE",
+            "GATEWAY_MISMATCH",
+            "MESSAGE_TOO_LARGE",
+            "HEARTBEAT_INVALID",
+            "HEARTBEAT_TIMEOUT",
+            "SESSION_SUPERSEDED",
+            "SETTINGS_STALE",
+            "SETTINGS_INVALID",
+            "BACKPRESSURE",
+            "RATE_LIMITED",
+            "INTERNAL_ERROR",
+            "EVENT_ID_CONFLICT",
+            "INVALID_ENVELOPE",
+            "INVALID_TIMESTAMP",
+            "UNKNOWN_ID",
+            "RELATION_MISMATCH",
+            "STORAGE_UNAVAILABLE",
+            "SETUP_REQUIRED",
+            "CONFIGURATION_ERROR",
+            "DATA_INTEGRITY_ERROR"
+          ]
+        },
+        "retry_after_seconds": {
+          "type": "integer",
+          "minimum": 10
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "code"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

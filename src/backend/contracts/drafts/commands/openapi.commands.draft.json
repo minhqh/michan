@@ -1,0 +1,3521 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mi-chan backend HTTP API",
+    "version": "0.6.0-command-draft",
+    "description": "Authentication, account administration, system settings and dashboard reads. The dashboard operations in this document are available for integration. FE contract review and UAT are pending. Feature004 candidate adds three operations. NOT APPROVED. LED overlay follows USR-C06. FE/HW review pending."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000",
+      "description": "Local validation only; deployment dùng HTTPS"
+    }
+  ],
+  "security": [
+    {
+      "BearerSession": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "identity"
+    },
+    {
+      "name": "settings"
+    },
+    {
+      "name": "dashboard"
+    },
+    {
+      "name": "commands"
+    }
+  ],
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "login",
+        "tags": [
+          "identity"
+        ],
+        "security": [],
+        "summary": "Đăng nhập bằng username/password",
+        "description": "Đăng nhập bằng tài khoản hiện có. Sai username hoặc password đều trả INVALID_CREDENTIALS. Phiên hết hạn đúng 3600 giây sau đăng nhập, kể cả khi backend khởi động lại. Token chỉ xuất hiện khi đăng nhập thành công. FE giữ token trong bộ nhớ trang và yêu cầu đăng nhập lại khi tải lại trang. Không ghi log hoặc cache token. Mỗi lần thử dùng đồng thời hai hạn mức trên cùng IP trong cửa sổ trượt 60 giây (300 request tổng cộng, 10 lần đăng nhập). Vượt một trong hai trả 429 RATE_LIMITED.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "login"
+          ]
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "getCurrentUser",
+        "tags": [
+          "identity"
+        ],
+        "summary": "Đọc danh tính/quyền hiện hành",
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                },
+                "example": {
+                  "user_id": "11111111-1111-4111-8111-111111111111",
+                  "username": "minh",
+                  "role": "ADMIN",
+                  "created_at": "2026-11-08T00:00:00Z"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "tags": [
+          "identity"
+        ],
+        "summary": "Thu hồi phiên hiện tại",
+        "description": "Thu hồi ngay phiên hiện tại và trả 204. Các phiên khác vẫn hợp lệ. Logout dùng chung hạn mức writes. Sau khi kiểm tra hạn mức áp dụng, token thiếu, sai, hết hạn hoặc đã thu hồi trả 401 SESSION_INVALID.",
+        "responses": {
+          "204": {
+            "description": "Đã thu hồi, không body.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "writes"
+          ]
+        }
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "operationId": "listUsers",
+        "tags": [
+          "identity"
+        ],
+        "summary": "Admin liệt kê tài khoản để quản lý role",
+        "description": "Trả danh sách tài khoản theo thứ tự created_at rồi user_id. Kết quả chỉ chứa thông tin tài khoản.",
+        "x-roles": [
+          "ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        }
+      },
+      "post": {
+        "operationId": "createUser",
+        "tags": [
+          "identity"
+        ],
+        "summary": "Admin tạo tài khoản",
+        "description": "Không public signup/reset. Unique strip().casefold(); duplicate → USERNAME_CONFLICT. Không trả password/hash.",
+        "x-roles": [
+          "ADMIN"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "writes"
+          ]
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/role": {
+      "patch": {
+        "operationId": "changeUserRole",
+        "tags": [
+          "identity"
+        ],
+        "summary": "Admin đổi role",
+        "description": "Trả LAST_ADMIN_CONFLICT nếu thay đổi sẽ hạ quyền Admin cuối cùng, kể cả khi có yêu cầu đồng thời. Khi role thay đổi, backend thu hồi mọi phiên của tài khoản đích trong cùng giao dịch. Yêu cầu bị từ chối giữ nguyên các phiên. Gửi lại role hiện tại trả 200 và giữ nguyên tài khoản cùng các phiên. Admin tự đổi role thành công nhận 200, yêu cầu kế tiếp dùng token cũ nhận 401.",
+        "x-roles": [
+          "ADMIN"
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleChangeRequest"
+              },
+              "example": {
+                "role": "HOME_USER"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "writes"
+          ]
+        }
+      }
+    },
+    "/api/v1/system-settings": {
+      "get": {
+        "operationId": "readSystemSettings",
+        "tags": [
+          "settings"
+        ],
+        "summary": "Home User/Admin đọc toàn bộ cấu hình",
+        "description": "Trả sáu cấu hình, metadata và trạng thái đồng bộ với Gateway. Trạng thái kết nối và thiết bị nằm ngoài response này. DB mới chưa bootstrap trả 503 SETUP_REQUIRED. Dữ liệu khởi tạo thiếu hoặc hỏng trả 503 DATA_INTEGRITY_ERROR. Backend giữ nguyên dữ liệu ở cả hai trường hợp.",
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettings"
+                },
+                "example": {
+                  "automation_mode": "Suggest",
+                  "temperature_threshold": 32,
+                  "away_mode": false,
+                  "confirm_override_enabled": true,
+                  "max_sensor_age_seconds": 30,
+                  "suggestion_ttl_seconds": 60,
+                  "settings_version": 1,
+                  "updated_by": "11111111-1111-4111-8111-111111111111",
+                  "updated_at": "2026-11-08T00:00:00Z",
+                  "gateway_sync": {
+                    "gateway_id": "gateway-01",
+                    "status": "PENDING",
+                    "desired_gateway_version": 1,
+                    "acknowledged_gateway_version": null,
+                    "last_ack_at": null
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        }
+      },
+      "patch": {
+        "operationId": "patchSystemSettings",
+        "tags": [
+          "settings"
+        ],
+        "summary": "Admin cập nhật một phần, atomic",
+        "description": "expected_version cũ trả 409 SETTINGS_VERSION_CONFLICT trước khi so sánh giá trị. Client cần đọc lại cấu hình và quyết định thay đổi. Patch hợp lệ gửi lại giá trị hiện tại trả 200, giữ nguyên giá trị, metadata, version và trạng thái đồng bộ, không gửi thông báo. Trường lạ, thiếu trường bắt buộc, body rỗng hoặc chỉ có version trả 422. Lưu khi Gateway offline vẫn trả 200. PENDING cho biết Gateway chưa xác nhận phiên bản hiện tại. Thao tác này chỉ sửa cấu hình, không cập nhật rule, AI, command hoặc manual override.",
+        "x-roles": [
+          "ADMIN"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatch"
+              },
+              "example": {
+                "expected_version": 1,
+                "temperature_threshold": 33.5
+              }
+            }
+          },
+          "description": "Đọc trực tiếp token số từ JSON để giữ nguyên độ chính xác trước khi kiểm tra kiểu và miền giá trị. temperature_threshold dùng JSON number. Bộ giải mã không được chuyển số sang float trước bước kiểm tra."
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "writes"
+          ]
+        }
+      }
+    },
+    "/api/v1/gateways": {
+      "get": {
+        "operationId": "listGateways",
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "listGateways",
+        "security": [
+          {
+            "BearerSession": []
+          }
+        ],
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-query-policy": "Admission and auth before parsing; reject unknown or repeated parameters; no GET body.",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read-only success; no-store. Empty items is a valid filtered result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewaysResponse"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "gateway_id": "gateway-01",
+                      "name": "Gateway nhà",
+                      "connection": {
+                        "status": "UNKNOWN",
+                        "observed_at": null,
+                        "last_seen": "2026-11-11T02:59:00Z"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-contract-review": {
+          "frontend": "PENDING",
+          "runtime": "available",
+          "uat": "PENDING"
+        }
+      }
+    },
+    "/api/v1/devices": {
+      "get": {
+        "operationId": "listDevices",
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "listDevices",
+        "security": [
+          {
+            "BearerSession": []
+          }
+        ],
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-query-policy": "Admission and auth before parsing; reject unknown or repeated parameters; no GET body.",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact registered ID; valid but unknown/mismatched filter returns empty items."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only success; no-store. Empty items is a valid filtered result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicesResponse"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "device_id": "servo-01",
+                      "gateway_id": "gateway-01",
+                      "name": "Servo cửa",
+                      "type": "SERVO",
+                      "confirmed_state": "UNKNOWN",
+                      "last_updated": null,
+                      "last_command_id": null,
+                      "manual_override_until": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-contract-review": {
+          "frontend": "PENDING",
+          "runtime": "available",
+          "uat": "PENDING"
+        }
+      }
+    },
+    "/api/v1/sensors/latest": {
+      "get": {
+        "operationId": "readLatestSensors",
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "readLatestSensors",
+        "security": [
+          {
+            "BearerSession": []
+          }
+        ],
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-query-policy": "Admission and auth before parsing; reject unknown or repeated parameters; no GET body.",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact registered ID; valid but unknown/mismatched filter returns empty items."
+          },
+          {
+            "name": "sensor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact sensor ID; unknown or wrong Gateway relationship in filter returns empty items."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only success; no-store. Empty items is a valid filtered result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestSensorsResponse"
+                },
+                "example": {
+                  "evaluated_at": "2026-11-11T03:00:02Z",
+                  "max_sensor_age_seconds": 30,
+                  "items": [
+                    {
+                      "sensor_id": "dht-01",
+                      "gateway_id": "gateway-01",
+                      "name": "Nhiệt độ / độ ẩm",
+                      "type": "DHT11",
+                      "quantities": {
+                        "temperature": {
+                          "value": 25.5,
+                          "unit": "Cel",
+                          "source": {
+                            "event_id": "evt-001",
+                            "measured_at": "2026-11-11T03:00:00Z",
+                            "received_at": "2026-11-11T03:00:01Z"
+                          },
+                          "freshness": "FRESH",
+                          "freshness_reason": null,
+                          "quality": "VALID",
+                          "error": null
+                        },
+                        "humidity": {
+                          "value": 60,
+                          "unit": "%",
+                          "source": {
+                            "event_id": "evt-000",
+                            "measured_at": "2026-11-11T02:59:50Z",
+                            "received_at": "2026-11-11T02:59:51Z"
+                          },
+                          "freshness": "FRESH",
+                          "freshness_reason": null,
+                          "quality": "INVALID",
+                          "error": {
+                            "source": {
+                              "event_id": "evt-001",
+                              "measured_at": "2026-11-11T03:00:00Z",
+                              "received_at": "2026-11-11T03:00:01Z"
+                            },
+                            "quality": "INVALID",
+                            "reason": "WRONG_TYPE"
+                          }
+                        },
+                        "light": {
+                          "value": null,
+                          "unit": null,
+                          "source": null,
+                          "freshness": "NO_DATA",
+                          "freshness_reason": null,
+                          "quality": "NOT_APPLICABLE",
+                          "error": null
+                        },
+                        "door_open": {
+                          "value": null,
+                          "unit": null,
+                          "source": null,
+                          "freshness": "NO_DATA",
+                          "freshness_reason": null,
+                          "quality": "NOT_APPLICABLE",
+                          "error": null
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-contract-review": {
+          "frontend": "PENDING",
+          "runtime": "available",
+          "uat": "PENDING"
+        }
+      }
+    },
+    "/api/v1/sensor-logs": {
+      "get": {
+        "operationId": "listSensorLogs",
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "listSensorLogs",
+        "security": [
+          {
+            "BearerSession": []
+          }
+        ],
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-query-policy": "Admission and auth before parsing; reject unknown or repeated parameters; no GET body.",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact registered ID; valid but unknown/mismatched filter returns empty items."
+          },
+          {
+            "name": "sensor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Exact sensor ID; unknown or wrong Gateway relationship in filter returns empty items."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "description": "Inclusive; supplied together with to. Omit both for last 24 hours."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "description": "Exclusive; from < to and span <= 7 days."
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100,
+              "x-lexical-integer": true
+            },
+            "description": "Decimal digits only; no sign, fractional or exponent form."
+          },
+          {
+            "name": "continuation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192
+            },
+            "description": "Opaque token. Follow-up request must contain only this parameter; v1 has no automatic expiry."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only success; no-store. Empty items is a valid filtered result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorLogsResponse"
+                },
+                "example": {
+                  "query": {
+                    "from": "2026-11-10T03:00:02Z",
+                    "to": "2026-11-11T03:00:02Z",
+                    "gateway_id": null,
+                    "sensor_id": null,
+                    "page_size": 100
+                  },
+                  "items": [
+                    {
+                      "gateway_id": "gateway-01",
+                      "event_id": "evt-001",
+                      "sensor_id": "dht-01",
+                      "measured_at": "2026-11-11T03:00:00Z",
+                      "received_at": "2026-11-11T03:00:01Z",
+                      "is_replay": false,
+                      "quality_summary": "PARTIAL",
+                      "quantities": {
+                        "temperature": {
+                          "value": 25.5,
+                          "unit": "Cel",
+                          "quality": "VALID",
+                          "reason": null
+                        },
+                        "humidity": {
+                          "value": null,
+                          "unit": "%",
+                          "quality": "INVALID",
+                          "reason": "WRONG_TYPE"
+                        },
+                        "light": {
+                          "value": null,
+                          "unit": null,
+                          "quality": "NOT_APPLICABLE",
+                          "reason": null
+                        },
+                        "door_open": {
+                          "value": null,
+                          "unit": null,
+                          "quality": "NOT_APPLICABLE",
+                          "reason": null
+                        }
+                      }
+                    }
+                  ],
+                  "next_continuation": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-contract-review": {
+          "frontend": "PENDING",
+          "runtime": "available",
+          "uat": "PENDING"
+        }
+      }
+    },
+    "/api/v1/commands": {
+      "post": {
+        "operationId": "createCommand",
+        "tags": [
+          "commands"
+        ],
+        "summary": "Accept an absolute manual device command or recover the same request",
+        "description": "See http.md: atomic acceptance, permanent user/operation/request UUID identity; retry same content never extends override or resends. UNKNOWN blocks device. REJECTED returns 409 cmd_id. LED priority contract remains gated. Strict JSON and no query.",
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "writes"
+          ]
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "description": "Unavailable command admission; no new request key if not accepted. See http.md.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 503
+                        },
+                        "code": {
+                          "enum": [
+                            "ABUSE_CONTROL_UNAVAILABLE",
+                            "SETUP_REQUIRED",
+                            "DATA_INTEGRITY_ERROR",
+                            "CONFIGURATION_ERROR",
+                            "STORAGE_UNAVAILABLE",
+                            "COMMAND_CAPACITY_UNAVAILABLE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Existing non-PENDING result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Command"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted or existing PENDING",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Command"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_JSON",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DEVICE_NOT_FOUND",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Persisted business REJECTED or REQUEST_ID_CONFLICT",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/commands/{cmd_id}": {
+      "get": {
+        "operationId": "getCommand",
+        "tags": [
+          "commands"
+        ],
+        "summary": "Read own command or any command as Admin",
+        "description": "Owner or Admin only; nonexistent and non-owner both COMMAND_NOT_FOUND. GET body/query forbidden. No execution/lock/reconciliation side effect.",
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-ownership": "owner-or-admin; otherwise404",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "parameters": [
+          {
+            "name": "cmd_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Parse valid UUID and normalize to lowercase hyphen form before identity comparison."
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "200": {
+            "description": "Current authorized command snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Command"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMAND_NOT_FOUND",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/command-logs": {
+      "get": {
+        "operationId": "listCommandLogs",
+        "tags": [
+          "commands"
+        ],
+        "summary": "Admin command history",
+        "description": "Created_at [from,to); both absent means24h; max7d; latest first by created_at then cmd_id. Single response snapshot items/total, no cross-page snapshot. Strict query, no repeated/unknown fields or GET body.",
+        "x-roles": [
+          "ADMIN"
+        ],
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+            }
+          },
+          {
+            "name": "device_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "SUCCEEDED",
+                "FAILED",
+                "REJECTED",
+                "UNKNOWN"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9223372036854775807,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "200": {
+            "description": "History page including empty page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandList"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Opaque random token, DB-backed revocation; không JWT/OAuth2."
+      }
+    },
+    "schemas": {
+      "Role": {
+        "type": "string",
+        "enum": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "description": "HOME_USER ↔ Home User; ADMIN ↔ Admin trong SRS."
+      },
+      "User": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "role",
+          "created_at"
+        ]
+      },
+      "UserList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/User"
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "limit",
+          "offset",
+          "total"
+        ]
+      },
+      "LoginRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sau khi bỏ khoảng trắng ở hai đầu, username phải dài 1–64 Unicode code point và không chứa ký tự điều khiển. Tra cứu và kiểm tra trùng dùng strip().casefold(), giữ dấu và không chuẩn hóa NFKC.",
+            "x-post-trim-min-length": 1,
+            "x-post-trim-max-length": 64
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "writeOnly": true,
+            "description": "Password dài 8–128 Unicode code point. Giữ nguyên khoảng trắng và mọi ký tự, không chuẩn hóa, cắt ngắn hoặc bắt buộc tổ hợp ký tự. Backend không trả về hoặc ghi log password hay hash."
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "description": "Trường lạ hoặc thiếu trường bắt buộc trả 422 VALIDATION_ERROR. Response lỗi không chứa giá trị đầu vào."
+      },
+      "LoginResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "minLength": 40,
+            "description": "Opaque token chỉ trả khi đăng nhập thành công. FE giữ token trong bộ nhớ trang và yêu cầu đăng nhập lại khi tải lại trang. Không ghi log token hoặc header Authorization."
+          },
+          "token_type": {
+            "type": "string",
+            "const": "bearer"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$",
+            "description": "Phiên hết hạn tại thời điểm đăng nhập cộng 3600 giây. Khi now >= expires_at, token mất hiệu lực. Thời hạn này cố định qua các request và lần khởi động lại."
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_at",
+          "user"
+        ]
+      },
+      "CreateUserRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Sau khi bỏ khoảng trắng ở hai đầu, username phải dài 1–64 Unicode code point và không chứa ký tự điều khiển. Tra cứu và kiểm tra trùng dùng strip().casefold(), giữ dấu và không chuẩn hóa NFKC.",
+            "x-post-trim-min-length": 1,
+            "x-post-trim-max-length": 64
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "writeOnly": true,
+            "description": "Password dài 8–128 Unicode code point. Giữ nguyên khoảng trắng và mọi ký tự, không chuẩn hóa, cắt ngắn hoặc bắt buộc tổ hợp ký tự. Backend không trả về hoặc ghi log password hay hash."
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "username",
+          "password",
+          "role"
+        ],
+        "description": "Trường lạ hoặc thiếu trường bắt buộc trả 422 VALIDATION_ERROR. Response lỗi không chứa giá trị đầu vào."
+      },
+      "RoleChangeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "description": "Thiếu role, role không hợp lệ hoặc trường lạ trả 422. Gửi role hiện tại trả 200 và giữ nguyên các phiên. Đổi role phải bảo toàn Admin cuối cùng và thu hồi toàn bộ phiên của tài khoản đích trong cùng giao dịch."
+      },
+      "SettingsPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Bản đã đọc, bắt buộc kể cả no-op; stale → 409.",
+            "x-strict-json-integer": true
+          },
+          "automation_mode": {
+            "type": "string",
+            "enum": [
+              "Suggest",
+              "Auto"
+            ]
+          },
+          "temperature_threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 50,
+            "multipleOf": 0.1,
+            "description": "°C; JSON number hữu hạn [0,50], bội chính xác 0.1, không bool/string/null. Xét giá trị token gốc trước float/validation; không round/quantize để chấp nhận. 32.10 = 32.1; 50.00000000000000001, 32.100000000000000000000000000001, ±1e-10000 bị từ chối; 0e-10000 hợp lệ. Raw-HTTP coverage bắt buộc; multipleOf trên float không đủ."
+          },
+          "away_mode": {
+            "type": "boolean"
+          },
+          "confirm_override_enabled": {
+            "type": "boolean"
+          },
+          "max_sensor_age_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "Strict JSON integer; không nhận 30.0, bool, chuỗi số.",
+            "x-strict-json-integer": true
+          },
+          "suggestion_ttl_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "Strict JSON integer; không nhận 60.0, bool, chuỗi số.",
+            "x-strict-json-integer": true
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "minProperties": 2,
+        "description": "Chỉ Admin được cập nhật. Patch áp dụng trong một giao dịch và giữ nguyên các trường bỏ qua. Body phải có expected_version và ít nhất một setting. Null, trường lạ, thiếu trường bắt buộc, body rỗng hoặc chỉ có version trả 422. Version cũ trả 409 trước khi so sánh giá trị. Với version hiện tại và các giá trị không đổi, backend trả 200, giữ nguyên giá trị, metadata, version và trạng thái đồng bộ, không gửi thông báo."
+      },
+      "GatewaySync": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "SYNCED"
+            ],
+            "description": "SYNCED là receipt hiện hành, không phải online/command success."
+          },
+          "desired_gateway_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "acknowledged_gateway_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "last_ack_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "pattern": "Z$"
+          }
+        },
+        "required": [
+          "gateway_id",
+          "status",
+          "desired_gateway_version",
+          "acknowledged_gateway_version",
+          "last_ack_at"
+        ],
+        "description": "Phiên bản đã lưu là cấu hình backend muốn gửi. SYNCED cho biết Gateway đã xác nhận phiên bản đó theo giao thức DRAFT-MOCK. Tích hợp với Gateway thật đang chờ xác nhận."
+      },
+      "SystemSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "automation_mode": {
+            "type": "string",
+            "enum": [
+              "Suggest",
+              "Auto"
+            ]
+          },
+          "temperature_threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 50,
+            "multipleOf": 0.1,
+            "description": "°C; JSON number hữu hạn, không bool/string/null. Không làm tròn 32.15; 32.10 = 32.1."
+          },
+          "away_mode": {
+            "type": "boolean"
+          },
+          "confirm_override_enabled": {
+            "type": "boolean"
+          },
+          "max_sensor_age_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "Strict JSON integer; không nhận 30.0, bool, chuỗi số.",
+            "x-strict-json-integer": true
+          },
+          "suggestion_ttl_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "Strict JSON integer; không nhận 60.0, bool, chuỗi số.",
+            "x-strict-json-integer": true
+          },
+          "settings_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updated_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "gateway_sync": {
+            "$ref": "#/components/schemas/GatewaySync"
+          }
+        },
+        "required": [
+          "automation_mode",
+          "temperature_threshold",
+          "away_mode",
+          "confirm_override_enabled",
+          "max_sensor_age_seconds",
+          "suggestion_ttl_seconds",
+          "settings_version",
+          "updated_by",
+          "updated_at",
+          "gateway_sync"
+        ]
+      },
+      "ValidationIssue": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "required",
+              "invalid_type",
+              "out_of_range",
+              "invalid_precision",
+              "invalid_value",
+              "unknown_field",
+              "empty_patch"
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "code"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "about:blank"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "description": "Request path, không query/secret."
+          },
+          "code": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationIssue"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "request_id"
+        ],
+        "description": "RFC 9457; không echo input, password, hash, Bearer, SQL/trace."
+      },
+      "Connection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ONLINE",
+              "OFFLINE",
+              "UNKNOWN"
+            ]
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "observed_at",
+          "last_seen"
+        ]
+      },
+      "Gateway": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "connection": {
+            "$ref": "#/components/schemas/Connection"
+          }
+        },
+        "required": [
+          "gateway_id",
+          "name",
+          "connection"
+        ]
+      },
+      "Device": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "FAN",
+              "SERVO",
+              "LED"
+            ]
+          },
+          "confirmed_state": {
+            "type": "string",
+            "enum": [
+              "ON",
+              "OFF",
+              "OPEN",
+              "CLOSED",
+              "UNKNOWN"
+            ]
+          },
+          "last_updated": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_command_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manual_override_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_updated_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "SOURCE_APPLIED",
+                  "BACKEND_RECEIVED",
+                  "LEGACY"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "led_alert": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LedAlert"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "device_id",
+          "gateway_id",
+          "name",
+          "type",
+          "confirmed_state",
+          "last_updated",
+          "last_command_id",
+          "manual_override_until",
+          "last_updated_source",
+          "led_alert"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "LED"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "led_alert": {
+                  "$ref": "#/components/schemas/LedAlert"
+                },
+                "confirmed_state": {
+                  "enum": [
+                    "ON",
+                    "OFF",
+                    "UNKNOWN"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "led_alert": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "GatewaysResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Gateway"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "DevicesResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "LatestSensorsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "max_sensor_age_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LatestSensor"
+            }
+          }
+        },
+        "required": [
+          "evaluated_at",
+          "max_sensor_age_seconds",
+          "items"
+        ]
+      },
+      "LatestSensor": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sensor_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "DHT11",
+              "LDR",
+              "REED"
+            ]
+          },
+          "quantities": {
+            "$ref": "#/components/schemas/LatestQuantities"
+          }
+        },
+        "required": [
+          "sensor_id",
+          "gateway_id",
+          "name",
+          "type",
+          "quantities"
+        ]
+      },
+      "LatestQuantities": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "temperature": {
+            "$ref": "#/components/schemas/LatestQuantity"
+          },
+          "humidity": {
+            "$ref": "#/components/schemas/LatestQuantity"
+          },
+          "light": {
+            "$ref": "#/components/schemas/LatestQuantity"
+          },
+          "door_open": {
+            "$ref": "#/components/schemas/LatestQuantity"
+          }
+        },
+        "required": [
+          "temperature",
+          "humidity",
+          "light",
+          "door_open"
+        ]
+      },
+      "LatestQuantity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "Cel",
+              "%",
+              "raw",
+              "state",
+              null
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Source"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "freshness": {
+            "type": "string",
+            "enum": [
+              "FRESH",
+              "STALE",
+              "NO_DATA",
+              "UNKNOWN"
+            ]
+          },
+          "freshness_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "FUTURE_CLOCK_ANOMALY",
+              null
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "MISSING",
+              "INVALID",
+              "UNKNOWN",
+              "NOT_APPLICABLE"
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuantityError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "source",
+          "freshness",
+          "freshness_reason",
+          "quality",
+          "error"
+        ]
+      },
+      "Source": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "measured_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        },
+        "required": [
+          "event_id",
+          "measured_at",
+          "received_at"
+        ]
+      },
+      "QuantityError": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "MISSING",
+              "INVALID"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "MISSING",
+              "NULL_VALUE",
+              "WRONG_TYPE",
+              "NON_FINITE",
+              "OUT_OF_RANGE",
+              "NON_INTEGER"
+            ]
+          }
+        },
+        "required": [
+          "source",
+          "quality",
+          "reason"
+        ]
+      },
+      "SensorLogsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/HistoryQuery"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorEvent"
+            },
+            "maxItems": 1000
+          },
+          "next_continuation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "query",
+          "items",
+          "next_continuation"
+        ]
+      },
+      "HistoryQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "gateway_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sensor_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "gateway_id",
+          "sensor_id",
+          "page_size"
+        ]
+      },
+      "SensorEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "event_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "sensor_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "measured_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "is_replay": {
+            "type": "boolean"
+          },
+          "quality_summary": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "PARTIAL",
+              "ALL_INVALID"
+            ]
+          },
+          "quantities": {
+            "$ref": "#/components/schemas/HistoryQuantities"
+          }
+        },
+        "required": [
+          "gateway_id",
+          "event_id",
+          "sensor_id",
+          "measured_at",
+          "received_at",
+          "is_replay",
+          "quality_summary",
+          "quantities"
+        ]
+      },
+      "HistoryQuantities": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "temperature": {
+            "$ref": "#/components/schemas/HistoryQuantity"
+          },
+          "humidity": {
+            "$ref": "#/components/schemas/HistoryQuantity"
+          },
+          "light": {
+            "$ref": "#/components/schemas/HistoryQuantity"
+          },
+          "door_open": {
+            "$ref": "#/components/schemas/HistoryQuantity"
+          }
+        },
+        "required": [
+          "temperature",
+          "humidity",
+          "light",
+          "door_open"
+        ]
+      },
+      "HistoryQuantity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "Cel",
+              "%",
+              "raw",
+              "state",
+              null
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "MISSING",
+              "INVALID",
+              "NOT_APPLICABLE"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "MISSING",
+                  "NULL_VALUE",
+                  "WRONG_TYPE",
+                  "NON_FINITE",
+                  "OUT_OF_RANGE",
+                  "NON_INTEGER"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "quality",
+          "reason"
+        ]
+      },
+      "CommandRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "client_request_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Hyphenated UUID, case-insensitive hex; normalize lowercase. No whitespace, URN, braces or compact form.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "device_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "requested_state": {
+            "type": "string",
+            "enum": [
+              "ON",
+              "OFF",
+              "OPEN",
+              "CLOSED"
+            ]
+          }
+        },
+        "required": [
+          "client_request_id",
+          "device_id",
+          "requested_state"
+        ]
+      },
+      "Command": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cmd_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "client_request_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gateway_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "device_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+          },
+          "device_sequence": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intent": {
+            "type": "string",
+            "enum": [
+              "TURN_ON_FAN",
+              "TURN_OFF_FAN",
+              "TURN_ON_LIGHT",
+              "TURN_OFF_LIGHT",
+              "OPEN_DOOR",
+              "CLOSE_DOOR"
+            ]
+          },
+          "requested_state": {
+            "type": "string",
+            "enum": [
+              "ON",
+              "OFF",
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "executed_status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED",
+              "REJECTED",
+              "UNKNOWN"
+            ]
+          },
+          "result_version": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "GATEWAY_OFFLINE",
+                  "GATEWAY_UNAVAILABLE",
+                  "DEVICE_BUSY",
+                  "DEVICE_RESULT_UNRESOLVED",
+                  "PRIORITY_BLOCKED",
+                  "COMMAND_NOT_DISPATCHED",
+                  "DEVICE_FAILURE",
+                  "COMMAND_EXPIRED",
+                  "STORAGE_FULL",
+                  "CLOCK_UNTRUSTED",
+                  "ACK_TIMEOUT",
+                  "GATEWAY_DISCONNECTED",
+                  "BACKEND_RESTART",
+                  "TRANSPORT_UNCERTAIN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "command_source": {
+            "type": "string",
+            "enum": [
+              "VOICE",
+              "UI_BUTTON",
+              "HW_BUTTON",
+              "SUGGESTION_CONFIRM",
+              "TEMP_RULE",
+              "RECOMMENDER",
+              "SECURITY",
+              "OFFLINE_RULE"
+            ]
+          },
+          "recognition_source": {
+            "type": "string",
+            "enum": [
+              "AI",
+              "RULE_FALLBACK",
+              "CONTEXT",
+              "NONE"
+            ]
+          },
+          "confidence_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "raw_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suggestion_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "status_as_of": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "accepted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dispatch_started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ack_deadline_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ack_received_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unknown_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "override_at_accept": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "cmd_id",
+          "client_request_id",
+          "user_id",
+          "gateway_id",
+          "device_id",
+          "device_sequence",
+          "intent",
+          "requested_state",
+          "executed_status",
+          "result_version",
+          "error_code",
+          "command_source",
+          "recognition_source",
+          "confidence_score",
+          "raw_text",
+          "suggestion_id",
+          "created_at",
+          "status_as_of",
+          "accepted_at",
+          "dispatch_started_at",
+          "sent_at",
+          "ack_deadline_at",
+          "ack_received_at",
+          "unknown_since",
+          "completed_at",
+          "override_at_accept"
+        ],
+        "description": "DRAFT core DTO. Result version is outcome-only, not an ETag for timestamp metadata. Conditional semantics in http.md/data-model.md. LED alert/display contract remains OPEN.",
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "executed_status": {
+                  "const": "UNKNOWN"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "result_version": {
+                  "const": 2
+                },
+                "unknown_since": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+                },
+                "completed_at": {
+                  "type": "null"
+                },
+                "accepted_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+                },
+                "dispatch_started_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "executed_status": {
+                  "const": "PENDING"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "result_version": {
+                  "const": 1
+                },
+                "completed_at": {
+                  "type": "null"
+                },
+                "accepted_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "executed_status": {
+                  "enum": [
+                    "SUCCEEDED",
+                    "FAILED"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "result_version": {
+                  "const": 3
+                },
+                "completed_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+                },
+                "accepted_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+                },
+                "ack_received_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "CommandList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/Command"
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          }
+        },
+        "required": [
+          "items",
+          "limit",
+          "offset",
+          "total"
+        ]
+      },
+      "CommandProblem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "about:blank"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "const": 409,
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "description": "Request path, không query/secret."
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "REQUEST_ID_CONFLICT",
+              "GATEWAY_OFFLINE",
+              "GATEWAY_UNAVAILABLE",
+              "DEVICE_BUSY",
+              "DEVICE_RESULT_UNRESOLVED",
+              "PRIORITY_BLOCKED",
+              "COMMAND_NOT_DISPATCHED",
+              "COMMAND_EXPIRED",
+              "STORAGE_FULL",
+              "CLOCK_UNTRUSTED"
+            ]
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationIssue"
+            }
+          },
+          "cmd_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "request_id",
+          "cmd_id"
+        ],
+        "description": "Command-specific 409 only. cmd_id required; null for REQUEST_ID_CONFLICT, persisted rejected command UUID otherwise. No arbitrary payload echo.",
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "REQUEST_ID_CONFLICT"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "cmd_id": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "cmd_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "LedAlert": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "UNKNOWN"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "DISCONNECT",
+                "SECURITY"
+              ]
+            },
+            "uniqueItems": true,
+            "maxItems": 2
+          },
+          "source_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "reasons",
+          "source_revision",
+          "observed_at",
+          "valid_until"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "const": "UNKNOWN"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "source_revision": {
+                  "type": "null"
+                },
+                "observed_at": {
+                  "type": "null"
+                },
+                "valid_until": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "enum": [
+                    "ACTIVE",
+                    "INACTIVE"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "source_revision": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9223372036854775807
+                },
+                "observed_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+                },
+                "valid_until": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "const": "ACTIVE"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reasons": {
+                  "minItems": 1
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "reasons": {
+                  "maxItems": 0
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "JSON sai cú pháp.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "BadRequest",
+              "status": 400,
+              "detail": "JSON sai cú pháp.",
+              "instance": "/api/v1/system-settings",
+              "code": "INVALID_JSON",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Sau kiểm tra hạn mức, phiên thiếu, sai, hết hạn hoặc đã thu hồi trả 401 SESSION_INVALID với WWW-Authenticate: Bearer, kể cả khi logout. Sai thông tin đăng nhập trả INVALID_CREDENTIALS.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Unauthorized",
+              "status": 401,
+              "detail": "Thiếu/sai/hết hạn/revoked session; login dùng INVALID_CREDENTIALS.",
+              "instance": "/api/v1/system-settings",
+              "code": "SESSION_INVALID",
+              "request_id": "example-request-id"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string",
+              "const": "Bearer"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Vai trò không được phép.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Forbidden",
+              "status": 403,
+              "detail": "Vai trò không được phép.",
+              "instance": "/api/v1/system-settings",
+              "code": "FORBIDDEN",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Không tìm thấy user đích.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "NotFound",
+              "status": 404,
+              "detail": "Không tìm thấy user đích.",
+              "instance": "/api/v1/system-settings",
+              "code": "USER_NOT_FOUND",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Xung đột nghiệp vụ; mã theo operation.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "Xung đột nghiệp vụ; mã theo operation.",
+              "instance": "/api/v1/system-settings",
+              "code": "SETTINGS_VERSION_CONFLICT",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "Validation": {
+        "description": "422 VALIDATION_ERROR khi sai kiểu, miền giá trị, độ chính xác, có trường lạ, thiếu trường bắt buộc hoặc PATCH rỗng hay chỉ có expected_version. Backend kiểm tra token số gốc trong JSON, không trả lại giá trị đầu vào và không áp dụng một phần thay đổi.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Validation",
+              "status": 422,
+              "detail": "Payload/query sai kiểu, thiếu trường hoặc ngoài miền.",
+              "instance": "/api/v1/system-settings",
+              "code": "VALIDATION_ERROR",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Vượt bất kỳ hạn mức áp dụng nào trả 429 RATE_LIMITED. Request bị chặn không tiêu hao ngân sách, kéo dài thời gian chặn hoặc thay đổi dữ liệu nghiệp vụ. Retry-After bắt buộc, tính bằng số giây làm tròn lên đến khi tất cả hạn mức áp dụng đều có chỗ nếu không có request mới. Kiểm tra hạn mức IP và login trước xác thực, hạn mức user trước kiểm tra quyền và dữ liệu đầu vào.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "status": {
+                      "const": 429
+                    },
+                    "code": {
+                      "const": "RATE_LIMITED"
+                    }
+                  }
+                }
+              ]
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "RateLimited",
+              "status": 429,
+              "detail": "Request vượt ngân sách áp dụng; gửi yêu cầu mới sau thời gian Retry-After.",
+              "instance": "/api/v1/system-settings",
+              "code": "RATE_LIMITED",
+              "request_id": "example-request-id"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": true,
+            "description": "Bắt buộc: delay-seconds nguyên >=1; ceil(max thời gian chờ ngân sách áp dụng), không auto replay."
+          },
+          "Cache-Control": {
+            "required": true,
+            "description": "Client và proxy không được cache phản hồi giới hạn.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "ABUSE_CONTROL_UNAVAILABLE khi bộ đếm lỗi, yêu cầu dừng trước xử lý nghiệp vụ. SETUP_REQUIRED khi DB mới chưa bootstrap. DATA_INTEGRITY_ERROR khi dữ liệu khởi tạo thiếu, hỏng hoặc bootstrap dở dang. Backend không tự seed, reset hoặc sửa dữ liệu. CONFIGURATION_ERROR khi cấu hình môi trường không hợp lệ. STORAGE_UNAVAILABLE khi DB không khả dụng hoặc hết số lần thử lại.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "properties": {
+                    "status": {
+                      "const": 503
+                    },
+                    "code": {
+                      "enum": [
+                        "ABUSE_CONTROL_UNAVAILABLE",
+                        "SETUP_REQUIRED",
+                        "DATA_INTEGRITY_ERROR",
+                        "CONFIGURATION_ERROR",
+                        "STORAGE_UNAVAILABLE"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Unavailable",
+              "status": 503,
+              "detail": "Database không khả dụng; không thay dữ liệu bằng mặc định.",
+              "instance": "/api/v1/system-settings",
+              "code": "STORAGE_UNAVAILABLE",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      },
+      "Internal": {
+        "description": "Lỗi không dự kiến, không lộ nội bộ.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Internal",
+              "status": 500,
+              "detail": "Lỗi không dự kiến, không lộ nội bộ.",
+              "instance": "/api/v1/system-settings",
+              "code": "INTERNAL_ERROR",
+              "request_id": "example-request-id"
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-contract-status": "draft-requires-FE-review",
+  "x-strict-validation-note": "JSON Schema integer không phân biệt lexical 30/30.0. Trường x-strict-json-integer cần HTTP tests, schema-only validation không đủ.",
+  "x-abuse-protection": {
+    "scope": "All documented operations share the existing budgets. Dashboard operations use global and reads.",
+    "policy_reference": "x-abuse-policy"
+  },
+  "x-abuse-policy": {
+    "window_seconds": 60,
+    "window_kind": "sliding",
+    "topology": "one worker; in-memory atomic admission",
+    "budgets": {
+      "global": {
+        "key": "trusted client IP",
+        "limit": 300
+      },
+      "login": {
+        "key": "trusted client IP",
+        "limit": 10
+      },
+      "reads": {
+        "key": "user_id",
+        "limit": 120
+      },
+      "writes": {
+        "key": "user_id",
+        "limit": 20
+      }
+    },
+    "order": [
+      "IP/login precheck without debit",
+      "authentication outside counter lock",
+      "atomic recheck and commit all applicable budgets, including IP-only admission before returning invalid-session errors",
+      "RBAC",
+      "payload/path/query validation and business"
+    ],
+    "blocked": "429 RATE_LIMITED; mandatory Retry-After ceil seconds until all currently applicable budgets have room absent new traffic; no budget debit or block extension; no business side effects",
+    "admitted_failures": "Count applicable budgets even if subsequent authorization, validation or business processing fails. Invalid authentication counts IP/login; no user budget without a valid identity.",
+    "restart": "Restarting the worker resets the in-memory counters and immediately restores the full budgets, even within the same 60-second window. Settings and sessions persist.",
+    "unavailable": "503 ABUSE_CONTROL_UNAVAILABLE, fail closed",
+    "client": "No automatic replay or cache of blocked requests; independent of FE debounce; never auto-change expected_version",
+    "ip_source": "Connection peer after trusted-proxy handling; never trust forwarded IP headers from untrusted clients"
+  },
+  "x-feature-status": "DRAFT-DESIGN-COMPLETE-REVIEW-PENDING",
+  "x-baseline-sha256": "bed136d2643a110ae2eb97c59fc686f699472a5bdff99080a6b9fc8e227390c3",
+  "x-source-baseline": "src/backend/contracts/openapi.json 0.5.0-draft; FE review pending",
+  "x-open-decisions": [
+    "FE/HW review exact draft; PROP-C06/07 and HW capability evidence pending"
+  ],
+  "x-baseline-delta": {
+    "added_operations": [
+      "createCommand",
+      "getCommand",
+      "listCommandLogs"
+    ],
+    "changed_existing_schemas": {
+      "Device": "Add required nullable last_updated_source and required type-specific led_alert; confirmed_state enum unchanged, historical meaning retained."
+    }
+  }
+}

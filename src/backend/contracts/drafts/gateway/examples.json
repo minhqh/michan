@@ -1,0 +1,305 @@
+{
+  "status": "DRAFT-MOCK",
+  "note": "Synthetic credential is invalid for production use; fixture timestamps require controlled clock or replacement by simulator current UTC. Schema validity is not ingestion/identity/commit evidence.",
+  "examples": [
+    {
+      "name": "synthetic-auth-only-never-provision-this-key",
+      "schema_def": "handshake",
+      "direction": "G->BE handshake",
+      "value": {
+        "path": "/ws/v1/gateway",
+        "subprotocol": "michan.gateway.v1",
+        "authorization": "Bearer AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      }
+    },
+    {
+      "name": "auth-denied",
+      "schema_def": "handshakeDenial",
+      "direction": "BE->G HTTP401",
+      "value": {
+        "schema_version": 1,
+        "error": {
+          "code": "GATEWAY_AUTH_FAILED"
+        }
+      }
+    },
+    {
+      "name": "ready",
+      "schema_def": "connectionReady",
+      "direction": "BE->G",
+      "value": {
+        "type": "connection.ready",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "server_time": "2026-11-14T03:00:00Z"
+      }
+    },
+    {
+      "name": "heartbeat-challenge",
+      "schema_def": "heartbeatRequest",
+      "direction": "BE->G",
+      "value": {
+        "type": "heartbeat.request",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "heartbeat_id": "0123456789abcdef0123456789abcdef"
+      }
+    },
+    {
+      "name": "heartbeat-reply",
+      "schema_def": "heartbeatResponse",
+      "direction": "G->BE",
+      "value": {
+        "type": "heartbeat.response",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "heartbeat_id": "0123456789abcdef0123456789abcdef"
+      }
+    },
+    {
+      "name": "live-valid",
+      "schema_def": "telemetryEvent",
+      "direction": "G->BE",
+      "value": {
+        "type": "telemetry.event",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "event_id": "evt-0001",
+        "sensor_id": "dht-01",
+        "measured_at": "2026-11-14T03:00:00Z",
+        "is_replay": false,
+        "measurements": {
+          "temperature": 25.1,
+          "humidity": 60
+        }
+      }
+    },
+    {
+      "name": "replay-same-identity",
+      "schema_def": "telemetryEvent",
+      "direction": "G->BE",
+      "value": {
+        "type": "telemetry.event",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "event_id": "evt-0001",
+        "sensor_id": "dht-01",
+        "measured_at": "2026-11-14T03:00:00Z",
+        "is_replay": true,
+        "measurements": {
+          "temperature": 25.1,
+          "humidity": 60
+        }
+      }
+    },
+    {
+      "name": "valid-envelope-all-invalid",
+      "schema_def": "telemetryEvent",
+      "direction": "G->BE",
+      "value": {
+        "type": "telemetry.event",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "event_id": "evt-invalid",
+        "sensor_id": "dht-01",
+        "measured_at": "2026-11-14T03:00:00Z",
+        "is_replay": false,
+        "measurements": {
+          "temperature": -999,
+          "humidity": null
+        }
+      }
+    },
+    {
+      "name": "committed",
+      "schema_def": "telemetryResult",
+      "direction": "BE->G",
+      "value": {
+        "type": "telemetry.result",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "event_id": "evt-0001",
+        "disposition": "ACCEPTED",
+        "event": {
+          "gateway_id": "gateway-01",
+          "event_id": "evt-0001",
+          "sensor_id": "dht-01",
+          "measured_at": "2026-11-14T03:00:00Z",
+          "is_replay": false,
+          "received_at": "2026-11-14T03:00:00.100000Z",
+          "quality_summary": "VALID"
+        },
+        "issues": []
+      }
+    },
+    {
+      "name": "duplicate-original-metadata",
+      "schema_def": "telemetryResult",
+      "direction": "BE->G",
+      "value": {
+        "type": "telemetry.result",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "event_id": "evt-0001",
+        "disposition": "DUPLICATE",
+        "event": {
+          "gateway_id": "gateway-01",
+          "event_id": "evt-0001",
+          "sensor_id": "dht-01",
+          "measured_at": "2026-11-14T03:00:00Z",
+          "is_replay": false,
+          "received_at": "2026-11-14T03:00:00.100000Z",
+          "quality_summary": "VALID"
+        }
+      }
+    },
+    {
+      "name": "all-invalid-still-committed",
+      "schema_def": "telemetryResult",
+      "direction": "BE->G",
+      "value": {
+        "type": "telemetry.result",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "event_id": "evt-invalid",
+        "disposition": "ACCEPTED",
+        "event": {
+          "gateway_id": "gateway-01",
+          "event_id": "evt-invalid",
+          "sensor_id": "dht-01",
+          "measured_at": "2026-11-14T03:00:00Z",
+          "is_replay": false,
+          "received_at": "2026-11-14T03:00:00.100000Z",
+          "quality_summary": "ALL_INVALID"
+        },
+        "issues": [
+          {
+            "path": "measurements.temperature",
+            "reason": "OUT_OF_RANGE"
+          },
+          {
+            "path": "measurements.humidity",
+            "reason": "NULL_VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "conflict-no-overwrite",
+      "schema_def": "telemetryResult",
+      "direction": "BE->G",
+      "value": {
+        "type": "telemetry.result",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "event_id": "evt-0001",
+        "disposition": "EVENT_ID_CONFLICT",
+        "attempt_id": "00000000-0000-4000-8000-000000000001",
+        "received_at": "2026-11-14T03:00:00.100000Z",
+        "issues": [
+          {
+            "path": "measurements.temperature",
+            "reason": "CONTENT_DIFFERS"
+          }
+        ]
+      }
+    },
+    {
+      "name": "storage_unavailable",
+      "schema_def": "telemetryResult",
+      "direction": "BE->G",
+      "value": {
+        "type": "telemetry.result",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "event_id": "evt-0001",
+        "disposition": "STORAGE_UNAVAILABLE",
+        "retry_after_seconds": 10
+      }
+    },
+    {
+      "name": "rate_limited",
+      "schema_def": "telemetryResult",
+      "direction": "BE->G",
+      "value": {
+        "type": "telemetry.result",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "event_id": "evt-0001",
+        "disposition": "RATE_LIMITED",
+        "retry_after_seconds": 10
+      }
+    },
+    {
+      "name": "backpressure",
+      "schema_def": "telemetryResult",
+      "direction": "BE->G",
+      "value": {
+        "type": "telemetry.result",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "event_id": "evt-0001",
+        "disposition": "BACKPRESSURE",
+        "retry_after_seconds": 10
+      }
+    },
+    {
+      "name": "pause-until-setup",
+      "schema_def": "telemetryResult",
+      "direction": "BE->G",
+      "value": {
+        "type": "telemetry.result",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "event_id": "evt-0001",
+        "disposition": "SETUP_REQUIRED"
+      }
+    },
+    {
+      "name": "latest-projection",
+      "schema_def": "settingsSnapshot",
+      "direction": "BE->G",
+      "value": {
+        "type": "settings.snapshot",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "config_version": 3,
+        "settings": {
+          "automation_mode": "Auto",
+          "temperature_threshold": 30.5
+        }
+      }
+    },
+    {
+      "name": "after-durable-config-save",
+      "schema_def": "settingsApplied",
+      "direction": "G->BE",
+      "value": {
+        "type": "settings.applied",
+        "schema_version": 1,
+        "gateway_id": "gateway-01",
+        "config_version": 3
+      }
+    },
+    {
+      "name": "uncorrelated-error-never-ack-event",
+      "schema_def": "protocolError",
+      "direction": "BE->G",
+      "value": {
+        "type": "protocol.error",
+        "schema_version": 1,
+        "code": "INVALID_ENVELOPE"
+      }
+    },
+    {
+      "name": "stale-receipt",
+      "schema_def": "protocolError",
+      "direction": "BE->G",
+      "value": {
+        "type": "protocol.error",
+        "schema_version": 1,
+        "code": "SETTINGS_STALE"
+      }
+    }
+  ]
+}

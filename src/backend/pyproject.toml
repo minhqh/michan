@@ -10,6 +10,7 @@ dependencies = [
   "fastapi>=0.115,<1", "pydantic>=2,<3", "pydantic-settings>=2,<3",
   "sqlalchemy>=2.0,<2.1", "alembic>=1.16,<2", "psycopg[binary]>=3,<4",
   "httpx>=0.28,<1", "pwdlib[argon2]>=0.2,<1", "uvicorn>=0.34,<1", "websockets>=15,<17",
+  "tzdata>=2025.1",
 ]
 
 [project.optional-dependencies]

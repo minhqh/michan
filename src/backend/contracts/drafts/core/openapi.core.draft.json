@@ -3,7 +3,7 @@
   "info": {
     "title": "Mi-chan backend HTTP API",
     "version": "0.7.0-core-draft",
-    "description": "005?008 integration candidate. Four additional HTTP operations; 004 baseline retained. New DTO schema snapshot is implementation-derived, not independent acceptance evidence. FE/HW/AI review pending. Recommender schedule/history deferred by approved scope."
+    "description": "Backend integration candidate: 19 HTTP operations; shared baseline retains 12. Recommendation push, future schedules and group confirmations implemented. DTO snapshot is implementation-derived; FE/HW/AI review and promotion remain pending."
   },
   "servers": [
     {
@@ -6681,21 +6681,35 @@
             "title": "Source"
           },
           "device_id": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1,
-            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Device Id"
           },
           "intent": {
-            "type": "string",
-            "enum": [
-              "TURN_ON_FAN",
-              "TURN_OFF_FAN",
-              "TURN_ON_LIGHT",
-              "TURN_OFF_LIGHT",
-              "OPEN_DOOR",
-              "CLOSE_DOOR"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "TURN_ON_FAN",
+                  "TURN_OFF_FAN",
+                  "TURN_ON_LIGHT",
+                  "TURN_OFF_LIGHT",
+                  "OPEN_DOOR",
+                  "CLOSE_DOOR"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Intent"
           },
@@ -6773,6 +6787,23 @@
               }
             ],
             "title": "Reason"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recommendation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionCommand"
+            },
+            "type": "array",
+            "title": "Commands"
           }
         },
         "additionalProperties": false,
@@ -6791,7 +6822,8 @@
           "cmd_id",
           "reason"
         ],
-        "title": "SuggestionDTO"
+        "title": "SuggestionDTO",
+        "description": "Public proposal state, expiration, decision actor and command linkage."
       },
       "SuggestionList": {
         "properties": {
@@ -6828,7 +6860,8 @@
           "limit",
           "offset"
         ],
-        "title": "SuggestionList"
+        "title": "SuggestionList",
+        "description": "Status-filtered suggestion page with total count and pagination bounds."
       },
       "UserResponse": {
         "properties": {
@@ -6903,6 +6936,232 @@
           "environment"
         ],
         "title": "VoiceEnvironmentResult"
+      },
+      "Action": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Id"
+          },
+          "intent": {
+            "type": "string",
+            "enum": [
+              "TURN_ON_FAN",
+              "TURN_OFF_FAN",
+              "TURN_ON_LIGHT",
+              "TURN_OFF_LIGHT",
+              "OPEN_DOOR",
+              "CLOSE_DOOR"
+            ],
+            "title": "Intent"
+          },
+          "action_key": {
+            "type": "string",
+            "maxLength": 180,
+            "title": "Action Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device_id",
+          "intent",
+          "action_key"
+        ],
+        "title": "Action",
+        "description": "One catalog action; the action key must describe the same target."
+      },
+      "Schedule": {
+        "properties": {
+          "hour": {
+            "type": "integer",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Hour"
+          },
+          "suggested_minute": {
+            "type": "integer",
+            "maximum": 59.0,
+            "minimum": 0.0,
+            "title": "Suggested Minute"
+          },
+          "suggested_time": {
+            "type": "string",
+            "title": "Suggested Time"
+          },
+          "day_scope": {
+            "type": "string",
+            "enum": [
+              "ALL_DAYS",
+              "WEEKDAYS",
+              "WEEKENDS"
+            ],
+            "title": "Day Scope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hour",
+          "suggested_minute",
+          "suggested_time",
+          "day_scope"
+        ],
+        "title": "Schedule",
+        "description": "Local wall time interpreted only in Asia/Ho_Chi_Minh."
+      },
+      "Recommendation": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Rank"
+          },
+          "recommendation_id": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Recommendation Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "TIME_AUTOMATION",
+              "ACTION_SCENARIO"
+            ],
+            "title": "Type"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "TURN_ON_FAN",
+                  "TURN_OFF_FAN",
+                  "TURN_ON_LIGHT",
+                  "TURN_OFF_LIGHT",
+                  "OPEN_DOOR",
+                  "CLOSE_DOOR"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intent"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/Action"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Actions"
+          },
+          "score": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Score"
+          },
+          "score_metric": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Score Metric"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Schedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signal_sources": {
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Signal Sources"
+          },
+          "support_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Support Count"
+          },
+          "requires_confirmation": {
+            "type": "boolean",
+            "title": "Requires Confirmation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rank",
+          "recommendation_id",
+          "type",
+          "actions",
+          "score",
+          "score_metric",
+          "reason",
+          "signal_sources",
+          "support_count",
+          "requires_confirmation"
+        ],
+        "title": "Recommendation",
+        "description": "A scheduled single action or an unordered group requiring confirmation."
+      },
+      "SuggestionCommand": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])",
+            "title": "Device Id"
+          },
+          "cmd_id": {
+            "type": "string",
+            "title": "Cmd Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device_id",
+          "cmd_id"
+        ],
+        "title": "SuggestionCommand",
+        "description": "One action's admitted command identity within a confirmed group."
       }
     },
     "responses": {

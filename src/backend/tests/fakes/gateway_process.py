@@ -168,6 +168,9 @@ def main():
                 clock.fixed_mono = time.monotonic_ns()
             elif action == "snapshot":
                 result["connection"] = app.state.dashboard.connections.snapshot("test-gateway")
+            elif action == "recommendation":
+                from michan_backend.recommender.contract import RecommendResponse
+                app.state.recommender.accept(RecommendResponse.model_validate(command["payload"]))
             elif action == "command_capacity":
                 if command["mode"] == "fill":
                     while app.state.commands.capacity.acquire(blocking=False):

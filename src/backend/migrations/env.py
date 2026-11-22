@@ -13,6 +13,7 @@ from michan_backend.dashboard import (
 from michan_backend.identity import (
     models as identity_models,  # noqa: F401 - Register identity tables in Base.metadata.
 )
+from michan_backend.recommender import models as recommender_models  # noqa: F401
 from michan_backend.system_settings import (
     models as settings_models,  # noqa: F401 - Register settings tables in Base.metadata.
 )

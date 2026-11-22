@@ -81,7 +81,7 @@ class ExecutionService:
             device = session.get(DashboardDevice, command.device_id)
             control = session.get(DeviceControl, command.device_id)
             reason = self.unavailable(session, device, control, connection)
-            if command.command_source in {"TEMP_RULE", "RECOMMENDER"}:
+            if command.approval_mode == "AUTOMATIC":
                 if self.auto_blocked(session, command.device_id):
                     reason = "PRIORITY_BLOCKED"
 
@@ -121,7 +121,12 @@ class ExecutionService:
                 "original_connection_id": connection.wire_id,
             }
             if connection.version == 3:
-                payload["command_source"] = command.command_source
+                # v3 source is an execution class. Keep origin in the durable
+                # command log; a confirmed AI command must retain Manual priority.
+                payload["command_source"] = (
+                    "SUGGESTION_CONFIRM" if command.approval_mode == "CONFIRMED"
+                    else command.command_source
+                )
 
             encoded = encode(payload)
             dispatch.phase = "MAY_HAVE_SENT"

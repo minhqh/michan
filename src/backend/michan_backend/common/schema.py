@@ -6,8 +6,9 @@ from sqlalchemy.orm import Session
 from .db import DataIntegrityError
 from .errors import Problem
 
-SCHEMA_HEAD = "0004_core_flows"
+SCHEMA_HEAD = "0005_recommender"
 REQUIRED_TABLES = {
+    "recommendation_rules",
     "voice_requests",
     "suggestions",
     "alerts",

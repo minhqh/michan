@@ -1,12 +1,108 @@
 \chapter{Giới thiệu đề tài và Tổ chức dự án}
 
-\section{Mục tiêu và lý do chọn đề tài}
-% Trình bày lý do thực tiễn và mục tiêu tổng quát của dự án Mi-chan.
 
-\section{Phân tích chức năng và Tác nhân}
-% Vẽ biểu đồ Use-case, mô tả chi tiết các tác nhân (User, System, AI) và các chức năng chính.
-% (Phần này quyết định 20% điểm Giới thiệu đề tài + ABET LO1).
+\section{Đặt vấn đề và Mục tiêu dự án}
+\subsection{Bối cảnh và bài toán}
+Trong xu hướng phát triển của Internet vạn vật (IoT) và Trí tuệ nhân tạo (AI), các hệ thống nhà thông minh (Smart Home) ngày càng phổ biến nhờ khả năng tự động hóa vận hành, giám sát môi trường và nâng cao an ninh không gian sống. Tuy nhiên, phần lớn các mô hình nhà thông minh cơ bản hiện nay vẫn phụ thuộc vào thao tác bật/tắt thủ công trên từng công tắc hoặc ứng dụng rời rạc, thiếu khả năng tương tác tự nhiên bằng tiếng Việt, đồng thời dễ xảy ra mất đồng bộ trạng thái hoặc gián đoạn vận hành khi đường truyền mạng không ổn định.
 
-\section{Phân công công việc}
-% Kẻ bảng phân công chi tiết (Tên thành viên, Nhiệm vụ cụ thể, Tỷ lệ hoàn thành).
-% (Phần này quyết định 10% điểm Phân công + ABET LO3).
+Xuất phát từ bài toán trên, nhóm thực hiện đề tài \textbf{``Trợ lý ảo Mi-chan -- Hệ thống Nhà thông minh''} trong khuôn khổ môn học Đồ án Đa ngành (CO3087). Dự án hướng tới xây dựng một hệ thống khép kín từ phần cứng biên đến ứng dụng Web, cho phép giám sát thông số môi trường theo thời gian thực, điều khiển thiết bị bằng cả giao diện trực quan lẫn giọng nói tiếng Việt tự nhiên, đồng thời đảm bảo độ tin cậy vận hành thông qua cơ chế xác nhận thực thi tại phần cứng và vận hành dự phòng khi mất kết nối mạng.
+
+\subsection{Mục tiêu và Phạm vi hệ thống}
+Hệ thống Mi-chan được xây dựng theo kiến trúc phân tầng gồm 4 thành phần chính (minh họa tại Hình~\ref{figures:arch-overview}):
+\begin{itemize}
+    \item \textbf{Thiết bị thực tế -- Lớp Biên (Real Device / Edge):} Mạch điều khiển trung tâm Yolo:Bit kết hợp bộ thiết bị Yolo:Home Kit thu thập dữ liệu cảm biến (nhiệt độ, độ ẩm, ánh sáng, trạng thái cửa) và trực tiếp điều khiển các cơ cấu chấp hành (quạt, chốt cửa servo, đèn LED RGB, màn hình LCD 16x2 và loa buzzer), đồng thời hỗ trợ tương tác vật lý hai chiều với người dùng.
+    \item \textbf{Trạm trung chuyển cục bộ (Hardware Gateway / Local):} Dịch vụ Python chạy tại máy trạm/Raspberry Pi, đóng vai trò cầu nối giữa giao tiếp Serial UART với mạch phần cứng và kênh WebSocket thời gian thực với máy chủ Backend, tích hợp cơ sở dữ liệu biên SQLite lưu vết bền vững.
+    \item \textbf{Hạ tầng Máy chủ và Trí tuệ nhân tạo (Cloud Infrastructure):} Gồm máy chủ điều phối trung tâm (Backend), cơ sở dữ liệu lưu trữ lịch sử -- trạng thái (Database) và dịch vụ AI độc lập (Core AI) xử lý ngôn ngữ tự nhiên tiếng Việt để phân loại ý định câu lệnh.
+    \item \textbf{Ứng dụng Giao diện người dùng (Frontend):} Ứng dụng Web Dashboard hiển thị thông số thời gian thực, biểu đồ lịch sử, cảnh báo/gợi ý và tích hợp thu âm giọng nói -- phản hồi âm thanh hai chiều với người dùng.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/arch-overview.png}
+    \caption{Kiến trúc tổng quan và luồng tương tác của hệ thống Mi-chan}
+    \label{fig:arch-overview}
+\end{figure}
+
+\section{Phạm vi hệ thống và hiện thực các Module}
+Để đáp ứng đầy đủ tiêu chí đánh giá của môn học Đồ án Đa ngành, toàn bộ chức năng cốt lõi của hệ thống Mi-chan được tổ chức tương ứng với 5 module bắt buộc và 1 tính năng đặc trưng chuyên sâu về Trí tuệ nhân tạo (AI), trình bày chi tiết tại Bảng~\ref{tab:module-mapping}.
+{\renewcommand{\arraystretch}{1.25}
+\begin{xltabular}{\textwidth}{|>{\bfseries}L{2.5cm}|L{3.5cm}|Y|}
+    \caption{Ánh xạ chức năng hệ thống Mi-chan theo 5 Module môn học và Tính năng đặc trưng}
+    \label{tab:module-mapping} \\
+    \hline
+    \textbf{Hạng mục} & \textbf{Yêu cầu môn học} & \textbf{Hiện thực trong hệ thống Mi-chan} \\
+    \hline
+    \endfirsthead
+
+    \multicolumn{3}{c}{\textit{(Tiếp theo Bảng~\ref{tab:module-mapping})}} \\
+    \hline
+    \textbf{Hạng mục} & \textbf{Yêu cầu môn học} & \textbf{Hiện thực trong hệ thống Mi-chan} \\
+    \hline
+    \endhead
+
+    \hline
+    \endfoot
+
+    \hline
+    Module 1 & Kết nối thiết bị đầu vào (tối thiểu 2 cảm biến) &
+    Tích hợp 3 kênh cảm biến trên Yolo:Home Kit: cảm biến nhiệt độ -- độ ẩm DHT20/DHT11 (\texttt{dht-01}), cảm biến ánh sáng quang trở LDR (\texttt{ldr-01}) và cảm biến siêu âm đo khoảng cách mô phỏng trạng thái cửa (\texttt{reed-01}). \\
+    \hline
+    Module 2 & Kiểm tra dữ liệu đầu vào vượt ngưỡng cho phép &
+    Rule Engine tại Backend và cơ chế dự phòng tại biên liên tục đối chiếu nhiệt độ với ngưỡng cấu hình (mặc định $32^\circ\text{C}$), kiểm tra trạng thái mở cửa khi bật chế độ Vắng nhà (\texttt{away\_mode}), và lọc giá trị lỗi cảm biến (\texttt{-999}, quá hạn). \\
+    \hline
+    Module 3 & Kết nối thiết bị đầu ra (tối thiểu 2 thiết bị chấp hành) &
+    Điều khiển 5 ngoại vi đầu ra: quạt mini điều tốc PWM (\texttt{fan-01}), động cơ RC Servo SG90 đóng/mở chốt cửa (\texttt{servo-01}), chuỗi 4 đèn LED RGB NeoPixel (\texttt{led-01}), màn hình LCD 16x2 hiển thị tại chỗ và loa Buzzer báo động (\texttt{alarm.desired}). \\
+    \hline
+    Module 4 & Ghi nhận hoạt động thiết bị và lưu vết lịch sử &
+    Lưu trữ tập trung lịch sử dữ liệu cảm biến (\texttt{sensor\_logs}), nhật ký toàn bộ lệnh điều khiển từ giao diện/giọng nói/tự động kèm bằng chứng xác nhận phần cứng (\texttt{command\_evidence}) và sổ cái bền vững SQLite tại Gateway; hỗ trợ tra cứu và xuất dữ liệu trên giao diện Web. \\
+    \hline
+    Module 5 & Ứng dụng Web/Mobile giám sát và điều khiển &
+    Web Dashboard xây dựng trên React gồm các màn hình: Tổng quan thời gian thực, Điều khiển thiết bị, Trợ lý giọng nói (Web Speech API + TTS), Cảnh báo \& Gợi ý, Lịch sử cảm biến, Nhật ký lệnh và Cài đặt hệ thống. \\
+    \hline
+    Tính năng đặc trưng (AI) & Áp dụng Học máy có đánh giá và phân tích thực nghiệm &
+    Xây dựng dịch vụ NLP tiếng Việt độc lập (Underthesea + TF-IDF + Logistic Regression / Calibrated Linear SVM) phân loại 8 ý định điều khiển từ tập dữ liệu tự thu thập, có ngưỡng từ chối độ tin cậy thấp ($< 0.6$) cùng bộ thí nghiệm đánh giá Accuracy, Precision, Recall, F1-score và Confusion Matrix. \\
+    \hline
+\end{xltabular}}
+
+\section{Yêu cầu hệ thống}
+\subsection{Yêu cầu chức năng (Functional Requirements)}
+
+\textbf{Khía cạnh IoT và Trạm trung chuyển (Edge \& Gateway):}
+\begin{itemize}
+    \item \textbf{FR-IoT-01 (Thu thập cảm biến định kỳ và theo sự kiện):} Vi điều khiển đọc giá trị nhiệt độ, độ ẩm, cường độ ánh sáng và khoảng cách cửa định kỳ mỗi $2.0\text{ s}$; riêng sự kiện thay đổi trạng thái đóng/mở cửa được gửi tức thời lên Gateway sau khi qua bộ lọc trễ (hysteresis) và chống dội (debounce).
+    \item \textbf{FR-IoT-02 (Điều khiển thiết bị có xác nhận phần cứng):} Nhận lệnh điều khiển quạt, chốt cửa servo, đèn LED và còi báo động từ Gateway; chỉ gửi gói xác nhận (\texttt{ACK}) sau khi lệnh phần cứng thực thi hoàn tất.
+    \item \textbf{FR-IoT-03 (Hiển thị tại chỗ và cảnh báo ưu tiên):} Cập nhật thông số môi trường và trạng thái thiết bị trên màn hình LCD 16x2; tự động phân xử mức ưu tiên đèn LED RGB khi có cảnh báo an ninh (\texttt{SECURITY}) hoặc mất kết nối (\texttt{DISCONNECT}).
+    \item \textbf{FR-IoT-04 (Vận hành dự phòng khi mất mạng):} Khi mất kết nối WebSocket với Backend, Gateway lưu đệm dữ liệu cảm biến vào bộ nhớ bền vững SQLite (tối đa 5.000 mẫu) để đồng bộ lại khi có mạng, đồng thời firmware kích hoạt luật tự động dự phòng tại chỗ (ví dụ tự bật quạt khi vượt ngưỡng nhiệt độ an toàn).
+\end{itemize}
+
+\textbf{Khía cạnh Máy chủ, AI và Ứng dụng Web (Server, AI \& Web):}
+\begin{itemize}
+    \item \textbf{FR-APP-01 (Xác thực và phân quyền):} Hỗ trợ đăng nhập, duy trì phiên làm việc và phân quyền thao tác giữa Người dùng gia đình (\texttt{HOME\_USER}) và Quản trị viên (\texttt{ADMIN}).
+    \item \textbf{FR-APP-02 (Giám sát thời gian thực và lịch sử):} Hiển thị trực quan các chỉ số nhiệt độ, độ ẩm, ánh sáng, trạng thái cửa và trạng thái kết nối Gateway; cung cấp biểu đồ lịch sử cảm biến và bảng nhật ký lệnh theo khoảng thời gian.
+    \item \textbf{FR-APP-03 (Điều khiển thủ công và bằng giọng nói tiếng Việt):} Cho phép bật/tắt thiết bị trực tiếp trên giao diện hoặc thu âm câu lệnh tiếng Việt qua trình duyệt, chuyển thành văn bản, gọi dịch vụ AI phân loại ý định (8 nhãn), thực thi lệnh và phản hồi bằng giọng nói (Text-to-Speech).
+    \item \textbf{FR-APP-04 (Tự động hóa, gợi ý và an ninh):} Cho phép quản trị viên cấu hình ngưỡng nhiệt độ, chế độ tự động (\texttt{Auto}) hoặc gợi ý có xác nhận (\texttt{Suggest}), và chế độ Vắng nhà (\texttt{Away Mode}) kích hoạt báo động khi phát hiện mở cửa trái phép.
+    \item \textbf{FR-APP-05 (Xử lý các trường hợp biên):} Từ chối thực thi và yêu cầu nói lại khi độ tin cậy AI $< 0.6$ hoặc nhãn \texttt{UNKNOWN}; áp dụng cơ chế ghi đè thủ công (\texttt{Manual Override}) ngăn luật tự động ghi đè thao tác của người dùng; lọc dữ liệu cảm biến hỏng (\texttt{-999}) và chặn spam thao tác bấm liên tục.
+\end{itemize}
+
+\subsection{Yêu cầu phi chức năng (Non-Functional Requirements)}
+
+\textbf{Khía cạnh IoT và Truyền thông:}
+\begin{itemize}
+    \item \textbf{NFR-IoT-01 (Toàn vẹn đường truyền nối tiếp):} Mọi bản tin Serial UART giữa Yolo:Bit và Gateway phải được kiểm tra tính toàn vẹn bằng mã vòng CRC-8-CCITT; khung truyền hỏng bị loại bỏ an toàn mà không làm treo vòng lặp đọc.
+    \item \textbf{NFR-IoT-02 (Bền vững và chống lặp lệnh):} Mọi lệnh điều khiển sử dụng định danh duy nhất (\texttt{cmd\_id}) đảm bảo tính lũy đẳng (idempotency) ở cả Gateway và Firmware; dữ liệu quan trọng tại Gateway được ghi xuống SQLite ở chế độ WAL trước khi xác nhận.
+    \item \textbf{NFR-IoT-03 (Độ trễ điều khiển và tự phục hồi):} Thời gian phản hồi từ lúc gửi lệnh tới khi thiết bị chấp hành thay đổi trạng thái trong điều kiện mạng ổn định đạt dưới 2 giây; Gateway tự động kết nối lại WebSocket theo chiến lược exponential backoff khi mạng gián đoạn.
+\end{itemize}
+
+\textbf{Khía cạnh Máy chủ, AI và Giao diện Web:}
+\begin{itemize}
+    \item \textbf{NFR-APP-01 (Bảo mật kết nối):} Kênh Gateway sử dụng khóa xác thực Bearer ngẫu nhiên tối thiểu 32 byte mã hóa base64url; các API HTTP áp dụng giới hạn tốc độ (rate-limit) và kiểm soát quyền truy cập nghiêm ngặt.
+    \item \textbf{NFR-APP-02 (Độ chính xác và độ trễ mô hình AI):} Mô hình phân loại ý định tiếng Việt hướng tới độ chính xác tổng thể trên tập kiểm thử đạt $> 90\%$, thời gian suy luận nhẹ để đáp ứng tương tác thời gian thực trên CPU thông thường, có cơ chế fallback đối khớp chính xác khi dịch vụ NLP tạm gián đoạn.
+    \item \textbf{NFR-APP-03 (Khả năng sử dụng và bảo trì):} Giao diện Web thân thiện, hoạt động tốt trên trình duyệt máy tính và thiết bị di động; mã nguồn các phân hệ được tách lớp rõ ràng, hỗ trợ kiểm thử tự động độc lập thông qua bộ giả lập phần cứng (HIL) và Mock API.
+\end{itemize}
+\section{Phân tích tác nhân và sơ đồ tổng thể}
+Hệ thống Mi-chan phục vụ và tương tác với 3 nhóm tác nhân chính:
+\begin{enumerate}
+    \item \textbf{Người dùng gia đình (Home User):} Truy cập Web Dashboard để theo dõi chỉ số môi trường, xem lịch sử cảm biến và nhật ký lệnh, điều khiển bật/tắt thiết bị thủ công, ra lệnh bằng giọng nói tiếng Việt và xác nhận/từ chối các gợi ý từ hệ thống.
+    \item \textbf{Quản trị viên (Admin):} Kế thừa toàn bộ quyền của Người dùng gia đình, đồng thời có quyền quản trị tài khoản người dùng, theo dõi nhật ký hệ thống toàn cục và cấu hình các tham số vận hành cốt lõi (ngưỡng nhiệt độ, chế độ \texttt{Suggest/Auto}, chế độ Vắng nhà \texttt{Away Mode}).
+    \item \textbf{Hệ thống cốt lõi và Thiết bị IoT (Core System \& Hardware Gateway):} Tác nhân tự động chịu trách nhiệm thu thập liên tục dữ liệu từ cảm biến biên, chạy luật kiểm tra vượt ngưỡng và an ninh, phát cảnh báo/gợi ý và thực thi cơ chế dự phòng khi mất kết nối mạng.
+\end{enumerate}

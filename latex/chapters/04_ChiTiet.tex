@@ -1,14 +1,82 @@
-\chapter{Mô tả chi tiết}
-% Đi sâu vào thuật toán, logic code và cấu hình thông số của từng module (20% điểm Mô tả).
+\chapter{Mô tả chi tiết hiện thực hệ thống}
 
-\section{Chi tiết cài đặt Module thiết bị (Input/Output)}
-% Logic đọc cảm biến (Input) và điều khiển rơ-le/đèn (Output).
+Chương này đi sâu vào cấu trúc mã nguồn, giải thuật cốt lõi, cơ chế xử lý lỗi và các tham số vận hành thực tế đã cài đặt trong 4 phân hệ của dự án Mi-chan.
 
-\section{Chi tiết cài đặt Gateway và Server}
-% Logic pub/sub MQTT, xử lý API trên Server.
+\section{Phân hệ Phần cứng \& IoT Gateway}
 
-\section{Huấn luyện và đóng gói mô hình AI}
-% Chi tiết bộ dữ liệu huấn luyện, thông số model, cách AI bắt Keyword.
+Phân hệ phần cứng và trạm trung chuyển được triển khai hoàn chỉnh trong thư mục \texttt{src/hardware/} gồm ba gói chính: \texttt{firmware/} (MicroPython cho Yolo:Bit), \texttt{gateway/} (Python \texttt{asyncio} chuẩn \texttt{michan.gateway.v3}) và \texttt{simulator/} (môi trường giả lập HIL).
 
-\section{Xây dựng giao diện Web/Dashboard}
-% Layout UI, logic hiển thị dữ liệu realtime.
+\subsection{Hiện thực Firmware trên Yolo:Bit (\texttt{src/hardware/firmware/})}
+Toàn bộ logic điều khiển biên được tập trung trong lớp máy trạng thái tất định \texttt{FirmwareController} (\texttt{controller.py}) chạy chu kỳ \texttt{tick} mỗi $50\text{ ms}$, giao tiếp với phần cứng thông qua giao diện trừu tượng \texttt{HALBase}:
+\begin{itemize}
+    \item \textbf{Giải thuật lọc nhiễu Hysteresis \& Debounce cho cảm biến siêu âm (\texttt{reed-01}):} Cảm biến siêu âm được lấy mẫu mỗi $0.2\text{ s}$ (timeout $30{,}000\ \mu\text{s}$). Khoảng cách $\le 12.0\text{ cm}$ ứng với trạng thái đóng, $> 15.0\text{ cm}$ ứng với trạng thái mở; khoảng trung gian $(12.0, 15.0]\text{ cm}$ giữ nguyên trạng thái cũ (\textit{hysteresis}). Quá trình chuyển trạng thái chỉ được chấp nhận khi có đủ $2$ mẫu liên tiếp cùng vượt ngưỡng (\textit{debounce}), triệt tiêu hoàn toàn báo động giả do rung cánh cửa hoặc nhiễu phản xạ.
+    \item \textbf{Phát hiện lỗi cảm biến và gửi dữ liệu định kỳ:} Cứ mỗi $2.0\text{ s}$ (hoặc tức thời khi \texttt{door\_open} đổi trạng thái), firmware đóng gói khung JSON kèm mã CRC-8-CCITT gửi qua UART \texttt{115200 8N1}. Nếu cảm biến DHT20/11 lỗi hoặc tuột dây, firmware gắn cờ \texttt{ok: false} cùng giá trị \texttt{-999} để tầng trên nhận diện \texttt{SENSOR\_FAULT}.
+    \item \textbf{Thực thi lệnh lũy đẳng và xác nhận gốc:} Firmware duy trì bộ đệm vòng (\textit{ring-buffer}) lưu 16 \texttt{cmd\_id} gần nhất để tránh thực thi lặp khi gói bị truyền lại. Với lệnh mới, \texttt{FirmwareController} gọi hàm phần cứng (\texttt{set\_fan}, \texttt{set\_door}, \texttt{set\_led}) trên \texttt{HALYoloBit}; chỉ khi hàm hoàn tất không sinh ngoại lệ \texttt{HALError}, firmware mới gửi gói \texttt{ack} với \texttt{outcome = "SUCCEEDED"} (ngược lại trả \texttt{FAILED} cùng mã \texttt{DEVICE\_FAILURE}).
+    \item \textbf{Hiển thị LCD 16x2 và Chế độ Offline Auto:} Màn hình LCD 16x2 I2C hiển thị trực tiếp hai dòng thông số (ví dụ \texttt{T:29.5C H:72\%} và \texttt{L:0450 F:0 D:CLS}). Khi mất liên lạc với Gateway trong trạng thái chế độ \texttt{Auto}, nếu nhiệt độ vượt ngưỡng cấu hình và thiết bị không bị khóa thủ công, firmware tự bật quạt tại chỗ để đảm bảo an toàn môi trường mà không tạo bản tin bằng chứng giả gửi lên Backend.
+\end{itemize}
+
+\subsection{Hiện thực Trạm trung chuyển IoT Gateway (\texttt{src/hardware/gateway/})}
+Lớp điều phối \texttt{GatewayService} (\texttt{service.py}) kết nối bốn thành phần lõi: \texttt{SerialLink}, \texttt{DurableStorage}, \texttt{LedArbiter} và \texttt{WsClient}:
+\begin{itemize}
+    \item \textbf{Kiến trúc Single-Writer, Ưu tiên Heartbeat và Rate-limit (\texttt{ws\_client.py}):} Khi kết nối tới \texttt{/ws/v1/gateway}, Gateway thương lượng bắt buộc subprotocol \texttt{michan.gateway.v3} và chờ khung \texttt{connection.ready} trong tối đa $5.0\text{ s}$. Toàn bộ khung tin gửi lên Backend đi qua một coroutine ghi duy nhất (\texttt{\_writer\_loop}, timeout $5.0\text{ s}$, giới hạn $16{,}384\text{ bytes}$). Hàng đợi ưu tiên đặt \texttt{heartbeat.response} ở mức cao nhất (mức~0), tiếp sau là các biên nhận đồng bộ và bằng chứng lệnh; bộ điều tiết trượt giới hạn độc lập $20\text{ bản tin điều khiển/s}$ và $10\text{ bản tin telemetry/s}$.
+    \item \textbf{Watchdog và Tự động kết nối lại:} Nếu quá $60.0\text{ s}$ không nhận được \texttt{heartbeat.request} hợp lệ, Gateway chủ động đóng socket với mã \texttt{4000}, kích hoạt cờ \texttt{DISCONNECT} và thử kết nối lại theo công thức ngẫu nhiên $U(0, \min(30, 2^n))\text{ s}$ (đặt lại $n = 0$ sau $60\text{ s}$ ổn định). Khi gặp mã lỗi quản trị như \texttt{4001} (\texttt{SESSION\_SUPERSEDED}) hoặc HTTP \texttt{401/403/426/503}, Gateway dừng hẳn vòng lặp kết nối lại.
+    \item \textbf{Kiểm soát hạn lệnh (\texttt{execute\_before}) và Chống thực thi trễ:} Trước khi ghi trạng thái \texttt{MAY\_SEND} vào SQLite và ngay trước khi ghi cáp Serial, Gateway đều kiểm tra điều kiện $\texttt{now} + \texttt{clock\_uncertainty} < \texttt{execute\_before}$ (mặc định $\texttt{clock\_uncertainty} = 0.5\text{ s}$). Lệnh quá hạn lập tức sinh bằng chứng \texttt{NEVER\_FORWARDED} (\texttt{COMMAND\_EXPIRED}). Nếu Serial quá hạn $3.0\text{ s}$ chưa có ACK, Gateway giữ nguyên \texttt{MAY\_SEND} và trả \texttt{UNRESOLVED} khi Backend truy vấn \texttt{command.query}.
+    \item \textbf{Phân xử lớp phủ đèn LED (\texttt{led\_arbiter.py}):} Tổng hợp độc lập hai lý do cảnh báo \texttt{SECURITY} và \texttt{DISCONNECT}. Mỗi khi trạng thái hoặc tập lý do thay đổi, \texttt{source\_revision} tăng đúng 1 đơn vị; mỗi lần gửi làm tươi (chu kỳ $4.0\text{ s}$, nhỏ hơn cửa sổ hết hạn $8.0\text{ s}$ của Backend), \texttt{report\_sequence} tăng lên trong khi giữ nguyên \texttt{source\_revision}; mỗi lần đồng bộ \texttt{control.sync} mới cho \texttt{led-01} sẽ đặt lại \texttt{report\_sequence = 1}.
+\end{itemize}
+
+\section{Phân hệ Backend Orchestrator}
+
+Phân hệ Backend nằm tại \texttt{src/backend/michan\_backend/}, phục vụ 19 thao tác HTTP REST, kênh WebSocket thiết bị \texttt{/ws/v1/gateway} và kênh thông báo giao diện \texttt{/api/v1/events}. Toàn bộ ứng dụng được ghép nối trong \texttt{main.py} thành 10 module chuyên biệt: \texttt{identity}, \texttt{system\_settings}, \texttt{dashboard}, \texttt{gateway}, \texttt{commands}, \texttt{events}, \texttt{voice}, \texttt{automation}, \texttt{alerts} và \texttt{common}.
+
+\subsection{Hạ tầng dùng chung, Bảo vệ giao dịch và Phân quyền}
+\begin{itemize}
+    \item \textbf{Định danh và Phân quyền (\texttt{identity/}):} Khởi tạo tài khoản \texttt{ADMIN} đầu tiên qua dòng lệnh \texttt{cli.py bootstrap-admin} và nạp danh mục thiết bị qua \texttt{provision-dashboard}. Cả \texttt{HOME\_USER} và \texttt{ADMIN} đều được xem Dashboard và điều khiển thiết bị; riêng quản trị tài khoản và sửa cấu hình (\texttt{PATCH /settings}) bị giới hạn cho \texttt{ADMIN}. Kênh Gateway sử dụng thông tin xác thực Bearer độc lập với phiên người dùng.
+    \item \textbf{Kiểm soát lạm dụng và Tính nhất quán (\texttt{common/}):} Mọi yêu cầu HTTP đi qua lớp \texttt{abuse\_control.py} kiểm soát hạn mức gọi API theo người dùng/phiên (trả HTTP \texttt{429} khi vượt ngưỡng) trước khi phân tích thân yêu cầu. Các thao tác ghi dữ liệu được thực thi đồng bộ trong \texttt{run\_in\_threadpool} với lớp bảo vệ \texttt{MutationGuard}; danh sách tài nguyên thay đổi (\texttt{changes.py}) chỉ được phát ra \texttt{EventHub} sau khi giao dịch CSDL đã \texttt{commit} thành công.
+    \item \textbf{Đồng bộ cấu hình an toàn (\texttt{system\_settings/}):} Lưu nhiệt độ theo bội số nguyên $0.1^\circ\text{C}$ (\texttt{temperature\_tenths}) để tránh sai số dấu phẩy động, áp dụng khóa lạc quan (OCC -- \textit{Optimistic Concurrency Control}) kèm \texttt{conditional\_update} ngăn ghi đè cấu hình cũ, và đối khớp biên nhận đồng bộ với Gateway thông qua \texttt{config\_version}.
+\end{itemize}
+
+\subsection{Vòng đời lệnh điều khiển, Tự động hóa, Giọng nói và Cảnh báo}
+\begin{itemize}
+    \item \textbf{Điều khiển lệnh tập trung (\texttt{commands/}):} Mọi nguồn phát lệnh (\texttt{UI\_BUTTON}, \texttt{VOICE}, \texttt{TEMP\_RULE}, xác nhận \texttt{Suggestion}) đều đi qua một cửa duy nhất \texttt{CommandService} với sức chứa đồng thời giới hạn (\texttt{BoundedSemaphore(8)}), chia sẻ chung \textit{active slot} và thời hạn khóa thủ công \texttt{manual\_override\_until} (mặc định 30 phút) cho từng thiết bị. Trạng thái lệnh chỉ chuyển sang \texttt{SUCCEEDED} hoặc \texttt{FAILED} khi nhận được \texttt{command.evidence} hợp lệ từ phần cứng; nếu quá hạn chờ ACK (\texttt{ack\_deadline\_at}) mà chưa có kết quả, lệnh chuyển sang \texttt{UNKNOWN} và được bộ phục hồi (\texttt{recovery.py}) chủ động gửi \texttt{command.query} để đối soát.
+    \item \textbf{Điều phối giọng nói ngoài giao dịch (\texttt{voice/}):} \texttt{VoiceService} sử dụng mô hình hai giao dịch tách biệt: giao dịch 1 ghi nhận quyền sở hữu yêu cầu (\texttt{VoiceRequest}), tiếp theo gọi HTTP sang dịch vụ NLP ngoài ranh giới CSDL để không làm nghẽn kết nối DB; giao dịch 2 dựa trên kết quả \texttt{\{intent, confidence\}} (hoặc bảng \texttt{FALLBACK} 7 cụm lệnh chính xác khi \texttt{NLPUnavailable}) để đọc nhanh số đo môi trường hoặc chuyển tiếp sang \texttt{CommandService}.
+    \item \textbf{Tự động hóa và Cảnh báo (\texttt{automation/}, \texttt{alerts/}):} Khi \texttt{GatewayAdapter} nhận sự kiện cảm biến, \texttt{AutomationService} xử lý đồng bộ việc lưu đo đạc, kiểm tra ngưỡng nhiệt độ theo chế độ \texttt{Suggest}/\texttt{Auto} và sinh cảnh báo (\texttt{SECURITY}, \texttt{SENSOR\_FAULT}, \texttt{GATEWAY\_OFFLINE}). Hệ thống sử dụng mốc dấu nước (\textit{watermark}) để các gói dữ liệu gửi bù (\texttt{is\_replay: true}) vẫn được lưu vào lịch sử nhưng không kích hoạt lại cảnh báo hoặc gợi ý lỗi thời.
+    \item \textbf{Thông báo thời gian thực cho Frontend (\texttt{events/}):} Kênh WebSocket \texttt{/api/v1/events} chỉ gửi tín hiệu báo loại tài nguyên đã thay đổi (\textit{invalidation}), giúp Frontend chủ động tải lại snapshot HTTP mới nhất mà không làm phình kích thước bản tin WebSocket.
+\end{itemize}
+
+\section{Phân hệ Trí tuệ nhân tạo}
+
+Phân hệ AI/NLP được tổ chức độc lập trong thư mục \texttt{src/core-ai/michan-ai/}, đóng vai trò microservice nhận chuỗi văn bản tiếng Việt và trả về ý định dự đoán cùng điểm tin cậy.
+
+\subsection{Tập dữ liệu và Quy trình tiền xử lý văn bản tiếng Việt}
+Tập dữ liệu huấn luyện (\texttt{data/intents.csv}) hiện gồm \textbf{1.000 câu lệnh tiếng Việt} được thu thập và gán nhãn cân bằng trên \textbf{8 lớp ý định} (125 câu cho mỗi lớp): \texttt{TURN\_ON\_FAN}, \texttt{TURN\_OFF\_FAN}, \texttt{OPEN\_DOOR}, \texttt{CLOSE\_DOOR}, \texttt{TURN\_ON\_LIGHT}, \texttt{TURN\_OFF\_LIGHT}, \texttt{GET\_ENV\_STATUS} và \texttt{UNKNOWN}.
+
+Trước khi trích xuất đặc trưng, mọi câu đầu vào (cả khi huấn luyện lẫn khi suy luận trực tuyến) đều đi qua hàm \texttt{preprocess\_text} trong \texttt{src/preprocessing/text\_processor.py}:
+\begin{enumerate}
+    \item Kiểm tra kiểu chuỗi và chuẩn hóa bảng mã Unicode về dạng dựng sẵn \textbf{NFC} (\texttt{unicodedata.normalize("NFC", text)}) nhằm đồng nhất các dấu tiếng Việt đến từ nhiều bộ gõ khác nhau.
+    \item Chuyển toàn bộ về chữ thường, thay thế dấu câu và ký tự gạch dưới bằng khoảng trắng, đồng thời gộp các khoảng trắng thừa.
+    \item Áp dụng bộ tách từ tiếng Việt \texttt{underthesea.word\_tokenize} để nối các âm tiết thuộc cùng một từ ghép (ví dụ \textit{``nhiệt\_độ''}, \textit{``mở\_cửa''}), giúp bảo toàn ngữ nghĩa khi đưa vào mô hình túi từ.
+\end{enumerate}
+
+\subsection{Huấn luyện mô hình, Hiệu chỉnh xác suất và Đóng gói REST API}
+Quy trình huấn luyện (\texttt{src/classifier/train.py}) và phục vụ suy luận (\texttt{src/api/main.py}) được triển khai với các tham số cụ thể sau:
+\begin{itemize}
+    \item \textbf{Chia tập dữ liệu và Trích xuất đặc trưng:} Chia dữ liệu theo tỷ lệ \textbf{80\% huấn luyện / 20\% kiểm thử} có phân tầng theo nhãn (\textit{stratified split}, \texttt{random\_state = 42}). Bộ \texttt{TfidfVectorizer} được huấn luyện riêng trên tập Train với cấu hình \textbf{n-gram từ 1 đến 3} (1--3 grams) kết hợp tần suất từ bán tuyến tính (\textit{sublinear term frequency}) để nắm bắt cả từ đơn lẫn cụm động từ -- đối tượng và yếu tố phủ định ngắn.
+    \item \textbf{Huấn luyện hai mô hình đối sánh:} Huấn luyện song song \textbf{Logistic Regression} và \textbf{Linear SVM có hiệu chỉnh xác suất sigmoid} (\texttt{CalibratedClassifierCV}), sau đó đóng gói cả mô hình, vectorizer và metadata vào hai tệp artifact độc lập (\texttt{models/logistic\_regression.joblib} và \texttt{models/svm.joblib}).
+    \item \textbf{Dịch vụ suy luận FastAPI (\texttt{src/api/main.py}):} Cung cấp hai endpoint là \texttt{GET /health} và \texttt{POST /nlp}. Khi khởi động (\texttt{lifespan}), dịch vụ nạp sẵn và làm nóng (\textit{warm-up}) artifact vào bộ nhớ đệm toàn cục \texttt{\_MODEL\_CACHE} để giảm độ trễ ngay từ yêu cầu đầu tiên. Endpoint \texttt{POST /nlp} kiểm tra xác thực Bearer tùy chọn (khi có biến \texttt{AI\_CREDENTIAL}), kiểm định độ dài văn bản từ $1 \dots 4{,}096$ ký tự (từ chối chuỗi rỗng bằng HTTP \texttt{422}) và trả về cặp \texttt{\{"intent": str, "confidence": float\}}. Trách nhiệm quyết định từ chối theo ngưỡng tin cậy $0.6$ và ánh xạ thiết bị được giữ tập trung ở phía Backend.
+\end{itemize}
+
+\section{Phân hệ Giao diện Web Dashboard}
+
+Ứng dụng Web Dashboard nằm trong thư mục \texttt{src/frontend/}, được xây dựng bằng \textbf{React}, \textbf{Vite}, \textbf{Tailwind CSS}, thư viện biểu đồ \textbf{Recharts} và chuẩn \textbf{Web Speech API} của trình duyệt.
+
+\subsection{Tổ chức mã nguồn phân tầng (\texttt{pages $\rightarrow$ services $\rightarrow$ apiClient})}
+\begin{itemize}
+    \item \textbf{Điều phối bố cục (\texttt{App.jsx}):} Quản lý chuyển đổi giữa 7 trang hoạt động (\texttt{DashboardPage}, \texttt{DevicesPage}, \texttt{VoicePage}, \texttt{AlertsPage}, \texttt{HistoryPage}, \texttt{CommandHistoryPage}, \texttt{SettingsPage}; trang quản trị hệ thống \texttt{SystemPage} được tạm ẩn khỏi điều hướng chính), đồng thời cập nhật đồng bộ bộ đếm cảnh báo chưa xử lý (\texttt{activeAlertCount}) lên thanh \texttt{Sidebar} và \texttt{Header}.
+    \item \textbf{Tầng dịch vụ và chuyển đổi nguồn API (\texttt{services/}, \texttt{api/}):} Tách riêng 7 tệp dịch vụ (\texttt{sensorService}, \texttt{deviceService}, \texttt{voiceService}, \texttt{alertService}, \texttt{historyService}, \texttt{commandHistoryService}, \texttt{settingsService}) gọi thống nhất qua \texttt{api/client.js} và bảng đường dẫn đề xuất \texttt{api/endpoints.js}. Cơ chế cờ \texttt{USE\_MOCK\_API} cho phép chạy độc lập với \texttt{mockApi.js} + \texttt{mockData.js} trong giai đoạn phát triển giao diện và sẵn sàng chuyển sang gọi HTTP Backend khi hoàn tất đồng bộ hợp đồng API.
+\end{itemize}
+
+\subsection{Biểu đồ thời gian thực, Lọc nhật ký và Tương tác giọng nói}
+\begin{itemize}
+    \item \textbf{Trực quan hóa và Tra cứu:} \texttt{DashboardPage.jsx} hiển thị các thẻ \texttt{EnvCard}, trạng thái thiết bị \texttt{DeviceBadge} và biểu đồ \texttt{AreaChart} (Recharts) co giãn linh hoạt (\texttt{ResponsiveContainer}). \texttt{CommandHistoryPage.jsx} hỗ trợ lọc đa chiều theo thời gian, nguồn lệnh, ý định, thiết bị, trạng thái (\texttt{success}, \texttt{failed}, \texttt{unknown}, \texttt{pending}) và từ khóa tìm kiếm tức thời bằng \texttt{useMemo}.
+    \item \textbf{Tương tác giọng nói hai chiều:} \texttt{VoicePage.jsx} tích hợp \texttt{SpeechRecognition} (tiếng Việt \texttt{vi-VN}) để thu âm và chuyển thành văn bản ngay trên trình duyệt Chrome/Edge, áp dụng trạng thái khóa nút khi đang gửi yêu cầu để chống spam, và sử dụng \texttt{SpeechSynthesis} đọc to câu phản hồi của Mi-chan khi nhận kết quả trả về.
+\end{itemize}

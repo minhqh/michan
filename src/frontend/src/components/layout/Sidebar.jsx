@@ -20,7 +20,7 @@ const navItems = [
   { id: "settings", label: "Settings", icon: <CogIcon /> },
 ];
 
-export default function Sidebar({ active, onChange, alertCount = 0 }) {
+export default function Sidebar({ active, onChange, alertCount = 0, footerLabel = "Chưa có dữ liệu kết nối" }) {
   return (
     <aside className="flex flex-col h-screen w-60 shrink-0 bg-[#0f1629] border-r border-white/5">
       {/* Logo */}
@@ -66,11 +66,11 @@ export default function Sidebar({ active, onChange, alertCount = 0 }) {
         ))}
       </nav>
 
-      {/* System status pill */}
+      {/* Connection is not inferred from the fact that the UI/API can be loaded. */}
       <div className="px-4 py-4 border-t border-white/5">
         <div className="flex items-center gap-2 text-xs text-slate-400">
-          <span className="w-2 h-2 rounded-full bg-green-400 blink"></span>
-          Gateway Online
+          <span className="h-2 w-2 rounded-full bg-slate-500"></span>
+          <span>{footerLabel}</span>
         </div>
       </div>
     </aside>

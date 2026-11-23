@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ThermometerIcon,
   DropIcon,
@@ -9,8 +9,7 @@ import {
 } from "../components/icons/Icons";
 import EnvCard from "../components/common/EnvCard";
 import DeviceBadge from "../components/common/DeviceBadge";
-import { sensorService } from "../services/sensorService";
-import { deviceService } from "../services/deviceService";
+import { dashboardService } from "../services/dashboardService";
 import {
   XAxis,
   YAxis,
@@ -22,279 +21,344 @@ import {
   Area,
 } from "recharts";
 
-function formatTime(value) {
-  if (!value) return "--:--:--";
+const GATEWAY_STATUS = {
+  ONLINE: { label: "ĐANG KẾT NỐI", style: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" },
+  OFFLINE: { label: "MẤT KẾT NỐI", style: "border-red-400/20 bg-red-400/10 text-red-300" },
+  UNKNOWN: { label: "CHƯA XÁC ĐỊNH", style: "border-amber-400/20 bg-amber-400/10 text-amber-300" },
+};
+
+function formatDateTime(value) {
+  if (!value) return "Chưa có ghi nhận";
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? "--:--:--"
-    : date.toLocaleTimeString("vi-VN", { hour12: false });
+    ? "Thời điểm không hợp lệ"
+    : date.toLocaleString("vi-VN", { hour12: false });
+}
+
+function getLatestQuantity(sensors, key) {
+  const candidates = sensors
+    .map((sensor) => ({ sensor, quantity: sensor.quantities?.[key] }))
+    .filter(({ quantity }) => quantity && typeof quantity === "object");
+
+  candidates.sort((left, right) => {
+    const leftTime = left.quantity.source?.measured_at
+      ? new Date(left.quantity.source.measured_at).getTime()
+      : Number.NEGATIVE_INFINITY;
+    const rightTime = right.quantity.source?.measured_at
+      ? new Date(right.quantity.source.measured_at).getTime()
+      : Number.NEGATIVE_INFINITY;
+    return rightTime - leftTime;
+  });
+
+  return candidates[0]?.quantity || null;
+}
+
+function toMockQuantity(value, unit, updatedAt) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return null;
+  return {
+    value,
+    unit,
+    source: {
+      event_id: "MOCK-EVENT",
+      measured_at: updatedAt || null,
+      received_at: updatedAt || null,
+    },
+    freshness: "MOCK",
+    freshness_reason: null,
+    quality: "MOCK",
+    error: null,
+  };
+}
+
+function getDashboardQuantity(snapshot, key) {
+  if (!snapshot) return null;
+  if (snapshot.source === "backend") {
+    return getLatestQuantity(snapshot.latestSensors, key);
+  }
+  const legacyKeys = {
+    temperature: ["temperature", "Cel"],
+    humidity: ["humidity", "%"],
+    light: ["light", "raw"],
+    door_open: [null, "state"],
+  };
+  const [legacyKey, unit] = legacyKeys[key] || [];
+  return legacyKey
+    ? toMockQuantity(snapshot.mockSensors?.[legacyKey], unit, snapshot.mockSensors?.updatedAt)
+    : null;
+}
+
+function normalizeDevice(device, source) {
+  if (source === "backend") return device;
+  const typeMap = { fan: "FAN", door: "SERVO", warning_led: "LED" };
+  const stateMap = { on: "ON", off: "OFF", open: "OPEN", closed: "CLOSED" };
+  return {
+    ...device,
+    __mock: true,
+    device_id: device.deviceId,
+    type: typeMap[device.type] || device.type?.toUpperCase() || "DEVICE",
+    confirmed_state: stateMap[device.status] || "UNKNOWN",
+    last_updated: device.lastUpdated || null,
+    gateway_id: null,
+    led_alert: null,
+  };
+}
+
+function GatewayCard({ gateway }) {
+  const status = GATEWAY_STATUS[gateway.connection?.status] || GATEWAY_STATUS.UNKNOWN;
+  return (
+    <article className="rounded-xl border border-white/10 bg-white/[0.025] p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-medium text-slate-100">{gateway.name}</p>
+          <p className="mt-1 text-[10px] text-slate-500">ID: {gateway.gateway_id}</p>
+        </div>
+        <span className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${status.style}`}>
+          {status.label}
+        </span>
+      </div>
+      <div className="mt-3 space-y-1 text-[10px] text-slate-500">
+        <p>Lần quan sát Gateway gần nhất: {formatDateTime(gateway.connection?.last_seen)}</p>
+        <p>Thời điểm quan sát trạng thái: {formatDateTime(gateway.connection?.observed_at)}</p>
+      </div>
+    </article>
+  );
+}
+
+function DeviceIcon({ type, active }) {
+  if (type === "FAN") return <FanIcon spin={active} />;
+  if (type === "SERVO") return <DoorIcon />;
+  if (type === "LED") return <LedIcon active={active} />;
+  return <span className="text-xs text-slate-400">DEV</span>;
 }
 
 export default function DashboardPage() {
-  const [sensors, setSensors] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [devices, setDevices] = useState([]);
+  const [snapshot, setSnapshot] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
-    async function loadDashboard() {
-      setLoading(true);
-      setError("");
-      try {
-        const [sensorResult, historyResult, deviceResult] = await Promise.all([
-          sensorService.getCurrent(),
-          sensorService.getHistory("today"),
-          deviceService.getAll(),
-        ]);
+
+    dashboardService
+      .getSnapshot()
+      .then((result) => {
         if (!active) return;
-        setSensors(sensorResult.data);
-        setHistory(historyResult.data || []);
-        setDevices(deviceResult.data || []);
-      } catch (err) {
-        if (active)
-          setError(
-            err instanceof Error
-              ? err.message
+        setSnapshot(result);
+        setError("");
+      })
+      .catch((loadError) => {
+        if (!active) return;
+        setError({
+          message:
+            loadError instanceof Error
+              ? loadError.message
               : "Không thể tải dữ liệu Dashboard.",
-          );
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    loadDashboard();
+          status: loadError?.status || null,
+          code: loadError?.code || null,
+          requestId: loadError?.requestId || null,
+          retryAfter: loadError?.retryAfter || null,
+        });
+      })
+      .finally(() => {
+        if (!active) return;
+        setLoading(false);
+        setRefreshing(false);
+      });
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshKey]);
 
-  const deviceById = Object.fromEntries(
-    devices.map((device) => [device.deviceId, device]),
+  const gateways = snapshot?.gateways || [];
+  const devices = useMemo(
+    () => (snapshot?.devices || []).map((device) => normalizeDevice(device, snapshot?.source)),
+    [snapshot],
   );
-  const updated = formatTime(sensors?.updatedAt);
-  const sensorOffline = sensors?.sensorStatus !== "online";
+  const gatewayById = useMemo(
+    () => Object.fromEntries(gateways.map((gateway) => [gateway.gateway_id, gateway])),
+    [gateways],
+  );
+
+  const temperature = getDashboardQuantity(snapshot, "temperature");
+  const humidity = getDashboardQuantity(snapshot, "humidity");
+  const light = getDashboardQuantity(snapshot, "light");
+  const door = getDashboardQuantity(snapshot, "door_open");
+  const isMock = snapshot?.source === "mock";
+
+  function handleRefresh() {
+    setError("");
+    setRefreshing(true);
+    setRefreshKey((current) => current + 1);
+  }
 
   return (
-    <div className="p-6 space-y-6">
-      {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300 flex items-center justify-between gap-3"
-        >
-          <span>{error}</span>
+    <div className="space-y-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Tổng quan ngôi nhà</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            {snapshot?.source === "backend"
+              ? `Backend đánh giá snapshot lúc ${formatDateTime(snapshot.evaluatedAt)}`
+              : "Dữ liệu đang ở chế độ mô phỏng."}
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          {snapshot && (
+            <span className={`rounded-full border px-2 py-1 text-[10px] ${isMock ? "border-cyan-400/20 bg-cyan-400/10 text-cyan-200" : "border-emerald-400/20 bg-emerald-400/10 text-emerald-200"}`}>
+              {isMock ? "MOCK DATA" : "BACKEND API v1.0.0"}
+            </span>
+          )}
           <button
-            onClick={() => window.location.reload()}
-            className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 hover:bg-white/15"
+            type="button"
+            onClick={handleRefresh}
+            disabled={loading || refreshing}
+            className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Thử tải lại
+            {refreshing ? "Đang làm mới…" : "Làm mới dữ liệu"}
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+          <div>
+            <p>{error.message}</p>
+            {(error.status || error.code || error.requestId || error.retryAfter) && (
+              <p className="mt-1 text-[10px] text-red-200/70">
+                {[error.status ? `HTTP ${error.status}` : null, error.code, error.requestId ? `Request ID: ${error.requestId}` : null, error.retryAfter ? `Thử lại sau ${error.retryAfter}s` : null].filter(Boolean).join(" · ")}
+              </p>
+            )}
+            {snapshot && (
+              <p className="mt-1 text-xs text-red-200/70">
+                Đang giữ snapshot tải thành công lúc {formatDateTime(snapshot.fetchedAt)}; timestamp đo gốc không bị thay đổi.
+              </p>
+            )}
+          </div>
+          <button type="button" onClick={handleRefresh} className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 hover:bg-white/15">
+            Thử lại
           </button>
         </div>
       )}
-      {sensorOffline && !loading && (
-        <div
-          role="status"
-          className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-300"
-        >
-          Cảm biến đang ngoại tuyến hoặc chưa gửi dữ liệu hợp lệ.
+
+      {loading && !snapshot ? (
+        <div className="rounded-2xl border border-white/5 bg-[#162040] p-8 text-center text-sm text-slate-400">
+          Đang tải Gateway, thiết bị và số đo mới nhất…
         </div>
-      )}
+      ) : (
+        <>
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-white">Môi trường & cảm biến</h3>
+              {snapshot?.source === "backend" && (
+                <span className="text-[10px] text-slate-500">Ngưỡng freshness: {snapshot.maxSensorAgeSeconds}s</span>
+              )}
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <EnvCard label="Nhiệt độ" quantity={temperature} mockValue={snapshot?.mockSensors?.temperature} mockUnit="°C" isMock={isMock} description="DHT11 · temperature" icon={<ThermometerIcon />} color="bg-orange-500" />
+              <EnvCard label="Độ ẩm" quantity={humidity} mockValue={snapshot?.mockSensors?.humidity} mockUnit="%" isMock={isMock} description="DHT11 · humidity" icon={<DropIcon />} color="bg-blue-500" />
+              <EnvCard label="Ánh sáng" quantity={light} mockValue={snapshot?.mockSensors?.light} mockUnit="raw" isMock={isMock} description="LDR · raw (không phải lux)" icon={<SunIcon />} color="bg-yellow-500" />
+              <EnvCard label="Cảm biến cửa" quantity={door} mockValue={null} mockUnit="state" isMock={isMock} description="REED · state (0/1), giữ nguyên giá trị gốc" icon={<DoorIcon />} color="bg-violet-500" />
+            </div>
+          </section>
 
-      {/* Environment cards */}
-      <div className="grid grid-cols-3 gap-4">
-        <EnvCard
-          label="Temperature"
-          value={loading ? "—" : (sensors?.temperature ?? "—")}
-          unit="°C"
-          icon={<ThermometerIcon />}
-          status={
-            loading
-              ? "Đang tải"
-              : sensorOffline
-                ? "Offline"
-                : sensors?.temperature > 32
-                  ? "Cảnh báo cao"
-                  : "Normal"
-          }
-          updated={updated}
-          color="bg-orange-500"
-        />
-        <EnvCard
-          label="Humidity"
-          value={loading ? "—" : (sensors?.humidity ?? "—")}
-          unit="%"
-          icon={<DropIcon />}
-          status={loading ? "Đang tải" : sensorOffline ? "Offline" : "Normal"}
-          updated={updated}
-          color="bg-blue-500"
-        />
-        <EnvCard
-          label="Light Level"
-          value={loading ? "—" : (sensors?.light ?? "—")}
-          unit="lux"
-          icon={<SunIcon />}
-          status={loading ? "Đang tải" : sensorOffline ? "Offline" : "Normal"}
-          updated={updated}
-          color="bg-yellow-500"
-        />
-      </div>
-
-      <div className="grid grid-cols-3 gap-4">
-        {/* Chart */}
-        <div className="col-span-2 rounded-2xl bg-[#162040] border border-white/5 p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-white">
-              Environmental Monitoring
-            </h3>
-            <span className="text-[10px] mono text-slate-500 bg-white/5 px-2 py-1 rounded">
-              Today · 24h
-            </span>
-          </div>
-          {loading ? (
-            <p className="h-[220px] flex items-center justify-center text-sm text-slate-400">
-              Đang tải dữ liệu biểu đồ…
-            </p>
-          ) : history.length === 0 ? (
-            <p className="h-[220px] flex items-center justify-center text-sm text-slate-400">
-              Chưa có dữ liệu cảm biến.
-            </p>
-          ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <AreaChart
-                data={history}
-                margin={{ top: 0, right: 0, left: -20, bottom: 0 }}
-              >
-                <defs>
-                  <linearGradient id="tempGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#f97316" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#f97316" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="humGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#22d3ee" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#22d3ee" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="rgba(255,255,255,0.05)"
-                />
-                <XAxis
-                  dataKey="time"
-                  tick={{ fill: "#64748b", fontSize: 10 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: "#64748b", fontSize: 10 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  contentStyle={{
-                    background: "#0f1629",
-                    border: "1px solid rgba(255,255,255,0.1)",
-                    borderRadius: 10,
-                    fontSize: 12,
-                  }}
-                />
-                <Legend
-                  iconType="circle"
-                  wrapperStyle={{ fontSize: 11, color: "#94a3b8" }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="temp"
-                  name="Temp °C"
-                  stroke="#f97316"
-                  fill="url(#tempGrad)"
-                  strokeWidth={2}
-                  dot={false}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="hum"
-                  name="Humidity %"
-                  stroke="#22d3ee"
-                  fill="url(#humGrad)"
-                  strokeWidth={2}
-                  dot={false}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-
-        {/* Device status */}
-        <div className="rounded-2xl bg-[#162040] border border-white/5 p-5 flex flex-col gap-3">
-          <h3 className="text-sm font-semibold text-white mb-1">
-            Device Status
-          </h3>
-          {loading ? (
-            <p className="text-sm text-slate-400">Đang tải thiết bị…</p>
-          ) : devices.length === 0 ? (
-            <p className="text-sm text-slate-400">Chưa có thiết bị.</p>
-          ) : (
-            <>
-              <DeviceBadge
-                name="Mini Fan"
-                state={deviceById.fan?.status === "on" ? "on" : "off"}
-                icon={<FanIcon spin={deviceById.fan?.status === "on"} />}
-              />
-              <DeviceBadge
-                name="Smart Door"
-                state={deviceById.door?.status === "open" ? "open" : "closed"}
-                icon={<DoorIcon />}
-              />
-              <DeviceBadge
-                name="Warning LED"
-                state={
-                  deviceById.warning_led?.status === "on" ? "alert" : "normal"
-                }
-                icon={
-                  <LedIcon active={deviceById.warning_led?.status === "on"} />
-                }
-              />
-            </>
-          )}
-          <div className="mt-auto pt-3 border-t border-white/5">
-            <p className="text-[10px] text-slate-500 mono">
-              Auto-mode active · {devices.length} devices monitored
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Light level bar */}
-      <div className="rounded-2xl bg-[#162040] border border-white/5 p-5">
-        <h3 className="text-sm font-semibold text-white mb-3">
-          Light Level Trend
-        </h3>
-        {loading ? (
-          <p className="h-16 text-sm text-slate-400">Đang tải…</p>
-        ) : history.length === 0 ? (
-          <p className="text-sm text-slate-400">Chưa có dữ liệu ánh sáng.</p>
-        ) : (
-          <div className="flex items-end gap-1 h-16">
-            {history.map((item, index) => (
-              <div
-                key={`${item.time}-${index}`}
-                className="flex-1 flex flex-col items-center gap-1"
-              >
-                <div
-                  className="w-full rounded-sm transition-all"
-                  style={{
-                    height: `${(item.light / 1000) * 56}px`,
-                    background: `rgba(34,211,238,${0.3 + (item.light / 1000) * 0.7})`,
-                  }}
-                ></div>
-                <span className="text-[9px] text-slate-600 mono">
-                  {item.time.slice(0, 2)}
-                </span>
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold text-white">Kết nối Gateway</h3>
+            {!snapshot ? (
+              <div className="rounded-xl border border-white/10 bg-white/[0.025] p-4 text-xs text-slate-400">
+                Chưa có snapshot Dashboard để xác định trạng thái Gateway.
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+            ) : isMock ? (
+              <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-4 text-xs text-cyan-100">
+                Mock API chưa mô phỏng trạng thái kết nối Gateway. Không suy ra Gateway ONLINE từ dữ liệu mô phỏng của cảm biến hoặc thiết bị.
+              </div>
+            ) : gateways.length === 0 ? (
+              <div className="rounded-xl border border-white/10 bg-white/[0.025] p-4 text-xs text-slate-400">
+                Backend chưa trả Gateway nào trong catalog.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {gateways.map((gateway) => <GatewayCard key={gateway.gateway_id} gateway={gateway} />)}
+              </div>
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-white">Trạng thái thiết bị</h3>
+              <span className="text-[10px] text-slate-500">{devices.length} thiết bị trong catalog</span>
+            </div>
+            {!snapshot ? (
+              <div className="rounded-xl border border-white/10 bg-white/[0.025] p-4 text-xs text-slate-400">
+                Chưa có snapshot Dashboard để hiển thị thiết bị.
+              </div>
+            ) : devices.length === 0 ? (
+              <div className="rounded-xl border border-white/10 bg-white/[0.025] p-4 text-xs text-slate-400">
+                Chưa có thiết bị trong catalog.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {devices.map((device) => {
+                  const active = device.confirmed_state === "ON" || device.confirmed_state === "OPEN";
+                  return (
+                    <div key={device.device_id} className="flex gap-3 rounded-xl border border-white/10 bg-[#162040] p-4">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/5 text-cyan-300">
+                        <DeviceIcon type={device.type} active={active} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <DeviceBadge device={device} gateway={gatewayById[device.gateway_id]} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {isMock ? (
+            <section className="rounded-2xl border border-white/5 bg-[#162040] p-5">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-white">Environmental Monitoring</h3>
+                <span className="rounded bg-white/5 px-2 py-1 text-[10px] text-cyan-200">MOCK · Today</span>
+              </div>
+              {(snapshot.mockHistory || []).length === 0 ? (
+                <p className="flex h-[220px] items-center justify-center text-sm text-slate-400">Chưa có dữ liệu mô phỏng.</p>
+              ) : (
+                <ResponsiveContainer width="100%" height={220}>
+                  <AreaChart data={snapshot.mockHistory} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="tempGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#f97316" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#f97316" stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="humGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#22d3ee" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#22d3ee" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                    <XAxis dataKey="time" tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{ background: "#0f1629", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 10, fontSize: 12 }} />
+                    <Legend iconType="circle" wrapperStyle={{ fontSize: 11, color: "#94a3b8" }} />
+                    <Area type="monotone" dataKey="temp" name="Temp °C" stroke="#f97316" fill="url(#tempGrad)" strokeWidth={2} dot={false} />
+                    <Area type="monotone" dataKey="hum" name="Humidity %" stroke="#22d3ee" fill="url(#humGrad)" strokeWidth={2} dot={false} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              )}
+            </section>
+          ) : (
+            <section className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] p-4">
+              <h3 className="text-sm font-semibold text-slate-200">Lịch sử đo và biểu đồ</h3>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                Phần lịch sử cảm biến Backend sẽ được tích hợp ở Giai đoạn 3 bằng API sensor-logs. Dashboard không trộn biểu đồ Mock với snapshot Backend.
+              </p>
+            </section>
+          )}
+        </>
+      )}
     </div>
   );
 }

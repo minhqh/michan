@@ -1,6 +1,7 @@
 # Backend Mi-chan
 
 - [Kiến trúc, cấu hình và hướng dẫn chạy](michan_backend/README.md)
+- [Tích hợp AI: push history, lịch, scenario và provenance](../../docs/BACKEND_AI_INTEGRATION.md)
 - [HTTP OpenAPI baseline](contracts/openapi.json)
 - [Tổng quan chức năng](../../docs/BACKEND_OVERVIEW.md)
 

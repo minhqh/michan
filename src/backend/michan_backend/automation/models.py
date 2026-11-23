@@ -2,7 +2,14 @@
 
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from michan_backend.common.db import Base, UTCDateTime
@@ -45,6 +52,8 @@ class Suggestion(Base):
         unique=True
     )
     reason: Mapped[str | None] = mapped_column(String(40))
+    recommendation_payload: Mapped[str | None] = mapped_column(Text)
+    action_results: Mapped[str | None] = mapped_column(Text)
 
 
 class FlowWatermark(Base):

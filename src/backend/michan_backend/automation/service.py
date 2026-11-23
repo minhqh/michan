@@ -1,5 +1,6 @@
 """Fresh-telemetry automation rules and transactional suggestion lifecycle."""
 
+import json
 from datetime import timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
@@ -24,6 +25,7 @@ from michan_backend.dashboard.ingestion import IngestionAttempt
 from michan_backend.dashboard.models import DashboardDevice, DeviceConfirmedObservation
 from michan_backend.dashboard.responses import stamp
 from michan_backend.dashboard.schemas import IngestionResult
+from michan_backend.recommender.contract import Recommendation
 from michan_backend.system_settings.repository import read_snapshot
 
 from .models import FlowWatermark, Suggestion
@@ -36,7 +38,7 @@ if TYPE_CHECKING:
 
 def dto(row: Suggestion) -> dict[str, Any]:
     """Project a suggestion with serialized timestamps and decision provenance."""
-    return {
+    result = {
         name: stamp(value) if hasattr(value, "tzinfo") else value
         for name in (
             "suggestion_id",
@@ -54,6 +56,12 @@ def dto(row: Suggestion) -> dict[str, Any]:
         )
         for value in [getattr(row, name)]
     }
+    recommendation = json.loads(row.recommendation_payload) if row.recommendation_payload else None
+    result["recommendation"] = recommendation
+    result["commands"] = json.loads(row.action_results) if row.action_results else []
+    if recommendation and len(recommendation["actions"]) > 1:
+        result["device_id"] = result["intent"] = None
+    return result
 
 
 class AutomationService:
@@ -168,7 +176,8 @@ class AutomationService:
         device_id: str,
         intent: str,
         source: str,
-        trigger: str
+        trigger: str,
+        recommendation: Recommendation | None = None,
     ) -> Suggestion | None:
         """Deduplicate a proposal and apply Auto-mode policy in the same transaction."""
         if intent not in INTENTS.values() or source not in {"TEMP_RULE", "RECOMMENDER"}:
@@ -178,6 +187,9 @@ class AutomationService:
         device = session.get(DashboardDevice, device_id)
         if device is None or device.type != kind:
             return None
+
+        if recommendation is not None:
+            self.validate_recommendation(session, recommendation)
 
         existing = session.scalar(
             select(Suggestion).where(
@@ -202,7 +214,7 @@ class AutomationService:
             )
             .limit(1)
         )
-        if recent is not None:
+        if recent is not None and recommendation is None:
             return recent
 
         settings = self.settings(session)
@@ -216,10 +228,15 @@ class AutomationService:
             expires_at=now + timedelta(seconds=settings["suggestion_ttl_seconds"]),
             status="PENDING",
             version=1,
+            recommendation_payload=recommendation.model_dump_json() if recommendation else None,
         )
         session.add(row)
         session.flush()
-        if settings["automation_mode"] == "Auto" and intent not in {
+        confirm = recommendation is not None and (
+            recommendation.requires_confirmation or recommendation.type == "ACTION_SCENARIO"
+            or any(a.intent in {"OPEN_DOOR", "CLOSE_DOOR"} for a in recommendation.actions)
+        )
+        if not confirm and settings["automation_mode"] == "Auto" and intent not in {
             "OPEN_DOOR",
             "CLOSE_DOOR",
         }:
@@ -243,6 +260,7 @@ class AutomationService:
                     row.status, row.reason = "SKIPPED", error.code
                 else:
                     row.cmd_id = command.cmd_id
+                    row.action_results = json.dumps([{"device_id": device_id, "cmd_id": command.cmd_id}])
                     row.status = (
                         "AUTO_DISPATCHED"
                         if command.accepted_at is not None
@@ -253,6 +271,14 @@ class AutomationService:
             row.version += 1
 
         return row
+
+    def validate_recommendation(self, session: Session, recommendation: Recommendation) -> None:
+        """Check the entire group against the current backend catalog before any write."""
+        for action in recommendation.actions:
+            kind, _ = next(k for k, v in INTENTS.items() if v == action.intent)
+            device = session.get(DashboardDevice, action.device_id)
+            if device is None or device.type != kind:
+                raise Problem("VALIDATION_ERROR")
 
     def ingest(self, attempt: IngestionAttempt) -> IngestionResult:
         """Commit telemetry, watermarks, alerts and derived proposals atomically."""
@@ -394,19 +420,29 @@ class AutomationService:
                 raise Problem("SUGGESTION_DECISION_CONFLICT")
 
             if decision == "CONFIRM":
-                _, target = next(k for k, v in INTENTS.items() if v == row.intent)
-                command = self.commands.admit(
-                    session,
-                    resources,
-                    device_id=row.device_id,
-                    target=target,
-                    source="SUGGESTION_CONFIRM",
-                    user_id=user.user_id,
-                    recognition="CONTEXT",
-                    suggestion_id=row.suggestion_id,
-                    extend_override=self.settings(session)["confirm_override_enabled"],
-                )
-                row.cmd_id = command.cmd_id
+                recommendation = (Recommendation.model_validate_json(row.recommendation_payload)
+                                  if row.recommendation_payload else None)
+                if recommendation:
+                    self.validate_recommendation(session, recommendation)
+                actions = ([(a.device_id, a.intent) for a in recommendation.actions]
+                           if recommendation else [(row.device_id, row.intent)])
+                results = []
+                for device_id, intent in actions:
+                    _, target = next(k for k, v in INTENTS.items() if v == intent)
+                    command = self.commands.admit(
+                        session, resources, device_id=device_id, target=target,
+                        source="RECOMMENDER" if row.source == "RECOMMENDER" else "SUGGESTION_CONFIRM",
+                        approval_mode="CONFIRMED", user_id=user.user_id,
+                        recognition="CONTEXT", suggestion_id=row.suggestion_id,
+                        extend_override=self.settings(session)["confirm_override_enabled"],
+                    )
+                    if len(actions) > 1 and command.accepted_at is None:
+                        # Roll back every admission/reservation: never execute only
+                        # a prefix of a group because another action is blocked.
+                        raise Problem(command.error_code)
+                    results.append({"device_id": device_id, "cmd_id": command.cmd_id})
+                row.action_results = json.dumps(results)
+                row.cmd_id = results[0]["cmd_id"] if len(results) == 1 else None
                 row.reason = command.error_code
 
             row.status = "CONFIRMED" if decision == "CONFIRM" else "DECLINED"

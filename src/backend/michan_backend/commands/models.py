@@ -89,6 +89,12 @@ class Command(Base):
             name="uq_commands_device_sequence"
         ),
         UniqueConstraint("device_id", "cmd_id", name="uq_commands_device_command"),
+        UniqueConstraint("suggestion_id", "device_id", name="uq_commands_suggestion_device"),
+        CheckConstraint("approval_mode IN ('DIRECT','AUTOMATIC','CONFIRMED')", name="approval_mode"),
+        CheckConstraint(
+            "approval_mode!='CONFIRMED' OR (user_id IS NOT NULL AND suggestion_id IS NOT NULL AND recognition_source='CONTEXT' AND command_source IN ('RECOMMENDER','SUGGESTION_CONFIRM'))",
+            name="confirmation_provenance",
+        ),
         uuid_check("cmd_id"),
         uuid_check("client_request_id"),
         uuid_check("suggestion_id"),
@@ -202,10 +208,11 @@ class Command(Base):
     requested_state: Mapped[str] = mapped_column(String(8))
     intent: Mapped[str] = mapped_column(String(32))
     command_source: Mapped[str] = mapped_column(String(32))
+    approval_mode: Mapped[str] = mapped_column(String(12), default="DIRECT", server_default="DIRECT")
     recognition_source: Mapped[str] = mapped_column(String(16))
     confidence_score: Mapped[float | None] = mapped_column(Float)
     raw_text: Mapped[str | None] = mapped_column(String(4096))
-    suggestion_id: Mapped[str | None] = mapped_column(String(36), unique=True)
+    suggestion_id: Mapped[str | None] = mapped_column(String(36))
     executed_status: Mapped[str] = mapped_column(String(16))
     error_code: Mapped[str | None] = mapped_column(String(32))
     device_sequence: Mapped[int | None] = mapped_column(BigInteger)
@@ -342,7 +349,7 @@ class CommandEvidence(Base):
     source_revision: Mapped[int | None] = mapped_column(BigInteger)
     original_connection_id: Mapped[str] = mapped_column(String(128))
     original_received_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
-    applied_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    applied_at: Mapped[datetime | None] = mapped_column(UTCDateTime, index=True)
     clock_quality: Mapped[str] = mapped_column(String(16))
     first_be_received_at: Mapped[datetime] = mapped_column(UTCDateTime)
     forwarding_connection_id: Mapped[str] = mapped_column(String(128))

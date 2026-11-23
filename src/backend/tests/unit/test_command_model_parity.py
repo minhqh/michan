@@ -54,13 +54,16 @@ def test_revision_explicit_checks_match_mapped_checks(monkeypatch):
         }
 
     assert {t.__tablename__ for t in COMMAND_MODELS} == set(captured)
-    # 0003 remains historical. Apply only the two explicit 0004 replacements.
+    # Historical revisions stay immutable; compare every later explicit check.
     delta = runpy.run_path(str(revision.with_name("0004_core_flows.py")))
+    recommendation = runpy.run_path(str(revision.with_name("0005_recommender.py")))
     for model in COMMAND_MODELS:
         expected = checks(captured[model.__tablename__])
         if model.__tablename__ == "commands":
             expected["ck_commands_acceptance_complete"] = delta["NEW_ACCEPT"]
             expected["ck_commands_override_time"] = delta["NEW_OVERRIDE"]
+            expected["ck_commands_approval_mode"] = recommendation["APPROVAL_CHECK"]
+            expected["ck_commands_confirmation_provenance"] = recommendation["CONFIRMATION_CHECK"]
         assert expected == checks(model.__table__)
 
 

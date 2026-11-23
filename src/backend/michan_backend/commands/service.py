@@ -275,6 +275,7 @@ class CommandService(ControlService, ExecutionService):
         suggestion_id: str | None = None,
         client_request_id: str | None = None,
         extend_override: bool = True,
+        approval_mode: str | None = None,
     ) -> Command:
         """Trusted producer boundary. Caller holds Gateway authority and DB guard.
 
@@ -300,7 +301,22 @@ class CommandService(ControlService, ExecutionService):
         ):
             raise DataIntegrityError()
 
-        if source in {"TEMP_RULE", "RECOMMENDER"} and extend_override:
+        approval_mode = approval_mode or (
+            "AUTOMATIC" if source in {"TEMP_RULE", "RECOMMENDER"}
+            else "CONFIRMED" if source == "SUGGESTION_CONFIRM" else "DIRECT"
+        )
+        if approval_mode not in {"AUTOMATIC", "CONFIRMED", "DIRECT"}:
+            raise DataIntegrityError()
+        if approval_mode == "CONFIRMED" and (
+            source not in {"RECOMMENDER", "SUGGESTION_CONFIRM"}
+            or user_id is None or suggestion_id is None or recognition != "CONTEXT"
+        ):
+            raise DataIntegrityError()
+        if source == "TEMP_RULE" and approval_mode != "AUTOMATIC":
+            raise DataIntegrityError()
+        if source == "RECOMMENDER" and approval_mode == "DIRECT":
+            raise DataIntegrityError()
+        if approval_mode == "AUTOMATIC" and extend_override:
             raise DataIntegrityError()
 
         control = session.get(DeviceControl, device_id)
@@ -310,7 +326,7 @@ class CommandService(ControlService, ExecutionService):
         if source != "UI_BUTTON" and getattr(connection, "version", 1) != 3:
             reason = "GATEWAY_UNAVAILABLE"
 
-        if source in {"TEMP_RULE", "RECOMMENDER"} and self.auto_blocked(
+        if approval_mode == "AUTOMATIC" and self.auto_blocked(
             session,
             device_id
         ):
@@ -355,6 +371,7 @@ class CommandService(ControlService, ExecutionService):
             requested_state=target,
             intent=intent,
             command_source=source,
+            approval_mode=approval_mode,
             recognition_source=recognition,
             confidence_score=confidence,
             raw_text=raw_text,

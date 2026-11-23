@@ -5,15 +5,23 @@ from typing import Literal
 from pydantic import Field
 
 from michan_backend.dashboard.schemas import DashboardDTO, EntityId, WireTimestamp
+from michan_backend.recommender.contract import Recommendation
 
 STATUSES = ["PENDING", "CONFIRMED", "DECLINED", "EXPIRED", "AUTO_DISPATCHED", "SKIPPED"]
+
+
+class SuggestionCommand(DashboardDTO):
+    """One action's admitted command identity within a confirmed group."""
+
+    device_id: EntityId
+    cmd_id: str
 
 
 class SuggestionDTO(DashboardDTO):
     """Public proposal state, expiration, decision actor and command linkage."""
     suggestion_id: str = Field(json_schema_extra={"format": "uuid"})
     source: Literal["TEMP_RULE", "RECOMMENDER"]
-    device_id: EntityId
+    device_id: EntityId | None
     intent: Literal[
         "TURN_ON_FAN",
         "TURN_OFF_FAN",
@@ -21,7 +29,7 @@ class SuggestionDTO(DashboardDTO):
         "TURN_OFF_LIGHT",
         "OPEN_DOOR",
         "CLOSE_DOOR",
-    ]
+    ] | None
     created_at: WireTimestamp
     expires_at: WireTimestamp
     status: Literal[
@@ -37,6 +45,8 @@ class SuggestionDTO(DashboardDTO):
     decided_at: WireTimestamp | None
     cmd_id: str | None
     reason: str | None
+    recommendation: Recommendation | None = None
+    commands: list[SuggestionCommand] = Field(default_factory=list)
 
 
 class SuggestionList(DashboardDTO):

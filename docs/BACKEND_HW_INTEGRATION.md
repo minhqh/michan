@@ -10,7 +10,7 @@ Ngày đối chiếu: **15/11/2026**. Người nhận: thành viên làm Gateway
 | Wire v1/v2/v3 | **Contract draft chờ HW/BE review và promotion**. Capability được khai báo không phải chứng cứ phần cứng đáp ứng. |
 | Bằng chứng gần nhất | Checkpoint 15/11/2026 07:54 UTC: **227 SQLite PASS / 31 PostgreSQL PASS**, không fail/error/skip trong các selection cuối; **không phải full suite**. Hash/JUnit đã được đối chiếu lại khi soạn bản này. |
 | Demo | HTTP/WebSocket thật, Gateway ledger SQLite bền vững và Microbit giả lập volatile; 3 serial starts/3 ACK gốc, clear cảnh báo không phát lại lệnh. NLP dùng HTTP stub. |
-| Còn chờ | Review exact contract, promotion phối hợp, triển khai WSS/singleton thật, UAT thiết bị; ma trận crash/race/clock/storage/load đầy đủ. Recommender định kỳ/history AI đang hoãn. |
+| Còn chờ | Review exact contract, promotion phối hợp, triển khai WSS/singleton thật, UAT thiết bị; ma trận crash/race/clock/storage/load đầy đủ. Recommender push và model thật đã có kiểm chứng local riêng trong [bàn giao AI](BACKEND_AI_INTEGRATION.md); không thay thế checkpoint HW ở trên. |
 
 | Subprotocol | schema_version trên wire | Khả năng hiện có |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python.exe -m michan_backend.gateway.runner --host 127.0.0.1 --port 8000
 ```
 
-Manifest mẫu dùng gateway-01; migration head `0004_core_flows`. Với DB đang dùng, phối hợp BE dừng và backup trước migration. Runner không có TLS CLI flags, không reload và chỉ một worker. WSS do reverse proxy của môi trường cung cấp; `FORWARDED_ALLOW_IPS` chỉ các IP/network proxy tin cậy cụ thể, không `*`. Người triển khai phải xác nhận không còn backend/Gateway owner khác cùng nhà/DB; mở hai Gateway hợp lệ sẽ thay phiên nhau.
+Manifest mẫu dùng gateway-01; migration head hiện tại `0005_recommender`. Với DB đang dùng, phối hợp BE dừng và backup trước migration. Runner không có TLS CLI flags, không reload và chỉ một worker. WSS do reverse proxy của môi trường cung cấp; `FORWARDED_ALLOW_IPS` chỉ các IP/network proxy tin cậy cụ thể, không `*`. Người triển khai phải xác nhận không còn backend/Gateway owner khác cùng nhà/DB; mở hai Gateway hợp lệ sẽ thay phiên nhau.
 
 **Handshake:** tối đa 5s để xác thực và đọc catalog từ khi nhận đủ opening request. Sau 101, chờ `connection.ready` là **frame đầu** rồi mới gửi business; giai đoạn chuẩn bị ready có thể chờ transaction phiên cũ, không phải auth timeout được kéo dài. Phiên hợp lệ mới thay phiên cũ; auth thất bại không thay phiên đang chạy.
 
@@ -201,7 +201,7 @@ Schema `evidence` có đủ: evidence_id,cmd_id,gateway_id,device_id,device_sequ
 
 ## 8. Manual override, LED và alarm
 
-Manual UI/VOICE accepted đặt khóa đúng device đến `max(hạn cũ,accepted_at+30 phút)`; khóa giữ khi FAILED/UNKNOWN/REJECTED sau acceptance, không gia hạn bởi retry/ACK/query. Suggestion confirm phụ thuộc setting backend tại lúc quyết định; TEMP_RULE/RECOMMENDER không gia hạn khóa, v3 lock có thể null hoặc giữ hạn cũ. Gateway lưu hạn trước ACK thành công, tái đồng bộ khi reconnect; trước khi nhận/lưu thì backend không thể khẳng định Auto offline đã bị chặn.
+Manual UI/VOICE accepted đặt khóa đúng device đến `max(hạn cũ,accepted_at+30 phút)`; khóa giữ khi FAILED/UNKNOWN/REJECTED sau acceptance, không gia hạn bởi retry/ACK/query. Suggestion confirm phụ thuộc setting backend tại lúc quyết định. DB giữ nguồn RECOMMENDER và approval_mode=CONFIRMED cho AI được xác nhận; wire v3 gửi SUGGESTION_CONFIRM để Gateway áp ưu tiên Manual, kể cả khi command vừa đặt khóa. TEMP_RULE/RECOMMENDER tự động không gia hạn khóa, wire vẫn giữ nguồn tự động và lock có thể null hoặc giữ hạn cũ. Gateway lưu hạn trước ACK thành công, tái đồng bộ khi reconnect; trước khi nhận/lưu thì backend không thể khẳng định Auto offline đã bị chặn. Shape v3 và AUTO_SOURCES không đổi; đối chiếu nguồn gốc AI qua cmd_id trong backend, không suy từ source của ledger Gateway.
 
 Nguồn Auto phải kiểm khóa trước áp dụng. Manual không hủy PENDING/UNKNOWN hiện có và không bỏ ưu tiên cảnh báo. Offline Auto theo yêu cầu sản phẩm chỉ bật quạt nếu Auto, nhiệt độ vượt ngưỡng cuối đã lưu, quạt OFF, không lock; Suggest không tự bật. **Nguồn offline/button thực, thứ tự và báo cáo trạng thái của chúng chưa được nghiệm thu**; enum HW_BUTTON/OFFLINE_RULE trong HTTP không có nghĩa đã có public ingress đầy đủ cho HW tự gửi. Không tự chế command.evidence cho lệnh BE không biết; cần chốt extension nếu dùng nguồn này.
 

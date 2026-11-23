@@ -46,6 +46,9 @@ from .gateway.router import router as gateway_router
 from .identity.router import router as identity_router
 from .identity.router import users_router
 from .identity.service import IdentityService
+from .recommender.client import RecommendClient
+from .recommender.scheduler import RecommenderScheduler
+from .recommender.service import RecommenderService
 from .system_settings.gateway_port import GatewayAdapterPort
 from .system_settings.router import router as settings_router
 from .system_settings.service import SettingsService
@@ -136,9 +139,11 @@ def create_app(
                     logging.getLogger(__name__).warning("SUGGESTION_EXPIRY_UNAVAILABLE")
 
         expiry_task = None if gateway_enabled else asyncio.create_task(expire_suggestions())
+        api.state.recommender_scheduler.start()
         try:
             yield
         finally:
+            await api.state.recommender_scheduler.close()
             if expiry_task is not None:
                 expiry_task.cancel()
                 await asyncio.gather(expiry_task, return_exceptions=True)
@@ -200,6 +205,9 @@ def create_app(
     api.state.gateway.automation = api.state.automation
     api.state.gateway.alert_service = api.state.alerts
     api.state.gateway.publisher = api.state.events
+    api.state.recommender = RecommenderService(api.state.automation)
+    api.state.recommender_scheduler = RecommenderScheduler(
+        api.state.recommender, RecommendClient(settings))
 
     api.state.voice = VoiceService(
         api.state.commands,

@@ -1,6 +1,6 @@
 # Automation: rule nhiệt độ và suggestion
 
-Module dùng telemetry mới để tạo gợi ý bật quạt hoặc nhận command tự động, quản lý quyết định và TTL (thời gian tồn tại tối đa) của suggestion. Runtime có rule nhiệt độ; policy cho source RECOMMENDER là điểm mở rộng nội bộ. Lịch gọi Recommender mỗi 5 phút và API lịch sử AI chưa triển khai. [README package](../README.md) mô tả toàn hệ thống.
+Module dùng telemetry mới để tạo gợi ý bật quạt hoặc nhận command tự động, quản lý quyết định và TTL của suggestion. Recommender push mỗi 5 phút, lưu lịch tương lai và scenario xác nhận nhóm; xem [contract tích hợp AI](../../../../docs/BACKEND_AI_INTEGRATION.md). Không có API lịch sử riêng cho AI. TEMP_RULE giữ identity theo event cũ.
 
 ## Cấu trúc, caller và dữ liệu
 
@@ -88,9 +88,9 @@ Nếu mutation lỗi, telemetry và quyết định cùng rollback; không gọi
 
 `allowed` đọc settings, confirmed observation và manual lock hiện tại. Nó yêu cầu mode Auto, state đã xác nhận ON/OFF, khác target, không khóa và không intent cửa. `temperature` đọc latest, yêu cầu đúng một quantity temperature áp dụng trong toàn catalog, quality VALID, freshness FRESH và error=null.
 
-Với TEMP_RULE, nhiệt độ phải lớn hơn ngưỡng, fan OFF và intent TURN_ON_FAN. Với RECOMMENDER tắt quạt, chỉ cho khi nhiệt độ duy nhất hợp lệ/fresh và `temperature <= threshold`. Các recommendation ON/OFF cho FAN/LED khác qua policy trạng thái/lock, còn LED priority do command admission/dispatch xử lý. Đây là policy nội bộ; không có producer AI đang gọi nó định kỳ.
+Với TEMP_RULE, nhiệt độ phải lớn hơn ngưỡng, fan OFF và intent TURN_ON_FAN. Với RECOMMENDER tự động tắt quạt, chỉ cho khi nhiệt độ duy nhất hợp lệ/fresh và `temperature <= threshold`. Các recommendation ON/OFF cho FAN/LED khác qua policy trạng thái/lock; LED priority nằm tại admission/dispatch. Lịch gọi AI không thực thi TIME_AUTOMATION ngay; timer lịch mới gọi policy lúc đến hạn.
 
-`ExecutionService.start_dispatch` gọi allowed lại cho TEMP_RULE/RECOMMENDER trước marker: mode, sensor, state hoặc khóa thay đổi có thể ngăn gửi. Khi đã có marker, không được suy rằng đổi settings hủy execution chắc chắn. Command đang PENDING/UNKNOWN vẫn chặn manual mới theo active-slot policy; “manual ưu tiên” không có nghĩa hủy command bất định.
+`ExecutionService.start_dispatch` gọi allowed lại cho approval_mode=AUTOMATIC trước marker. RECOMMENDER đã CONFIRMED dùng ưu tiên Manual và wire SUGGESTION_CONFIRM; command_source trong DB vẫn RECOMMENDER. PENDING/UNKNOWN vẫn chặn manual mới; “manual ưu tiên” không hủy command bất định.
 
 ## Suggestion state machine và decision
 
@@ -110,11 +110,11 @@ Decision chạy qua commands.commit với authority/guard, xác thực lại use
 
 Nếu PENDING đã tới hạn hoặc EXPIRED, trả SUGGESTION_EXPIRED. Nhánh decision này ném lỗi và rollback, không tự persist EXPIRED; timer/list sẽ materialize sau. `expire` chuyển PENDING có expires_at <= now sang EXPIRED/version+1. `sweep_expired` no-op nếu không có row; timer khoảng 1 giây không thay kiểm deadline chính xác tại decision.
 
-CONFIRM gọi admit source SUGGESTION_CONFIRM, user_id người quyết định, recognition_source=CONTEXT, liên kết suggestion_id và đọc confirm_override_enabled ngay lúc đó. True gia hạn manual lock theo quy tắc 30 phút; false không tạo/gia hạn khóa, giữ hạn đang có. Row suggestion thành CONFIRMED, lưu cmd_id/reason/actor/time và tăng version cùng command transaction. Nếu admission trả command REJECTED, quyết định vẫn CONFIRMED; retry không sinh lệnh khác. Lỗi như hết capacity ném exception thì rollback và suggestion còn PENDING.
+CONFIRM gọi admit với approval_mode=CONFIRMED, source RECOMMENDER cho gợi ý AI hoặc SUGGESTION_CONFIRM cho TEMP_RULE, user_id người quyết định, recognition_source=CONTEXT và suggestion_id. Đọc confirm_override_enabled ngay lúc quyết định: true gia hạn manual lock theo quy tắc 30 phút; false giữ hạn đang có. Row suggestion thành CONFIRMED, lưu commands/reason/actor/time và tăng version cùng command transaction; cmd_id cấp ngoài chỉ có cho một action. Với gợi ý một action, admission REJECTED vẫn hoàn tất quyết định và retry trả cùng receipt. Với nhóm, bất kỳ action nào bị từ chối đều rollback toàn bộ admission; suggestion còn PENDING. Lỗi như hết capacity cũng rollback.
 
 Điểm khác với Auto: `decide` không gọi allowed, không kiểm lại nhiệt độ/freshness/mode hoặc chặn bởi manual lock của Auto. Nó coi CONFIRM là hành động của người dùng, chỉ qua common admission (connection/control/active slot/LED) và setting khóa. Vì vậy nhiệt độ đã giảm không tự làm CONFIRM hết hiệu lực trước TTL. Code hiện không có bước tự rút suggestion cũ khi đổi settings; cần hiểu giới hạn này khi hiển thị và xác nhận gợi ý trên UI.
 
-Hai quyết định đồng thời được guard tuần tự hóa. Người vào sau thấy state đã đổi: cùng quyết định no-op, khác quyết định conflict. Unique suggestion/command identity hỗ trợ invariant tối đa một command cho một suggestion; test rollback phải kiểm cả row suggestion và command.
+Hai quyết định đồng thời được guard tuần tự hóa. Người vào sau thấy state đã đổi: cùng quyết định no-op, khác quyết định conflict. Migration 0005 dùng unique (suggestion_id, device_id), tối đa một command cho mỗi thiết bị trong một suggestion; test rollback kiểm row suggestion, toàn bộ commands và reservations.
 
 ## Giao diện và ví dụ
 
@@ -149,6 +149,6 @@ Normalize dùng NFC/lowercase/dấu câu/whitespace của voice. “đồng ý�
 | Guard và linked command | Quyết định nguyên tử, tối đa một command | `decide`, [commands](../commands/README.md) |
 | Materialized expiry | Persist trạng thái hết hạn và phát event | `expire/sweep_expired/read` |
 
-[Core flows](../../tests/integration/test_core_flows.py) kiểm replay, decline/retry, alert watermark và policy door/fan recommendation; [core security](../../tests/integration/test_core_security.py) kiểm timer expiry không Gateway và rollback decision-command; [core transport](../../tests/integration/test_core_transport.py) kiểm confirm đồng thời, đọc setting khóa hiện hành, Auto qua v3 và manual lock. Các lời gọi RECOMMENDER trong test là trực tiếp vào seam nội bộ, không chứng minh một dịch vụ AI được nối. Lệnh và DB test ở [README package](../README.md).
+[Core flows](../../tests/integration/test_core_flows.py), core security và core transport kiểm regression rule/command. [Recommender](../../tests/integration/test_recommender.py) kiểm lịch/cooldown/history; [loopback thật](../../tests/integration/test_real_ai_loopback.py) mở hai service/process với model hiện có và peer Gateway mô phỏng.
 
 Không thấy suggestion thì kiểm đúng ingress, current_samples, tuổi lúc xử lý, watermark, nhiệt độ, confirmed fan OFF, active command, override và cooldown. PENDING biến mất khỏi list có thể đã EXPIRED/CONFIRMED, hãy lọc status tương ứng. AUTO_DISPATCHED/CONFIRMED phải tra cmd_id; không hiển thị “đã bật” chỉ theo suggestion status. [Events](../events/README.md) phát suggestion.updated sau commit, nhưng FE vẫn cần resync HTTP khi reconnect.

@@ -32,7 +32,7 @@ def test_fresh_schema_has_durable_command_storage(db_engine):
             connection.execute(
                 text("SELECT version_num FROM alembic_version")
             ).scalar_one()
-            == "0004_core_flows"
+            == "0005_recommender"
         )
         assert (
             connection.execute(text("SELECT COUNT(*) FROM commands")).scalar_one() == 0

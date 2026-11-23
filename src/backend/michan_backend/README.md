@@ -2,7 +2,7 @@
 
 Backend phục vụ một nhà, một Gateway và một tiến trình với một worker (đơn vị chạy ứng dụng). Runtime hiện có 19 HTTP operations (mỗi cặp method/path là một thao tác), WebSocket frontend tại `/api/v1/events` và WebSocket Gateway tại `/ws/v1/gateway`. Identity, dashboard, settings, command, voice text, rule nhiệt độ, suggestion và cảnh báo đã được nối trong [`create_app`](main.py).
 
-NLP (Natural Language Processing: xử lý ngôn ngữ tự nhiên) chạy ở dịch vụ bên ngoài; backend nhận văn bản, kiểm kết quả và điều phối lệnh. Recommender định kỳ và API lịch sử dành cho AI chưa triển khai. Peer giả lập Gateway và NLP stub chỉ dùng kiểm thử; chưa chứng minh phần cứng, model hay giao diện thật đã được nghiệm thu.
+NLP và Recommender chạy trong dịch vụ AI riêng qua HTTP. Backend push lịch sử có bằng chứng thực thi mỗi 5 phút, lưu lịch tương lai và suggestion nhóm. [Tích hợp AI](../../../docs/BACKEND_AI_INTEGRATION.md) mô tả môi trường riêng, provenance và kiểm chứng model thật; peer Gateway mô phỏng không chứng minh phần cứng hay giao diện đã nghiệm thu.
 
 ## Kiến trúc và nơi đọc tiếp
 
@@ -220,7 +220,7 @@ Nguồn phiên bản là [pyproject.toml](../pyproject.toml) và [requirements.l
 
 Cài theo lock để dùng đúng tập dependency. SQLite phải là file; PostgreSQL dùng driver psycopg và database đã tạo. `DATABASE_URL`, `GATEWAY_ID`, `CORS_ORIGINS` bắt buộc. `SESSION_TTL_SECONDS=3600`, `WEB_CONCURRENCY=1`, `UVICORN_WORKERS=1` là giới hạn được validator cưỡng chế. [Common](common/README.md) có toàn bộ default và validation.
 
-`GATEWAY_CREDENTIAL` là key riêng dạng base64url canonical không padding, giải mã ít nhất 32 byte ngẫu nhiên. Thiếu/sai key làm Gateway không xác thực được; HTTP và FE events vẫn hoạt động. V1 dùng telemetry/settings; v2 thêm UI command; v3 cần cho voice, rule và suggestion confirmation, cùng alarm receipt ban đầu. `NLP_URL` tùy chọn; thiếu URL hoặc dịch vụ lỗi dùng exact fallback. `NLP_TIMEOUT_SECONDS` mặc định 2 giây, miền `0 < timeout <= 10`; `AI_CREDENTIAL` nếu có được gửi Bearer tới NLP. Thay cấu hình tiến trình cần restart.
+`GATEWAY_CREDENTIAL` là key riêng dạng base64url canonical không padding, giải mã ít nhất 32 byte ngẫu nhiên. Thiếu/sai key làm Gateway không xác thực được; HTTP và FE events vẫn hoạt động. V1 dùng telemetry/settings; v2 thêm UI command; v3 cần cho voice, rule và suggestion confirmation, cùng alarm receipt ban đầu. `NLP_URL` tùy chọn; thiếu URL hoặc dịch vụ lỗi dùng exact fallback. `NLP_TIMEOUT_SECONDS` mặc định và tối đa 2 giây. `RECOMMEND_URL` tùy chọn, `RECOMMEND_TIMEOUT_SECONDS` mặc định 5 giây. Cả hai dùng chung Bearer `AI_CREDENTIAL`. Thay cấu hình tiến trình cần restart.
 
 ## Cài và chạy bằng PowerShell
 
@@ -261,7 +261,7 @@ python -m michan_backend.cli provision-dashboard --file contracts/examples/dashb
 python -m michan_backend.gateway.runner --host 127.0.0.1 --port 8000
 ```
 
-Head là `0004_core_flows`: [0001](../migrations/versions/0001_identity_settings.py) tạo identity/settings/guard; [0002](../migrations/versions/0002_dashboard.py) tạo dashboard; [0003](../migrations/versions/0003_device_control.py) thêm command/control/evidence; [0004](../migrations/versions/0004_core_flows.py) thêm voice/suggestion/alert/watermark và cho phép nonmanual command không có khóa. Migration không tạo tài khoản hay số đo. Với DB đang dùng, dừng backend và sao lưu trước upgrade; downgrade bị giới hạn cho DB test dùng một lần, không được làm mất core history.
+Head là `0005_recommender`: [0001](../migrations/versions/0001_identity_settings.py) tạo identity/settings/guard; [0002](../migrations/versions/0002_dashboard.py) tạo dashboard; [0003](../migrations/versions/0003_device_control.py) thêm command/control/evidence; [0004](../migrations/versions/0004_core_flows.py) thêm voice/suggestion/alert/watermark và cho phép nonmanual command không có khóa; [0005](../migrations/versions/0005_recommender.py) bảo toàn nguồn lệnh, thêm approval_mode, nhóm actions và lịch/cooldown bền vững. Migration không tạo tài khoản hay số đo. Với DB đang dùng, dừng backend và sao lưu trước upgrade; downgrade bị giới hạn cho DB test dùng một lần, không được làm mất core history.
 
 [`cli.py`](cli.py) có đúng hai command. Bootstrap lặp kiểm toàn vẹn và no-op; không reset mật khẩu. Provision nhận manifest JSON, trả CREATED/NO_CHANGE với exit 0, conflict/lỗi nghiệp vụ exit 1, đầu vào sai exit 2. Manifest mẫu dùng gateway-01, dht-01, ldr-01, reed-01, fan-01, servo-01, led-01; đây là DRAFT-MOCK. Provision xong, sensor chưa có current và device chưa có confirmed observation.
 

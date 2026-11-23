@@ -1,4 +1,4 @@
-"""TC-C01/C07: actual HTTP against the explicit004 draft, before implementation."""
+"""TC-C01/C07: actual HTTP against the published contract."""
 
 from uuid import uuid4
 
@@ -7,7 +7,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from sqlalchemy import text
 
 from tests.auth_support import bearer, login
-from tests.command_contract_support import candidate
+from tests.http_contract_support import DOCUMENT
 
 URL = "/api/v1/commands"
 
@@ -21,7 +21,7 @@ def body(**changes):
 
 
 def validate(value, name):
-    document = candidate("openapi.commands.draft.json")
+    document = DOCUMENT
     Draft202012Validator(
         {"$ref": "#/components/schemas/" + name, "components": document["components"]},
         format_checker=FormatChecker(),

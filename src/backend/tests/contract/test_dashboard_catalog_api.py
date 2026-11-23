@@ -6,6 +6,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from tests.auth_support import bearer, login
 from tests.contract.test_auth_api import DOCUMENT, validate_response
 from tests.dashboard_support import CONTRACTS, dashboard_state, manifest
+from tests.http_contract_support import OPERATIONS
 
 
 @pytest.mark.parametrize(
@@ -248,8 +249,9 @@ def test_dashboard_inventory_and_examples(auth_app):
     runtime = auth_app.api.openapi()
     for document in (DOCUMENT, runtime):
         operations = [op["operationId"] for path in document["paths"].values() for op in path.values()]
-        assert len(operations) == 12
-        assert set(operations) == expected == set(OPERATION_GROUPS)
+        assert len(operations) == len(OPERATIONS)
+        assert set(operations) == set(OPERATIONS.values()) == set(OPERATION_GROUPS) - {"frontendEvents"}
+        assert expected <= set(operations)
     for op in ("listGateways", "listDevices", "readLatestSensors", "listSensorLogs"):
         assert OPERATION_GROUPS[op] == "reads"
     examples = json.loads((CONTRACTS / "examples/dashboard-responses.json").read_bytes())

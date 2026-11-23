@@ -13,6 +13,7 @@ from michan_backend.common.db import DataIntegrityError, StorageUnavailable
 from michan_backend.common.errors import CODES, Problem
 from michan_backend.main import require_abuse_control
 from tests.auth_support import bearer, business_snapshot, login
+from tests.http_contract_support import OPERATIONS
 
 ORIGIN = "http://localhost:5173"
 SPEC = Path(__file__).resolve().parents[2] / "contracts/openapi.json"
@@ -181,10 +182,9 @@ def test_cors_does_not_block_non_browser_clients(probe_app):
 
 def test_production_factory_mounts_identity_settings_catalog_and_does_not_seed(app_factory, db_engine):
     app = app_factory()
-    assert set(app.api.openapi()["paths"]) == {
-        "/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/auth/logout",
-        "/api/v1/users", "/api/v1/users/{user_id}/role", "/api/v1/system-settings",
-        "/api/v1/gateways", "/api/v1/devices", "/api/v1/sensors/latest", "/api/v1/sensor-logs"}
+    assert {(method, path): op["operationId"]
+            for path, methods in app.api.openapi()["paths"].items()
+            for method, op in methods.items()} == OPERATIONS
     assert app.state.abuse_control.snapshot() == {}
     with TestClient(app) as client:
         for path in ("/api/v1/system-settings", "/api/v1/gateways", "/api/v1/devices"):

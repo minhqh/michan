@@ -3,6 +3,7 @@ import json
 import pytest
 
 from tests.contract.test_gateway_handshake import denial
+from tests.http_contract_support import DOCUMENT, OPERATIONS
 from tests.integration.test_gateway_authentication import frames
 
 pytestmark = pytest.mark.gateway_transport
@@ -25,5 +26,8 @@ def test_ws_and_human_budgets_and_credentials_are_independent(gateway_host):
 
 def test_websocket_route_does_not_change_http_inventory(auth_app):
     paths = auth_app.api.openapi()["paths"]
-    assert len(paths) == 10 and sum(len(operations) for operations in paths.values()) == 12
+    assert paths.keys() == DOCUMENT["paths"].keys()
+    assert {(method, path): op["operationId"] for path, methods in paths.items()
+            for method, op in methods.items()} == OPERATIONS
+    assert "/api/v1/events" not in paths
     assert "/ws/v1/gateway" not in paths

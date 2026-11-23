@@ -23,7 +23,9 @@
           "confirmed_state": "UNKNOWN",
           "last_updated": null,
           "last_command_id": null,
-          "manual_override_until": null
+          "manual_override_until": null,
+          "last_updated_source": null,
+          "led_alert": null
         }
       ]
     },

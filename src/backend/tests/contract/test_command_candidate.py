@@ -1,4 +1,4 @@
-"""Deliberate004 candidate comparison; shared promotion gate remains separate."""
+"""Published HTTP checks plus explicit historical 004 compatibility coverage."""
 
 import json
 
@@ -7,11 +7,10 @@ from tests.contract.test_auth_api import DOCUMENT
 from tests.contract.test_openapi_consistency import contract_shape, resolve
 
 
-def test_existing_twelve_operations_preserve_contract_except_declared_device_delta(
+def test_published_operations_preserve_response_contract(
     auth_app,
 ):
     generated = auth_app.api.openapi()
-    draft = candidate("openapi.commands.draft.json")
     for path, operations in DOCUMENT["paths"].items():
         for method, baseline in operations.items():
             actual = generated["paths"][path][method]
@@ -21,11 +20,7 @@ def test_existing_twelve_operations_preserve_contract_except_declared_device_del
             )
             assert actual["responses"].keys() == baseline["responses"].keys()
             for status in baseline["responses"]:
-                # Device's two explicit additions are checked against004; all other
-                # operations/errors remain constrained by the shared baseline.
-                document = (
-                    draft if path == "/api/v1/devices" and status == "200" else DOCUMENT
-                )
+                document = DOCUMENT
                 expected = resolve(
                     document, document["paths"][path][method]["responses"][status]
                 )

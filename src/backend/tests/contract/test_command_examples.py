@@ -1,4 +1,4 @@
-"""Deliberate candidate examples; promotion and shared parity remain separate."""
+"""Historical examples checked against published HTTP and unchanged Gateway drafts."""
 
 import json
 
@@ -12,7 +12,7 @@ from tests.contract.test_command_http import validate
 @pytest.mark.parametrize(
     "example", candidate("examples.json")["http"], ids=lambda e: e["name"]
 )
-def test_http_examples_against_runtime_and_candidate(auth_app, example):
+def test_http_examples_against_runtime_and_published_contract(auth_app, example):
     validate(example["value"], example["schema"])
     document = auth_app.api.openapi()
     name = {"Command": "CommandDTO", "CommandRequest": "CreateCommandRequest"}.get(

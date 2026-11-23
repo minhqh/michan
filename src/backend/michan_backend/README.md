@@ -269,13 +269,12 @@ Runner dùng một worker, không reload, WebSocket 16 KiB/message, queue Uvicor
 
 ## Kiểm thử backend
 
-Contract tests và peer WebSocket dùng các [draft contract](../contracts/drafts/README.md) được version cùng source. Chúng giữ trạng thái draft, chưa thay shared OpenAPI baseline và chưa chứng nhận nghiệm thu FE/HW.
+HTTP contract tests đọc [OpenAPI chính thức 1.0.0](../contracts/openapi.json), đủ 19 operations. Peer WebSocket vẫn dùng [draft Gateway](../contracts/drafts/README.md); các candidate HTTP chỉ còn phục vụ kiểm tra tương thích lịch sử. Publication HTTP không chứng nhận review/nghiệm thu FE/HW/AI hoặc promote Gateway/AI.
 
 Các lệnh dưới chạy tại `src/backend` để kiểm tra từng nhóm chức năng trên môi trường test riêng.
 
 ```powershell
 python -m openapi_spec_validator contracts/openapi.json
-python -m openapi_spec_validator contracts/drafts/core/openapi.core.draft.json
 python -m pytest tests/unit/test_identity_security.py tests/unit/test_abuse_control.py tests/unit/test_configuration.py tests/unit/test_dashboard_canonical.py tests/unit/test_dashboard_quality.py tests/unit/test_dashboard_continuation.py tests/unit/test_event_hub.py -q -p no:cacheprovider
 ```
 
@@ -298,7 +297,7 @@ PostgreSQL cần `TEST_DATABASE_KIND=postgresql` và `TEST_DATABASE_URL` riêng,
 
 ## Contract, chẩn đoán và giới hạn
 
-[Shared OpenAPI](../contracts/openapi.json) vẫn là baseline 12 operations. [Candidate 004](../contracts/drafts/commands/openapi.commands.draft.json) có 15; [candidate core](../contracts/drafts/core/openapi.core.draft.json) có 19 và thay đổi DTO thiết bị. Dùng candidate để tích hợp phần mới; việc có runtime/schema test không đổi trạng thái draft hoặc hoàn tất promotion. Shared parity/promotion còn mở.
+[OpenAPI chính thức 1.0.0](../contracts/openapi.json), trạng thái **PUBLISHED**, là nguồn HTTP duy nhất cho 19 operations hiện có. Đọc [API guide/WebSocket](../contracts/frontend-api-guide.md), [delta baseline](../contracts/frontend-api-guide.md#thay-đổi-từ-baseline) và [bàn giao FE/mock, kết quả promotion](../../../docs/BACKEND_FE_INTEGRATION_HANDOFF.md). Candidate core đã SUPERSEDED; candidate 004 là lịch sử. Review FE/HW/AI và nghiệm thu tích hợp vẫn pending, tách biệt với publication theo quyết định người dùng. FE còn adapter/auth/realtime và browser acceptance; Gateway/AI contract không đổi.
 
 | Dấu hiệu | Hướng kiểm tra |
 | --- | --- |

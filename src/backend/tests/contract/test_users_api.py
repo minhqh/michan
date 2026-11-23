@@ -142,7 +142,6 @@ def test_user_writes_share_logout_budget_and_block_real_create_role(auth_client,
 
 @pytest.mark.parametrize("operation", ["list", "create", "role"])
 def test_users_concurrent_requests_cannot_exceed_remaining_budget(auth_app, auth_client, accounts, db_engine, operation):
-    from fastapi.testclient import TestClient
     from sqlalchemy import func, select
 
     from michan_backend.identity.models import User
@@ -156,12 +155,12 @@ def test_users_concurrent_requests_cannot_exceed_remaining_budget(auth_app, auth
     barrier = Barrier(6, timeout=15)
     def run(index):
         barrier.wait()
-        with TestClient(auth_app) as client:
-            if operation == "list":
-                return client.get("/api/v1/users", headers=bearer(token))
-            if operation == "create":
-                return create(client, token, f"Concurrent-{index}")
-            return change(client, token, accounts["home"], "ADMIN")
+        # Keep concurrent HTTP admission on the fixture's single app lifespan.
+        if operation == "list":
+            return auth_client.get("/api/v1/users", headers=bearer(token))
+        if operation == "create":
+            return create(auth_client, token, f"Concurrent-{index}")
+        return change(auth_client, token, accounts["home"], "ADMIN")
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(run, range(6)))
     expected = 201 if operation == "create" else 200

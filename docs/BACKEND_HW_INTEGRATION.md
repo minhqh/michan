@@ -11,7 +11,7 @@ Ngày đối chiếu: **23/11/2026**, sau squash merge PR AI (#11), nền `739c7
 | Transport, telemetry, settings, command/ACK, control sync, LED overlay, alarm v3 | **Đã kiểm thử chuỗi phần mềm với Gateway/firmware hiện có**, phạm vi và lỗi còn mở ở bàn giao mô phỏng. Chưa nghiệm thu toàn luồng hoặc GPIO/PWM/âm thanh thật. |
 | Wire v1/v2/v3 | **Contract draft chờ HW/BE review và promotion**. Capability được khai báo không phải chứng cứ phần cứng đáp ứng. |
 | Bằng chứng lịch sử | Checkpoint 15/11/2026 07:54 UTC: **227 SQLite PASS / 31 PostgreSQL PASS**; **không phải full suite**, không phải kết quả chạy lại sau merge. Kết quả mới ghi riêng trong bàn giao mô phỏng. |
-| Demo cũ | `tools.core_demo`: HTTP/WebSocket thật nhưng Gateway/Microbit là simulator phía backend; 3 serial starts/3 ACK gốc, NLP stub. Không thay cho kiểm thử với `src/hardware`. |
+| Demo cũ (lịch sử) | `tools.core_demo` và test wrapper không còn đầy đủ trong checkout tracked; không dùng làm hướng dẫn chạy hiện tại. Peer/test thay thế ở [bàn giao FE local](BACKEND_FE_INTEGRATION_HANDOFF.md). Không thay cho kiểm thử với `src/hardware`. |
 | Còn chờ | Review exact contract, promotion phối hợp, triển khai WSS/singleton thật, UAT thiết bị; ma trận crash/race/clock/storage/load đầy đủ. Recommender push và model thật đã có kiểm chứng local riêng trong [bàn giao AI](BACKEND_AI_INTEGRATION.md); không thay thế checkpoint HW ở trên. |
 
 | Subprotocol | schema_version trên wire | Khả năng hiện có |
@@ -335,25 +335,14 @@ Hiện không giả định Microbit có durable command-result query qua restar
 
 **Bộ mới dùng Gateway hiện có:** chạy `tests/integration/test_real_hardware.py` và `test_real_hardware_gaps.py` theo [hướng dẫn tái lập](BACKEND_HW_SIMULATION_HANDOFF.md). Các gap giữ kỳ vọng đúng với `xfail(strict=True)` giới hạn ở lỗi nghiệm thu đã đặt tên; chạy `--runxfail` để thấy lỗi thực. XFAIL không phải PASS. Không sửa hardware hoặc dùng Gateway đã chỉnh sửa để làm test đạt.
 
-Các lệnh bên dưới là **demo cũ phía backend**, vẫn hữu ích kiểm backend nhưng không chứng minh tương thích với Gateway/firmware hiện tại. `src/hardware/gateway.runner --simulate` là entry point v3 riêng của hardware; không nhầm với CLI simulator v1/v2 ở `src/backend/tools`.
-
-Chạy demo v3 độc lập trên test DB mới, từ `src/backend`:
+Demo `tools.core_demo`/`tests/integration/test_core_demo.py` trong tài liệu lịch sử không còn đầy đủ trong checkout tracked hiện hành. Không dùng file local còn sót lại làm bằng chứng hỗ trợ; không khôi phục offline execution/Gateway v4. Để kiểm backend bằng peer v3 hiện có, từ `src/backend`:
 
 ```powershell
 $env:TEST_DATABASE_KIND='sqlite'
-$demoTemp = '../../tmp/hw-handoff-demo-' + [guid]::NewGuid().ToString('N')
-.\.venv\Scripts\python.exe -m pytest tests/integration/test_core_demo.py -q -p no:cacheprovider --basetemp=$demoTemp
+.\.venv\Scripts\python.exe -B -m pytest tests/integration/test_core_transport.py tests/integration/test_recommender_transport.py -q -p no:cacheprovider
 ```
 
-Fixture tự provision test-gateway, quạt OFF không lock trước runtime, NLP stub và fake Microbit; báo cáo `core-demo.json`, `microbit-*.jsonl` dưới test directory. Dùng thư mục mới vì pytest có thể dọn basetemp. Không đụng DB/ledger dev đang hoạt động.
-
-CLI v3 trực tiếp cũng đã có, nhưng cần **server demo riêng đã provision**, Suggest mode, fan có observation OFF không manual lock; inject riêng `DEMO_USERNAME`, `DEMO_PASSWORD`, `GATEWAY_CREDENTIAL`. Ví dụ khi catalog dùng gateway-01:
-
-```powershell
-.\.venv\Scripts\python.exe -m tools.core_demo --http-url http://127.0.0.1:8000 --ws-url ws://127.0.0.1:8000/ws/v1/gateway --gateway-id gateway-01 --state-file ../../tmp/hw-core-demo/ledger.db --report-dir ../../tmp/hw-core-demo/report
-```
-
-CLI thực sự sửa telemetry/settings/commands trong môi trường được chỉ định, không seed hoặc reset lock; không mặc định rerun cùng DB là trạng thái sạch. Dùng test wrapper cho demo tái lập. `tools.gateway_simulator --protocol` hiện chỉ nhận **v1/v2**, không có `--protocol v3`; v3 dùng `tools.core_demo`/test transport. Các scenario command-smoke/command-lost-ack/command-led-priority của CLI cũ vẫn là v2.
+Fixtures tự migrate/provision database tạm và dùng [CommandPeer](../src/backend/tests/fakes/command_peer.py) qua HTTP/WebSocket loopback. Peer không có durable execution ledger và không chạy firmware/GPIO. [Hướng dẫn local cho FE](BACKEND_FE_INTEGRATION_HANDOFF.md) có bootstrap/catalog và snippet dùng lại peer này để phát telemetry/settings receipt/evidence tổng hợp; không đụng DB/ledger dev đang hoạt động.
 
 Khi đối chiếu: đếm riêng command frames, Serial starts, firmware applies, original ACKs và evidence forwards; retry có thể tăng forwards nhưng không tăng applies. Kiểm event/status HTTP từ phía FE để khớp timeline; simulator PASS không đóng các mục dưới:
 
@@ -376,10 +365,10 @@ Ghi firmware/backend version, môi trường, thời gian có timezone, bước,
 Ghi nhận **lịch sử ngày 15/11/2026**: 17 JSON message mẫu hợp lệ theo schema v3; inbound frames còn được kiểm bằng parser/direction validator thực. Checkpoint đó chỉ sửa tài liệu và tái sử dụng bằng chứng cũ. Đợt 23/11 đã chạy kiểm thử mới theo bàn giao mô phỏng; không kế thừa số PASS cũ thành kết quả mới. Schema-check không thay kiểm chuỗi phiên/thời gian/storage.
 
 - [Wire v3 JSON Schema](../specs/005-008-backend-core/contracts/gateway-wire-v3.schema.json), [wire v2 lịch sử](../specs/004-backend-device-control/contracts/gateway-wire-v2.schema.json), [wire v1 lịch sử](../specs/003-backend-gateway-connectivity/contracts/gateway-wire.schema.json). Schema kiểm shape; không tự chứng minh commit, deadline, thứ tự, durable storage hoặc hardware.
-- [Review HW trước đây](GATEWAY_HW_REVIEW.md) giữ quyết định transport/telemetry/settings v1; bản này bổ sung wire cụ thể và v3. Header v2 cũ “simulator NOT IMPLEMENTED” là lịch sử thiết kế; code/simulator đã có, nhưng **HW NOT APPROVED** vẫn đúng.
-- [Router/protocol](../src/backend/michan_backend/gateway/router.py), [command wire](../src/backend/michan_backend/commands/wire.py), [simulator ledger](../src/backend/tools/gateway_simulator/storage.py), [core demo](../src/backend/tools/core_demo.py), [checkpoint](../specs/005-008-backend-core/evidence/backend-checkpoint.json).
+- Review v1/v2 trước đây là bối cảnh lịch sử; file `GATEWAY_HW_REVIEW.md` không có trong checkout tracked hiện hành. Dùng [bàn giao kiểm chứng HW](BACKEND_HW_SIMULATION_HANDOFF.md) để xem các gap và giới hạn đã ghi nhận; không suy ra chấp thuận HW từ peer mô phỏng.
+- [Router/protocol](../src/backend/michan_backend/gateway/router.py), [command wire](../src/backend/michan_backend/commands/wire.py), [peer v3 hiện có](../src/backend/tests/fakes/command_peer.py), [local handoff](BACKEND_FE_INTEGRATION_HANDOFF.md). Checkpoint/demo cũ chỉ có giá trị lịch sử, không chứng nhận checkout hiện tại.
 
-**Cần chốt:** thiết bị/firmware/thư viện thật; catalog và Serial format; storage fsync/power-loss/full policy; clock và no-late Serial guarantee; offline/button ingress; âm thanh; người phụ trách và lịch UAT. WSS/proxy/mạng/flash/GPIO/PWM thực chưa xác minh trong phiên tài liệu. Shared contract chưa promotion; đồng ý tài liệu không đồng nghĩa thử thiết bị thành công.
+**Cần chốt:** thiết bị/firmware/thư viện thật; catalog và Serial format; storage fsync/power-loss/full policy; clock và no-late Serial guarantee; offline/button ingress; âm thanh; người phụ trách và lịch UAT. WSS/proxy/mạng/flash/GPIO/PWM thực chưa xác minh trong phiên tài liệu. Contract Gateway vẫn chưa promotion; [HTTP contract 1.0.0](../src/backend/contracts/openapi.json) đã công bố riêng theo quyết định người dùng; đồng ý tài liệu không đồng nghĩa thử thiết bị thành công.
 
 ```text
 Người phản hồi / ngày / firmware / phiên bản tài liệu: 15/11/2026

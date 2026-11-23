@@ -22,7 +22,7 @@ commands/
 
 HTTP gọi service qua threadpool sau admission/auth. Voice/automation gọi `commit/admit` nội bộ; người gọi chịu trách nhiệm xác thực người dùng hoặc nguồn hệ thống. Gateway timer gọi `tick`; writer gọi `start_dispatch/transport_result`; data worker gọi `accept_evidence` dưới business gate. Common cung cấp guard/clock/events; dashboard cung cấp catalog, readiness và nơi lưu confirmed observation.
 
-Enum DTO còn có HW_BUTTON, SECURITY, OFFLINE_RULE. `admit` hiện chỉ nhận UI_BUTTON, VOICE, TEMP_RULE, SUGGESTION_CONFIRM, RECOMMENDER; không có producer/HTTP ingress đầy đủ cho các nguồn enum còn lại. RECOMMENDER chỉ có policy/seam nội bộ, chưa có lịch gọi AI.
+Enum DTO còn có HW_BUTTON, SECURITY, OFFLINE_RULE. `admit` hiện chỉ nhận UI_BUTTON, VOICE, TEMP_RULE, SUGGESTION_CONFIRM, RECOMMENDER; không có producer/HTTP ingress đầy đủ cho các nguồn enum còn lại. RECOMMENDER đã có [scheduler](../recommender/scheduler.py) push history mỗi 5 phút, lịch tương lai và confirmation nhóm; xem [tích hợp AI](../../../../docs/BACKEND_AI_INTEGRATION.md). Offline execution/ingress không thuộc gói bàn giao FE hiện tại.
 
 ## Dữ liệu và invariant
 
@@ -195,6 +195,6 @@ Command history dùng [from,to) trên created_at, mặc định 24 giờ, tối 
 | Recovery/query | Không phát lại execution sau restart | [recovery.py](recovery.py); [recovery tests](../../tests/integration/test_command_recovery.py) |
 | Manual/LED policy | Giữ khóa, ưu tiên cảnh báo riêng ON/OFF | [control.py](control.py); [override](../../tests/integration/test_command_override.py), [LED](../../tests/integration/test_command_led.py) |
 
-Điều kiện test ở [README package](../README.md); transport test cần loopback/subprocess và peer giả. [HTTP draft](../../contracts/drafts/commands/openapi.commands.draft.json) mô tả schema request/response. HW approval và ma trận mở rộng vẫn chưa được xác nhận.
+Điều kiện test ở [README package](../README.md); transport test cần loopback/subprocess và peer giả. [HTTP contract chính thức 1.0.0](../../contracts/openapi.json) mô tả schema request/response hiện hành; candidate commands chỉ là lịch sử. HW approval và ma trận mở rộng vẫn chưa được xác nhận.
 
 Khi 409, đọc code/cmd_id: DEVICE_BUSY đợi command hiện tại; DEVICE_RESULT_UNRESOLVED cần proof gốc; GATEWAY_UNAVAILABLE kiểm readiness từng gate. Khi source revision conflict, kiểm ledger và original proof trước khi nghĩ tới sửa dữ liệu. Không xóa ledger/control/UNKNOWN để thử lại: code không cung cấp thao tác đó. Recovery giữ trạng thái bất định để đối soát bằng chứng; code không bảo đảm tác động vật lý đúng một lần trong mọi sự cố.

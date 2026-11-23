@@ -3,6 +3,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from tests.auth_support import bearer, business_snapshot, login
 from tests.contract.test_auth_api import DOCUMENT, validate_response
+from tests.http_contract_support import OPERATIONS
 
 ORIGIN = "http://localhost:5173"
 
@@ -66,7 +67,15 @@ def compare_media(expected, actual, generated):
 
 def test_all_operations_match_openapi_contract(auth_app):
     schema = auth_app.api.openapi()
-    assert sum(map(len, schema["paths"].values())) == 12
+    assert schema["info"]["version"] == DOCUMENT["info"]["version"] == "1.0.0"
+    assert schema["x-status"] == DOCUMENT["x-status"] == "PUBLISHED"
+    assert schema["openapi"] == DOCUMENT["openapi"] == "3.1.0"
+    for document in (DOCUMENT, schema):
+        assert {(method, path): op["operationId"]
+                for path, ops in document["paths"].items()
+                for method, op in ops.items()} == OPERATIONS
+        assert len({op["operationId"] for ops in document["paths"].values()
+                    for op in ops.values()}) == len(OPERATIONS) == 19
     assert schema["paths"].keys() == DOCUMENT["paths"].keys()
     methods = set()
     for path, operations in DOCUMENT["paths"].items():
@@ -76,10 +85,12 @@ def test_all_operations_match_openapi_contract(auth_app):
             actual = schema["paths"][path][method]
             assert actual["operationId"] == op["operationId"]
             assert actual.get("security", schema.get("security")) == op.get("security", DOCUMENT["security"])
-            def params(operation):
-                return {(p["in"], p["name"]): (p.get("required", False), p["schema"])
+            def params(document, operation):
+                return {(p["in"], p["name"]): (
+                    p.get("required", False), contract_shape(document, p["schema"]),
+                    p["schema"].get("default"))
                         for p in operation.get("parameters", [])}
-            assert params(actual) == params(op)
+            assert params(schema, actual) == params(DOCUMENT, op)
             body = op.get("requestBody", {})
             generated_body = actual.get("requestBody", {})
             assert generated_body.get("required") == body.get("required")

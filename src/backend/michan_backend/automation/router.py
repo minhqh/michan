@@ -20,7 +20,19 @@ from .schemas import STATUSES, SuggestionDTO, SuggestionList
 
 class DecisionInput(BaseModel):
     """Exactly one explicit decision or supported contextual confirmation phrase."""
-    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
+    model_config = ConfigDict(
+        extra="forbid", strict=True, hide_input_in_errors=True,
+        # Publish the existing model validator's cross-field rule for API clients.
+        # The unused format may be omitted or explicitly null, as before.
+        json_schema_extra={"oneOf": [
+            {"required": ["decision"], "properties": {
+                "decision": {"enum": ["CONFIRM", "DECLINE"]}, "text": {"type": "null"},
+            }},
+            {"required": ["text"], "properties": {
+                "text": {"type": "string"}, "decision": {"type": "null"},
+            }},
+        ]},
+    )
 
     decision: Literal["CONFIRM", "DECLINE"] | None = None
     text: str | None = Field(default=None, min_length=1, max_length=4096)

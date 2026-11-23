@@ -83,7 +83,7 @@ Wire source biểu thị **ưu tiên thực thi**; nguồn gốc AI đối chi�
 
 ## Contract và kiểm chứng
 
-Shared OpenAPI vẫn 12 operations; candidate/runtime vẫn 19. Candidate bổ sung suggestion.recommendation, commands[] và device_id/intent nullable cho nhóm. cmd_id cấp ngoài chỉ có cho một action. Cả hai bản candidate vẫn DRAFT-IMPLEMENTED-REVIEW-PENDING; cần FE review nhóm và AI/HW review mapping provenance trước promotion.
+[HTTP OpenAPI chính thức 1.0.0](../src/backend/contracts/openapi.json) đã PUBLISHED, đủ 19 operations khớp runtime; candidate core giữ lịch sử với SUPERSEDED. Bản chính thức bảo toàn suggestion.recommendation, commands[] và device_id/intent nullable cho nhóm; cmd_id cấp ngoài chỉ có cho một action. FE review nhóm, AI/HW review mapping provenance và nghiệm thu tích hợp vẫn pending. Quyết định publication chỉ áp dụng HTTP API cho FE; contract AI/Gateway không được promote hoặc đổi trong nhiệm vụ này.
 
 ```powershell
 # src/backend

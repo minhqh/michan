@@ -157,6 +157,7 @@ def create_app(
 
     api = FastAPI(
         title="Mi-chan backend",
+        version="1.0.0",
         lifespan=lifespan,
         docs_url="/docs",
         redoc_url="/redoc",
@@ -239,6 +240,8 @@ def create_app(
         """Build the HTTP schema while preserving exact integer and command constraints."""
         if api.openapi_schema is None:
             schema = get_openapi(title=api.title, version=api.version, routes=api.routes)
+            schema["x-status"] = "PUBLISHED"
+            schema["x-contract-source"] = "src/backend/contracts/openapi.json"
             # FastAPI's OpenAPI Schema coerces maximum to float and rounds int64.
             # Preserve the independently authored DTO's exact integer constraints.
             schema["components"]["schemas"]["LedAlert"] = LedAlert.model_json_schema()

@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
@@ -7,9 +6,7 @@ from sqlalchemy import func, select
 
 from michan_backend.identity.models import AuthSession
 from tests.auth_support import PASSWORD, bearer, login
-
-DOCUMENT = json.loads((Path(__file__).resolve().parents[2] /
-    "contracts/openapi.json").read_text(encoding="utf-8"))
+from tests.http_contract_support import DOCUMENT
 
 
 def validate_response(response, schema):

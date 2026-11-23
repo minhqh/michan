@@ -178,7 +178,7 @@ Reconnect lấy latest từ DB, không replay mọi lần chỉnh. Mất process
 | Internal callback | `record_gateway_receipt(context, payload)` | Current context, trả disposition trong bảng trên. |
 | Adapter port | `notify_settings_available(gateway_id)` | Hint sau commit; `current_connection(context)` là context manager giữ quyền qua callback. |
 
-HTTP success dùng `Cache-Control: no-store`; lỗi chung có thể 500 như các feature khác. Module không có CLI riêng; bootstrap defaults thuộc `cli.py/identity`. Contract HTTP: [`openapi.json`](../../contracts/openapi.json).
+HTTP success dùng `Cache-Control: no-store`; lỗi chung có thể 500 như các feature khác. Module không có CLI riêng; bootstrap defaults thuộc `cli.py/identity`. Contract tích hợp: [OpenAPI chính thức 1.0.0](../../contracts/openapi.json), PUBLISHED / 19 operations, và [FE guide](../../contracts/frontend-api-guide.md). Review/nghiệm thu bên ngoài vẫn pending.
 
 Ví dụ PATCH với `Authorization: Bearer <ADMIN_SESSION_TOKEN>` và `Content-Type: application/json`:
 

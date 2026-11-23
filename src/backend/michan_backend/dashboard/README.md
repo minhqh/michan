@@ -324,7 +324,7 @@ Mọi HTTP ở đây yêu cầu Bearer session `HOME_USER/ADMIN`, admission chun
 | GET | `/api/v1/sensors/latest` | `gateway_id`, `sensor_id` | Snapshot mỗi quantity, nguồn/freshness/error riêng. |
 | GET | `/api/v1/sensor-logs` | `from`, `to`, `gateway_id`, `sensor_id`, `page_size`; hoặc chỉ `continuation` | History thô, ổn định theo fence. |
 
-Query lạ, key lặp hoặc body GET khác rỗng đều 422. `provision-dashboard` là CLI; `ingest/ingest_prepared`, `record_confirmed`, `record_connection/persist_last_seen`, `trusted_*` là internal port/helper. Các hàm này không có route HTTP. Contract baseline [`openapi.json`](../../contracts/openapi.json) chưa có delta device; runtime dùng DTO tương ứng [candidate core](../../contracts/drafts/core/openapi.core.draft.json). Nguồn ví dụ baseline: [response mẫu đầy đủ](../../contracts/examples/dashboard-responses.json), [internal contract](README.md).
+Query lạ, key lặp hoặc body GET khác rỗng đều 422. `provision-dashboard` là CLI; `ingest/ingest_prepared`, `record_confirmed`, `record_connection/persist_last_seen`, `trusted_*` là internal port/helper. Các hàm này không có route HTTP. Contract chính thức [`openapi.json`](../../contracts/openapi.json) phiên bản 1.0.0 đã gồm delta device (`last_updated_source`, `led_alert`) và khớp runtime. Nguồn ví dụ hiện hành: [response mẫu đầy đủ](../../contracts/examples/dashboard-responses.json), [internal contract](README.md).
 
 Ví dụ `GET /api/v1/sensors/latest?sensor_id=dht-01` sau event mới ở trên, tại `03:00:00Z`:
 
@@ -391,4 +391,4 @@ Chẩn đoán thường gặp:
 - Event bị sửa cùng ID: tìm diagnostic qua [`repository.inspect_diagnostics`](repository.py), internal/deployer-only, không có route công khai. Diagnostic trả ID/path/reason, không raw value; raw canonical evidence của event có thể chứa measurement được gửi nên không dump tùy tiện.
 - Cursor 422: dùng đúng user/catalog, chỉ truyền continuation, không sửa token hoặc tái dùng sau restore DB không còn fence/last key tương ứng.
 
-Runtime đã nối [Gateway](../gateway/README.md), [commands](../commands/README.md) và core flows. Contract observation 002 cũ chỉ có hai nguồn; code hiện có COMMAND_ACK và nguồn timestamp. Shared OpenAPI vẫn chưa promotion các field device mới. Peer kiểm thử không thay nghiệm thu mapping FE/HW, timestamp sensor, durability Gateway hoặc ACK thiết bị thật.
+Runtime đã nối [Gateway](../gateway/README.md), [commands](../commands/README.md) và core flows. Contract observation 002 cũ chỉ có hai nguồn; code hiện có COMMAND_ACK và nguồn timestamp. HTTP OpenAPI 1.0.0 đã công bố các field device hiện có theo quyết định người dùng; contract Gateway giữ trạng thái review riêng. Peer kiểm thử không thay nghiệm thu mapping FE/HW, timestamp sensor, durability Gateway hoặc ACK thiết bị thật.

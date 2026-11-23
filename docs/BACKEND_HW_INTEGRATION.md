@@ -1,15 +1,17 @@
 # MiChan — Bàn giao tích hợp Backend cho Gateway / firmware
 
-Ngày đối chiếu: **15/11/2026**. Người nhận: thành viên làm Gateway Python, Serial và firmware Microbit. Backend hiện phục vụ một nhà/một Gateway, một process/một worker. Gateway nối WebSocket với backend và Serial với vi điều khiển; FE/AI không trực tiếp điều khiển Serial.
+Ngày đối chiếu: **23/11/2026**, sau squash merge PR AI (#11), nền `739c751`. Người nhận: thành viên làm Gateway Python, Serial và firmware Yolo:Bit. Backend hiện phục vụ một nhà/một Gateway, một process/một worker. Gateway nối WebSocket với backend và Serial với vi điều khiển; FE/AI không trực tiếp điều khiển Serial.
+
+**Bằng chứng mới và các luồng chưa đạt:** [Bàn giao mô phỏng backend ↔ Gateway ↔ firmware](BACKEND_HW_SIMULATION_HANDOFF.md). Bộ mới chạy backend FastAPI thật với nguyên bản `src/hardware/gateway/service.py`, `VirtualSerialLink`, `VirtualYoloBit`, `firmware/controller.py` và `MockHAL`; không dùng `MockBackendV3`. Không được coi các test peer giả hay checkpoint trước PR AI là nghiệm thu Gateway hiện tại.
 
 ## 1. Trạng thái và phiên bản cần dùng
 
 | Phần | Trạng thái |
 | --- | --- |
-| Transport, telemetry, settings, command/ACK, control sync, LED overlay, alarm v3 | **Đã triển khai backend và simulator; kiểm chứng local chọn lọc**. Chưa có nghiệm thu Gateway/Serial/GPIO/PWM/âm thanh thật. |
+| Transport, telemetry, settings, command/ACK, control sync, LED overlay, alarm v3 | **Đã kiểm thử chuỗi phần mềm với Gateway/firmware hiện có**, phạm vi và lỗi còn mở ở bàn giao mô phỏng. Chưa nghiệm thu toàn luồng hoặc GPIO/PWM/âm thanh thật. |
 | Wire v1/v2/v3 | **Contract draft chờ HW/BE review và promotion**. Capability được khai báo không phải chứng cứ phần cứng đáp ứng. |
-| Bằng chứng gần nhất | Checkpoint 15/11/2026 07:54 UTC: **227 SQLite PASS / 31 PostgreSQL PASS**, không fail/error/skip trong các selection cuối; **không phải full suite**. Hash/JUnit đã được đối chiếu lại khi soạn bản này. |
-| Demo | HTTP/WebSocket thật, Gateway ledger SQLite bền vững và Microbit giả lập volatile; 3 serial starts/3 ACK gốc, clear cảnh báo không phát lại lệnh. NLP dùng HTTP stub. |
+| Bằng chứng lịch sử | Checkpoint 15/11/2026 07:54 UTC: **227 SQLite PASS / 31 PostgreSQL PASS**; **không phải full suite**, không phải kết quả chạy lại sau merge. Kết quả mới ghi riêng trong bàn giao mô phỏng. |
+| Demo cũ | `tools.core_demo`: HTTP/WebSocket thật nhưng Gateway/Microbit là simulator phía backend; 3 serial starts/3 ACK gốc, NLP stub. Không thay cho kiểm thử với `src/hardware`. |
 | Còn chờ | Review exact contract, promotion phối hợp, triển khai WSS/singleton thật, UAT thiết bị; ma trận crash/race/clock/storage/load đầy đủ. Recommender push và model thật đã có kiểm chứng local riêng trong [bàn giao AI](BACKEND_AI_INTEGRATION.md); không thay thế checkpoint HW ở trên. |
 
 | Subprotocol | schema_version trên wire | Khả năng hiện có |
@@ -100,7 +102,7 @@ Mapping mẫu dưới đây là **DRAFT-MOCK**, không cam kết pin/miền đo 
 | --- | --- | --- |
 | `dht-01` DHT11 | temperature number −20..80 `Cel`; humidity number 0..100 `%` | Serial T/H → đúng hai đại lượng. DHT `-999` luôn là lỗi, kể cả manifest cho miền chứa nó. |
 | `ldr-01` LDR | light integer 0..1023 `raw` | ADC và calibration; chưa chuyển thành lux. |
-| `reed-01` REED | door_open integer 0..1 `state` | 0 đóng, 1 mở; gửi số, không boolean. |
+| `reed-01` REED | door_open integer 0..1 `state` | Catalog giữ tên cũ; firmware hiện suy trạng thái từ cảm biến khoảng cách siêu âm. 0 đóng, 1 mở, không boolean; lỗi `door.ok=false` chưa được Gateway truyền đúng (HW-05). |
 | `fan-01` FAN | ON/OFF → TURN_ON_FAN/TURN_OFF_FAN | Relay/GPIO thật. |
 | `led-01` LED | ON/OFF → TURN_ON_LIGHT/TURN_OFF_LIGHT | LED arbiter SECURITY/DISCONNECT; BLINK không là requested_state. |
 | `servo-01` SERVO | OPEN/CLOSED → OPEN_DOOR/CLOSE_DOOR | Góc/PWM do HW mapping; backend không nhận góc tùy ý. Cảm biến cửa từ độc lập servo. |
@@ -183,7 +185,7 @@ Trình tự Gateway cần thực hiện:
 Thời hạn đã chốt ở backend:
 
 - First dispatch phải bắt đầu **trước accepted_at+5s**. BE ghi marker trước send. Chắc chưa bắt đầu phát thì REJECTED; có khả năng đã phát thì UNKNOWN, kể cả sent_at null.
-- `execute_before=dispatch_started_at+10s`. Gateway/firmware không bắt đầu áp dụng tại/sau hạn. Simulator kiểm bảo thủ `now+2s >= execute_before` thì hết hạn; profile uncertainty 2s cần HW chứng minh, không phải đo đạc thiết bị thật đã đạt.
+- `execute_before=dispatch_started_at+10s`. Yêu cầu Gateway/firmware không bắt đầu áp dụng tại/sau hạn. Simulator cũ phía backend dùng uncertainty 2s; Gateway hiện có mặc định 0.5s (giới hạn tối đa 2s) và kiểm trước ghi Serial. Serial chưa mang deadline tới firmware: backlog có thể thực thi muộn, xem HW-06. Chưa nghiệm thu bảo đảm no-late execution.
 - ACK timeout chuyển UNKNOWN trong tối đa 1s tiếp theo. ACK hợp lệ đến muộn vẫn có thể kết thúc command; không dùng timeout làm bằng chứng chưa thực thi.
 - Đối soát UNKNOWN qua command.query cách nhau **≥15s**, một query outstanding/command, query timeout **15s**. Query **chỉ đọc ledger**, không Serial. NOT_SEEN/UNRESOLVED không giải phóng thiết bị.
 
@@ -198,6 +200,8 @@ Schema `evidence` có đủ: evidence_id,cmd_id,gateway_id,device_id,device_sequ
 | NEVER_FORWARDED / NEVER_FORWARDED | source_revision/confirmed_state/applied_at/gateway_ack_received_at null; error_code COMMAND_EXPIRED/PRIORITY_BLOCKED/STORAGE_FULL/CLOCK_UNTRUSTED. |
 
 `clock_quality=TRUSTED|UNTRUSTED|ABSENT`; applied_at có thể null nếu nguồn không cung cấp. Backend không bịa giờ áp dụng: Device.last_updated_source cho biết SOURCE_APPLIED hoặc BACKEND_RECEIVED. ACK cũ có thể kết thúc lịch sử command nhưng chỉ cập nhật confirmed_state nếu source_revision đủ mới; không cấp revision mới cho replay. Payload APPLIED sai target là conflict, không biến thành FAILED. Receipt CONFLICT giữ bằng chứng đầu, cần điều tra.
+
+**Sai lệch hiện tại HW-01:** ACK firmware không có thời điểm thực thi, nhưng Gateway `_handle_ack` đặt cả `applied_at` và `gateway_ack_received_at` bằng giờ nhận ACK. Backend không có thông tin trên wire để phân biệt giá trị này với thời gian thực do nguồn cung cấp. Cần Gateway gửi `applied_at=null` khi nguồn không có; backend đã hỗ trợ thành công với ACK như vậy, gắn `BACKEND_RECEIVED` cho observation và loại khỏi lịch sử học AI. Không sửa timestamp trong adapter test hoặc coi thời gian Gateway hiện gửi là đã được xác minh.
 
 ## 8. Manual override, LED và alarm
 
@@ -214,7 +218,7 @@ Nguồn Auto phải kiểm khóa trước áp dụng. Manual không hủy PENDIN
 - LED command chỉ qua khi INACTIVE đủ mới; ACTIVE → PRIORITY_BLOCKED, UNKNOWN → GATEWAY_UNAVAILABLE. Kiểm lại trước marker/send và tại Gateway trước Serial. Cảnh báo vẫn được ưu tiên dù có manual lock.
 - Clear SECURITY không clear DISCONNECT. Clear không restore ON/OFF/lệnh cũ; confirmed_state cũ chỉ là lịch sử. ACTIVE không là bằng chứng LED vật lý đang nháy.
 
-Alarm v3: BE duy trì desired/version, gửi lại latest tối đa mỗi **1s** qua writer chung. Gateway lưu version/payload bền; version trùng khác payload không ghi đè. Receipt đúng current version/phiên mới mở readiness ban đầu; receipt cũ không đủ. SIMULATED/UNSUPPORTED/UNKNOWN đều **không chứng minh âm thanh thật**, HTTP hardware_verified luôn false. Thiết bị âm thanh, đường điều khiển và ACK thực tế còn TBD; muốn báo hardware success cần review contract mới, không tự thêm delivery_status.
+Alarm v3: BE duy trì desired/version, gửi lại latest tối đa mỗi **1s** qua writer chung. Gateway lưu version/payload bền; version trùng khác payload không ghi đè. Receipt đúng current version/phiên mới mở readiness ban đầu; receipt cũ không đủ. Hardware đã có đường `alarm.desired` → overlay `sound`/`SECURITY` → `FirmwareController._apply_buzzer` → `MockHAL.set_buzzer` (và driver Yolo:Bit). Bộ mô phỏng quan sát được buzzer bật/tắt và LED ưu tiên. Gateway vẫn trả **SIMULATED**, HTTP **hardware_verified=false**. Âm thanh vật lý và ACK xác nhận đường vật lý chưa được kiểm chứng; muốn báo hardware success cần review contract mới, không tự thêm delivery_status.
 
 SECURITY được BE bật bởi mẫu cửa mở live mới, đủ tuổi và Away; clear bởi mẫu đóng mới hoặc Away off. SENSOR_FAULT từ đại lượng lỗi live mới; GATEWAY_OFFLINE từ liveness. Bật Away không tự quét lại mẫu cửa cũ. Ingestion cho phép timestamp tương lai ≤2s là FRESH, nhưng automation/alert chỉ kích khi `0 <= now-measured_at <= max_sensor_age_seconds`; mẫu đi trước clock dù trong dung sai không kích rule/alert trong lần xử lý đó. Đây là hành vi code hiện tại cần lưu ý khi chốt clock.
 
@@ -329,6 +333,10 @@ Hiện không giả định Microbit có durable command-result query qua restar
 
 ## 11. Đối chiếu simulator và nghiệm thu thật sau bàn giao
 
+**Bộ mới dùng Gateway hiện có:** chạy `tests/integration/test_real_hardware.py` và `test_real_hardware_gaps.py` theo [hướng dẫn tái lập](BACKEND_HW_SIMULATION_HANDOFF.md). Các gap giữ kỳ vọng đúng với `xfail(strict=True)` giới hạn ở lỗi nghiệm thu đã đặt tên; chạy `--runxfail` để thấy lỗi thực. XFAIL không phải PASS. Không sửa hardware hoặc dùng Gateway đã chỉnh sửa để làm test đạt.
+
+Các lệnh bên dưới là **demo cũ phía backend**, vẫn hữu ích kiểm backend nhưng không chứng minh tương thích với Gateway/firmware hiện tại. `src/hardware/gateway.runner --simulate` là entry point v3 riêng của hardware; không nhầm với CLI simulator v1/v2 ở `src/backend/tools`.
+
 Chạy demo v3 độc lập trên test DB mới, từ `src/backend`:
 
 ```powershell
@@ -365,7 +373,7 @@ Ghi firmware/backend version, môi trường, thời gian có timezone, bước,
 
 ## 12. Nguồn và điểm khác biệt cần chốt
 
-Kiểm tra tài liệu ngày 15/11/2026: **17 JSON message mẫu** hợp lệ theo schema v3; inbound frames còn được kiểm bằng parser/direction validator thực. Schema-check không thay kiểm chuỗi phiên/thời gian/storage. Liên kết local tồn tại; `--help` của runner, bootstrap/provision, core_demo và simulator xác nhận đúng entry point/flags. Hash source/test/migration/config/schema khớp manifest bằng chứng; phiên này chỉ sửa tài liệu. Không chạy lại cài dependencies, migration/demo hay nghiệm thu phần cứng; tái sử dụng checkpoint có phạm vi chọn lọc nêu ở §1.
+Ghi nhận **lịch sử ngày 15/11/2026**: 17 JSON message mẫu hợp lệ theo schema v3; inbound frames còn được kiểm bằng parser/direction validator thực. Checkpoint đó chỉ sửa tài liệu và tái sử dụng bằng chứng cũ. Đợt 23/11 đã chạy kiểm thử mới theo bàn giao mô phỏng; không kế thừa số PASS cũ thành kết quả mới. Schema-check không thay kiểm chuỗi phiên/thời gian/storage.
 
 - [Wire v3 JSON Schema](../specs/005-008-backend-core/contracts/gateway-wire-v3.schema.json), [wire v2 lịch sử](../specs/004-backend-device-control/contracts/gateway-wire-v2.schema.json), [wire v1 lịch sử](../specs/003-backend-gateway-connectivity/contracts/gateway-wire.schema.json). Schema kiểm shape; không tự chứng minh commit, deadline, thứ tự, durable storage hoặc hardware.
 - [Review HW trước đây](GATEWAY_HW_REVIEW.md) giữ quyết định transport/telemetry/settings v1; bản này bổ sung wire cụ thể và v3. Header v2 cũ “simulator NOT IMPLEMENTED” là lịch sử thiết kế; code/simulator đã có, nhưng **HW NOT APPROVED** vẫn đúng.

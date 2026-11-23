@@ -135,10 +135,8 @@ def test_catalog_body_error_cors_and_no_write(auth_client, dashboard, db_engine,
 )
 @pytest.mark.parametrize("path", ["/api/v1/gateways", "/api/v1/devices"])
 def test_safe_catalog_errors(
-    auth_client, auth_app, dashboard, monkeypatch, code, status, path
+    auth_client, dashboard, monkeypatch, code, status, path
 ):
-    from fastapi.testclient import TestClient
-
     from michan_backend.common.errors import Problem
     from michan_backend.dashboard.service import DashboardService
 
@@ -152,8 +150,8 @@ def test_safe_catalog_errors(
         **bearer(login(auth_client)["access_token"]),
         "Origin": "http://localhost:5173",
     }
-    with TestClient(auth_app, raise_server_exceptions=False) as client:
-        response = client.get(path, headers=headers)
+    # The fixture already owns the application's single lifespan.
+    response = auth_client.get(path, headers=headers)
     assert response.status_code == status and response.json()["code"] == code
     assert "private raw packet" not in response.text
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"

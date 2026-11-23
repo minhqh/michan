@@ -2,7 +2,6 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import pytest
-from fastapi.testclient import TestClient
 
 from tests.auth_support import bearer, business_snapshot, login
 from tests.contract.test_auth_api import validate_response
@@ -65,7 +64,7 @@ def test_settings_limits_recover_without_business_side_effects(auth_client, auth
 
 
 @pytest.mark.parametrize("write", [False, True])
-def test_settings_concurrent_budget_admission(auth_app, auth_client, write, db_engine):
+def test_settings_concurrent_budget_admission(auth_client, write, db_engine):
     token = login(auth_client)["access_token"]
     def request(client):
         return patch(client, token, expected_version=1, away_mode=False) if write else client.get(PATH, headers=bearer(token))
@@ -75,8 +74,8 @@ def test_settings_concurrent_budget_admission(auth_app, auth_client, write, db_e
     barrier = Barrier(6, timeout=15)
     def run(_):
         barrier.wait()
-        with TestClient(auth_app) as client:
-            return request(client).status_code
+        # Send concurrently through one running application lifespan.
+        return request(auth_client).status_code
     with ThreadPoolExecutor(max_workers=6) as pool:
         statuses = list(pool.map(run, range(6)))
     assert statuses.count(200) == 2 and statuses.count(429) == 4

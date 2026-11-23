@@ -317,7 +317,7 @@ def test_proxy_headers_only_change_ip_for_trusted_peer(auth_app, database_settin
     assert ("global", "198.51.100.1" if trusted else peer) in keys
 
 
-def test_concurrent_real_http_requests_obey_remaining_user_budget(auth_app, auth_client, accounts):
+def test_concurrent_real_http_requests_obey_remaining_user_budget(auth_client):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
     token = login(auth_client)["access_token"]
@@ -326,8 +326,9 @@ def test_concurrent_real_http_requests_obey_remaining_user_budget(auth_app, auth
     barrier = Barrier(8, timeout=15)
     def request(_):
         barrier.wait()
-        with TestClient(auth_app) as client:
-            return client.get("/api/v1/auth/me", headers=bearer(token)).status_code
+        # One application lifespan owns the scheduler/event loop. Concurrent
+        # requests share its portal, as they share one worker in production.
+        return auth_client.get("/api/v1/auth/me", headers=bearer(token)).status_code
     with ThreadPoolExecutor(max_workers=8) as pool:
         statuses = list(pool.map(request, range(8)))
     assert statuses.count(200) == 3 and statuses.count(429) == 5

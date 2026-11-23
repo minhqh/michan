@@ -109,7 +109,7 @@ Kết quả chạy cụ thể được ghi ở phần kiểm chứng cuối tài
 - **HW_BUTTON:** chưa có nghiệp vụ nút nào, action/device nào, quyền/khóa ra sao; enum HTTP không chứng minh tính năng có ingress. Cần PM/người phụ trách nghiệp vụ + hardware + backend chốt; không tự thêm.
 - **Gateway network recovery:** source hiện coi mọi HTTP 503 là fatal, chưa phân biệt STORAGE_UNAVAILABLE có Retry-After với lỗi setup; cần Gateway sửa/chứng minh denial/backoff theo draft. Chỉ đọc source, chưa fault-test 503 trong bộ mới.
 - **Tuổi mẫu trước Gateway:** firmware telemetry chưa có timestamp lấy mẫu; Gateway dùng giờ nhận Serial. Backend đã chặn mẫu cũ/replay theo timestamp nhận được, nhưng không thể phát hiện sample bị giữ lâu trước Gateway rồi được gắn giờ mới. Cần hardware chốt timestamp/clock/age transport; chưa nghiệm thu backlog Serial cho sensor.
-- **Thiết bị thật:** GPIO/PWM, âm thanh, flash/power-loss, storage full/corrupt, WSS/proxy, stress/race matrix vẫn chưa có bằng chứng. Contract v3/core giữ **draft**.
+- **Thiết bị thật:** GPIO/PWM, âm thanh, flash/power-loss, storage full/corrupt, WSS/proxy, stress/race matrix vẫn chưa có bằng chứng. Tại checkpoint mô phỏng này, contract v3/core giữ **draft**. Cập nhật publication HTTP riêng ngày 2026-11-23: [OpenAPI 1.0.0](../src/backend/contracts/openapi.json) đã PUBLISHED; Gateway v3 vẫn draft, các kết quả và giới hạn kiểm thử lịch sử ở đây không đổi.
 
 ## Kiểm chứng cuối
 

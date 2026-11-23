@@ -38,4 +38,5 @@ markers = [
   "database: requires a real SQLite file or dedicated PostgreSQL database",
   "gateway_mock: draft Gateway boundary, not hardware acceptance",
   "gateway_transport: real Gateway WebSocket and HTTP transport, not hardware acceptance",
+  "hardware_simulation: real backend and unchanged hardware Gateway/firmware with MockHAL",
 ]

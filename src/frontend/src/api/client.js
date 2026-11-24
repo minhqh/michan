@@ -7,6 +7,10 @@ const HISTORY_API_ENABLED =
   import.meta.env.VITE_HISTORY_API_ENABLED === "true";
 const DEVICE_COMMANDS_API_ENABLED =
   import.meta.env.VITE_COMMANDS_API_ENABLED === "true";
+const SETTINGS_API_ENABLED =
+  import.meta.env.VITE_SETTINGS_API_ENABLED === "true";
+const ALERTS_SUGGESTIONS_API_ENABLED =
+  import.meta.env.VITE_ALERTS_SUGGESTIONS_API_ENABLED === "true";
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
 ).replace(/\/$/, "");
@@ -33,6 +37,11 @@ const DASHBOARD_GET_ROUTES = new Set([
 const HISTORY_GET_ROUTES = new Set(["/api/v1/sensor-logs"]);
 const COMMAND_POST_ROUTES = new Set(["/api/v1/commands"]);
 const COMMAND_LOG_GET_ROUTES = new Set(["/api/v1/command-logs"]);
+const SETTINGS_ROUTE = "/api/v1/system-settings";
+const ALERTS_ROUTE = "/api/v1/alerts";
+const SUGGESTIONS_ROUTE = "/api/v1/suggestions";
+const SUGGESTION_DECISION_PATTERN =
+  /^\/api\/v1\/suggestions\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/decision$/i;
 const DEVICE_READ_ROUTES = new Set(["/api/v1/devices", "/api/v1/gateways"]);
 const COMMAND_ID_PATTERN =
   /^\/api\/v1\/commands\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -61,6 +70,29 @@ function isEnabledBackendRoute(method, path) {
     HISTORY_GET_ROUTES.has(pathname)
   ) {
     return true;
+  }
+
+  if (
+    SETTINGS_API_ENABLED &&
+    pathname === SETTINGS_ROUTE &&
+    (normalizedMethod === "GET" || normalizedMethod === "PATCH")
+  ) {
+    return true;
+  }
+
+  if (ALERTS_SUGGESTIONS_API_ENABLED) {
+    if (
+      normalizedMethod === "GET" &&
+      (pathname === ALERTS_ROUTE || pathname === SUGGESTIONS_ROUTE)
+    ) {
+      return true;
+    }
+    if (
+      normalizedMethod === "POST" &&
+      SUGGESTION_DECISION_PATTERN.test(pathname)
+    ) {
+      return true;
+    }
   }
 
   if (DEVICE_COMMANDS_API_ENABLED) {
@@ -263,7 +295,7 @@ function callMock(method, args) {
   return handler(...args);
 }
 
-function useBackendOrMock(method, path, mockMethod, mockArgs, options = {}) {
+function callBackendOrMock(method, path, mockMethod, mockArgs, options = {}) {
   if (!USE_MOCK_API && isEnabledBackendRoute(method, path)) {
     return requestHttp(path, { ...options, method });
   }
@@ -275,29 +307,29 @@ export const apiClient = {
   request: requestHttp,
 
   get(path, mockMethod, ...mockArgs) {
-    return useBackendOrMock("GET", path, mockMethod, mockArgs);
+    return callBackendOrMock("GET", path, mockMethod, mockArgs);
   },
 
   post(path, payload, mockMethod, ...mockArgs) {
-    return useBackendOrMock("POST", path, mockMethod, mockArgs, {
+    return callBackendOrMock("POST", path, mockMethod, mockArgs, {
       body: payload,
     });
   },
 
   patch(path, payload, mockMethod, ...mockArgs) {
-    return useBackendOrMock("PATCH", path, mockMethod, mockArgs, {
+    return callBackendOrMock("PATCH", path, mockMethod, mockArgs, {
       body: payload,
     });
   },
 
   put(path, payload, mockMethod, ...mockArgs) {
-    return useBackendOrMock("PUT", path, mockMethod, mockArgs, {
+    return callBackendOrMock("PUT", path, mockMethod, mockArgs, {
       body: payload,
     });
   },
 
   delete(path, mockMethod, ...mockArgs) {
-    return useBackendOrMock("DELETE", path, mockMethod, mockArgs);
+    return callBackendOrMock("DELETE", path, mockMethod, mockArgs);
   },
 };
 
@@ -306,6 +338,9 @@ export const isDashboardApiEnabled = !USE_MOCK_API && DASHBOARD_API_ENABLED;
 export const isHistoryApiEnabled = !USE_MOCK_API && HISTORY_API_ENABLED;
 export const isDeviceCommandsApiEnabled =
   !USE_MOCK_API && DEVICE_COMMANDS_API_ENABLED;
+export const isSettingsApiEnabled = !USE_MOCK_API && SETTINGS_API_ENABLED;
+export const isAlertsSuggestionsApiEnabled =
+  !USE_MOCK_API && ALERTS_SUGGESTIONS_API_ENABLED;
 // Kept as a compatibility export for App/older code; readiness now means the
 // Dashboard v1.0.0 read adapters are enabled, not that every feature is live.
 export const isApiIntegrationReady = isDashboardApiEnabled;

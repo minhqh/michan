@@ -8,15 +8,27 @@ import AlertsPage from "./pages/AlertsPage";
 import HistoryPage from "./pages/HistoryPage";
 import CommandHistoryPage from "./pages/CommandHistoryPage";
 import SettingsPage from "./pages/SettingsPage";
-import { alertService } from "./services/alertService";
 import LoginPage from "./pages/LoginPage";
+import { alertService } from "./services/alertService";
 import { authService } from "./services/authService";
 import {
+  isAlertsSuggestionsApiEnabled,
   isDashboardApiEnabled,
   isDeviceCommandsApiEnabled,
   isHistoryApiEnabled,
   isMockApiEnabled,
+  isSettingsApiEnabled,
 } from "./api/client";
+
+function getActiveAlertTotal(result) {
+  if (Number.isInteger(result?.total) && result.total >= 0) {
+    return result.total;
+  }
+  if (Array.isArray(result?.items)) return result.items.length;
+  if (Array.isArray(result?.data)) return result.data.length;
+  if (Array.isArray(result?.data?.alerts)) return result.data.alerts.length;
+  return null;
+}
 
 export default function App() {
   const [screen, setScreen] = useState("dashboard");
@@ -32,6 +44,25 @@ export default function App() {
       window.removeEventListener("michan:auth-expired", handleSessionExpired);
   }, []);
 
+  const refreshAlertCount = useCallback(async () => {
+    if (!isMockApiEnabled && !isAlertsSuggestionsApiEnabled) {
+      setActiveAlertCount(0);
+      return;
+    }
+
+    try {
+      const result = await alertService.getAlerts({
+        status: "ACTIVE",
+        limit: 1,
+        offset: 0,
+      });
+      const total = getActiveAlertTotal(result);
+      if (total !== null) setActiveAlertCount(total);
+    } catch {
+      // Keep the last known count while the Backend is temporarily unavailable.
+    }
+  }, []);
+
   const handleLogout = useCallback(async () => {
     try {
       await authService.logout();
@@ -44,49 +75,22 @@ export default function App() {
     }
   }, []);
 
-  const refreshAlertCount = useCallback(() => {
-    if (!isMockApiEnabled && isDashboardApiEnabled) {
-      // Alerts are not integrated in this phase; do not show a Mock badge as
-      // though it were the live Backend alert count.
-      setActiveAlertCount(0);
-      return;
-    }
-
-    alertService
-      .getAll({ status: "active" })
-      .then((result) => {
-        const data = Array.isArray(result?.data)
-          ? result.data
-          : result?.data?.alerts;
-        if (result?.success !== false && Array.isArray(data)) {
-          setActiveAlertCount(data.length);
-        }
-      })
-      .catch(() => {
-        // Keep the last known badge count if the alert API is temporarily unavailable.
-      });
-  }, []);
-
   useEffect(() => {
     if (!isMockApiEnabled && !currentUser) return undefined;
-    if (!isMockApiEnabled && isDashboardApiEnabled) {
+    if (!isMockApiEnabled && !isAlertsSuggestionsApiEnabled) {
       return undefined;
     }
 
     let isCurrent = true;
     alertService
-      .getAll({ status: "active" })
+      .getAlerts({ status: "ACTIVE", limit: 1, offset: 0 })
       .then((result) => {
         if (!isCurrent) return;
-        const data = Array.isArray(result?.data)
-          ? result.data
-          : result?.data?.alerts;
-        if (result?.success !== false && Array.isArray(data)) {
-          setActiveAlertCount(data.length);
-        }
+        const total = getActiveAlertTotal(result);
+        if (total !== null) setActiveAlertCount(total);
       })
       .catch(() => {
-        // Keep the last known badge count if the alert API is temporarily unavailable.
+        // Keep the last known count if alerts are temporarily unavailable.
       });
 
     return () => {
@@ -105,22 +109,28 @@ export default function App() {
     alerts: <AlertsPage onAlertsChanged={refreshAlertCount} />,
     history: <HistoryPage />,
     "cmd-history": <CommandHistoryPage currentUser={currentUser} />,
-    settings: <SettingsPage />,
+    settings: <SettingsPage currentUser={currentUser} />,
   };
 
   const integratedFeatures = [
     "Auth",
     ...(isDashboardApiEnabled ? ["Dashboard"] : []),
     ...(isHistoryApiEnabled ? ["Sensor History"] : []),
-    ...(isDeviceCommandsApiEnabled ? ["Devices & Commands", "Command Log (Admin)"] : []),
+    ...(isDeviceCommandsApiEnabled
+      ? ["Devices & Commands", "Command Log (Admin)"]
+      : []),
+    ...(isSettingsApiEnabled ? ["System Settings"] : []),
+    ...(isAlertsSuggestionsApiEnabled ? ["Alerts & Suggestions"] : []),
   ];
   const pendingFeatures = [
     ...(!isDashboardApiEnabled ? ["Dashboard"] : []),
     ...(!isHistoryApiEnabled ? ["Sensor History"] : []),
-    ...(!isDeviceCommandsApiEnabled ? ["Devices control", "Command Log"] : []),
+    ...(!isDeviceCommandsApiEnabled
+      ? ["Devices control", "Command Log"]
+      : []),
+    ...(!isSettingsApiEnabled ? ["Settings"] : []),
+    ...(!isAlertsSuggestionsApiEnabled ? ["Alerts & Suggestions"] : []),
     "Voice",
-    "Alerts",
-    "Settings",
   ];
   const integrationBanner = isMockApiEnabled
     ? null
@@ -135,13 +145,15 @@ export default function App() {
         footerLabel={
           isMockApiEnabled
             ? "Dữ liệu mô phỏng đang bật"
-            : isDeviceCommandsApiEnabled
-              ? "Devices & Commands: Backend thật"
-              : isDashboardApiEnabled && isHistoryApiEnabled
-                ? "Dashboard + History: Backend thật · module khác: Mock"
-                : isDashboardApiEnabled
-                  ? "Dashboard: Backend thật · module khác: Mock"
-                  : "Đăng nhập Backend · các module Mock"
+            : isAlertsSuggestionsApiEnabled
+              ? "Alerts & Suggestions: Backend thật"
+              : isDeviceCommandsApiEnabled
+                ? "Devices & Commands: Backend thật"
+                : isDashboardApiEnabled && isHistoryApiEnabled
+                  ? "Dashboard + History: Backend thật · module khác: Mock"
+                  : isDashboardApiEnabled
+                    ? "Dashboard: Backend thật · module khác: Mock"
+                    : "Đăng nhập Backend · các module Mock"
         }
       />
       <div className="flex flex-1 flex-col overflow-hidden">

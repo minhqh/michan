@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { MicIconLg, SpeakerIcon } from "../components/icons/Icons";
 import { voiceService } from "../services/voiceService";
 import {
-  settingsService,
-  SETTINGS_UPDATED_EVENT,
-} from "../services/settingsService";
+  getLocalPreferences,
+  LOCAL_PREFERENCES_UPDATED_EVENT,
+} from "../services/localPreferencesService";
 
 const stateMeta = {
   ready: {
@@ -48,11 +48,12 @@ export default function VoicePage() {
   const [supported] = useState(() => Boolean(getSpeechRecognition()));
   const [ttsEnabled, setTtsEnabled] = useState(false);
   const [ttsSettingsLoading, setTtsSettingsLoading] = useState(true);
-  const [ttsSettingsError, setTtsSettingsError] = useState("");
+  const [voiceLanguage, setVoiceLanguage] = useState("vi-VN");
   const recognitionRef = useRef(null);
   const stateRef = useRef("ready");
   const isMountedRef = useRef(true);
   const ttsEnabledRef = useRef(false);
+  const voiceLanguageRef = useRef("vi-VN");
 
   function changeState(nextState) {
     stateRef.current = nextState;
@@ -77,63 +78,39 @@ export default function VoicePage() {
   }, []);
 
   useEffect(() => {
-    let isActive = true;
-    let settingsRevision = 0;
+    const applyPreferences = (preferences) => {
+      const voice = preferences?.voice || {};
+      const enabled = voice.ttsEnabled === true;
+      const language = ["vi-VN", "en-US"].includes(voice.language)
+        ? voice.language
+        : "vi-VN";
 
-    const applyTtsSetting = (value) => {
-      const enabled = value === true;
       ttsEnabledRef.current = enabled;
+      voiceLanguageRef.current = language;
       setTtsEnabled(enabled);
-      setTtsSettingsError("");
+      setVoiceLanguage(language);
       setTtsSettingsLoading(false);
 
-      // Turning TTS off must also stop any utterance that is currently playing.
       if (!enabled && typeof window !== "undefined" && window.speechSynthesis) {
         window.speechSynthesis.cancel();
       }
     };
 
-    const handleSettingsUpdated = (event) => {
-      const nextSettings = event.detail;
-      if (typeof nextSettings?.voice?.ttsEnabled !== "boolean") return;
-      settingsRevision += 1;
-      applyTtsSetting(nextSettings.voice.ttsEnabled);
+    const handlePreferencesUpdated = (event) => {
+      applyPreferences(event.detail || getLocalPreferences());
     };
 
-    window.addEventListener(SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
-    const revisionAtLoadStart = settingsRevision;
-
-    settingsService
-      .get()
-      .then((response) => {
-        if (!isActive || settingsRevision !== revisionAtLoadStart) return;
-        if (response?.success === false) {
-          throw new Error(
-            response.error?.message || "Không thể tải cài đặt giọng nói.",
-          );
-        }
-
-        const value = response?.data?.voice?.ttsEnabled;
-        if (typeof value !== "boolean") {
-          throw new Error("Thiếu cấu hình voice.ttsEnabled từ Settings.");
-        }
-        applyTtsSetting(value);
-      })
-      .catch((loadError) => {
-        if (!isActive || settingsRevision !== revisionAtLoadStart) return;
-        // Fail safe: do not speak automatically when the TTS preference
-        // cannot be confirmed from Settings.
-        ttsEnabledRef.current = false;
-        setTtsEnabled(false);
-        setTtsSettingsError(
-          loadError?.message || "Không thể tải cài đặt giọng nói.",
-        );
-        setTtsSettingsLoading(false);
-      });
+    window.addEventListener(
+      LOCAL_PREFERENCES_UPDATED_EVENT,
+      handlePreferencesUpdated,
+    );
+    applyPreferences(getLocalPreferences());
 
     return () => {
-      isActive = false;
-      window.removeEventListener(SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
+      window.removeEventListener(
+        LOCAL_PREFERENCES_UPDATED_EVENT,
+        handlePreferencesUpdated,
+      );
     };
   }, []);
 
@@ -164,7 +141,7 @@ export default function VoicePage() {
       ) {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(data.message);
-        utterance.lang = "vi-VN";
+        utterance.lang = voiceLanguageRef.current;
         window.speechSynthesis.speak(utterance);
       }
     } catch (error) {
@@ -196,7 +173,7 @@ export default function VoicePage() {
 
     const recognition = new SpeechRecognition();
     recognitionRef.current = recognition;
-    recognition.lang = "vi-VN";
+    recognition.lang = voiceLanguageRef.current;
     recognition.continuous = false;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
@@ -267,7 +244,7 @@ export default function VoicePage() {
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(result.message);
-    utterance.lang = "vi-VN";
+    utterance.lang = voiceLanguageRef.current;
     window.speechSynthesis.speak(utterance);
   }
 
@@ -293,17 +270,11 @@ export default function VoicePage() {
         }`}
       >
         {ttsSettingsLoading
-          ? "Đang tải cài đặt phản hồi giọng nói…"
+          ? "Đang tải tùy chọn giọng nói…"
           : ttsEnabled
-            ? "TTS đang bật theo Settings"
-            : "TTS đang tắt theo Settings"}
+            ? `TTS đang bật · ${voiceLanguage}`
+            : `TTS đang tắt · ${voiceLanguage}`}
       </div>
-      {ttsSettingsError && (
-        <p className="text-xs text-amber-300 text-center" role="alert">
-          {ttsSettingsError} Phát lại giọng nói đã bị khóa để tuân thủ cài đặt an toàn.
-        </p>
-      )}
-
       <div className="relative flex items-center justify-center mt-4">
         {state === "listening" && (
           <>
@@ -435,7 +406,7 @@ export default function VoicePage() {
                   ttsSettingsLoading
                     ? "Đang tải cài đặt TTS"
                     : !ttsEnabled
-                      ? "Hãy bật TTS trong Settings để phát lại phản hồi"
+                      ? "Hãy bật TTS trong tùy chọn cá nhân để phát lại phản hồi"
                       : "Phát lại phản hồi bằng giọng nói"
                 }
                 aria-describedby="tts-replay-help"
@@ -448,7 +419,7 @@ export default function VoicePage() {
               </button>
               {!ttsEnabled && !ttsSettingsLoading && (
                 <p id="tts-replay-help" className="mt-1 text-[10px] text-slate-500">
-                  Nút phát lại đang tắt vì TTS đã được tắt trong Settings.
+                  Nút phát lại đang tắt vì TTS đã được tắt trong tùy chọn cá nhân.
                 </p>
               )}
             </div>

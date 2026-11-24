@@ -10,6 +10,7 @@ export default function Header({ screen, onAlert, currentUser, onLogout }) {
     "cmd-history": "Command Log",
     system: "System Status",
     settings: "Settings",
+    users: "Quản lý tài khoản",
   };
   const now = new Date().toLocaleString("vi-VN", {
     dateStyle: "medium",

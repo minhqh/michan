@@ -6,6 +6,7 @@ import {
   GridIcon,
   ListIcon,
   MicIcon,
+  UsersIcon,
   // ServerIcon,
 } from "../icons/Icons";
 
@@ -16,11 +17,27 @@ const navItems = [
   { id: "alerts", label: "Alerts", icon: <BellIcon /> },
   { id: "history", label: "Sensor History", icon: <ChartIcon /> },
   { id: "cmd-history", label: "Command Log", icon: <ListIcon /> },
+  {
+    id: "users",
+    label: "User Management",
+    icon: <UsersIcon />,
+    adminOnly: true,
+  },
   // { id: "system", label: "System Status", icon: <ServerIcon /> },
   { id: "settings", label: "Settings", icon: <CogIcon /> },
 ];
 
-export default function Sidebar({ active, onChange, alertCount = 0, footerLabel = "Chưa có dữ liệu kết nối" }) {
+export default function Sidebar({
+  active,
+  onChange,
+  alertCount = 0,
+  footerLabel = "Chưa có dữ liệu kết nối",
+  showUserManagement = false,
+}) {
+  const visibleNavItems = navItems.filter(
+    (item) => !item.adminOnly || showUserManagement,
+  );
+
   return (
     <aside className="flex flex-col h-screen w-60 shrink-0 bg-[#0f1629] border-r border-white/5">
       {/* Logo */}
@@ -40,7 +57,7 @@ export default function Sidebar({ active, onChange, alertCount = 0, footerLabel 
 
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-0.5">
-        {navItems.map((item) => (
+        {visibleNavItems.map((item) => (
           <button
             key={item.id}
             onClick={() => onChange(item.id)}

@@ -8,6 +8,7 @@ import AlertsPage from "./pages/AlertsPage";
 import HistoryPage from "./pages/HistoryPage";
 import CommandHistoryPage from "./pages/CommandHistoryPage";
 import SettingsPage from "./pages/SettingsPage";
+import AdminUsersPage from "./pages/AdminUsersPage";
 import LoginPage from "./pages/LoginPage";
 import { alertService } from "./services/alertService";
 import { authService } from "./services/authService";
@@ -18,6 +19,8 @@ import {
   isHistoryApiEnabled,
   isMockApiEnabled,
   isSettingsApiEnabled,
+  isUsersApiEnabled,
+  isVoiceApiEnabled,
 } from "./api/client";
 
 function getActiveAlertTotal(result) {
@@ -34,6 +37,8 @@ export default function App() {
   const [screen, setScreen] = useState("dashboard");
   const [activeAlertCount, setActiveAlertCount] = useState(0);
   const [currentUser, setCurrentUser] = useState(null);
+  const canManageUsers = !isMockApiEnabled && isUsersApiEnabled && String(currentUser?.role || "").toUpperCase() === "ADMIN";
+  const activeScreen = screen === "users" && !canManageUsers ? "dashboard" : screen;
 
   useEffect(() => {
     if (isMockApiEnabled) return undefined;
@@ -75,6 +80,14 @@ export default function App() {
     }
   }, []);
 
+  const handleSessionInvalidated = useCallback(() => {
+    // Used after an ADMIN changes their own role: Backend has already revoked
+    // the token, so clear local UI state without sending another logout request.
+    setCurrentUser(null);
+    setActiveAlertCount(0);
+    setScreen("dashboard");
+  }, []);
+
   useEffect(() => {
     if (!isMockApiEnabled && !currentUser) return undefined;
     if (!isMockApiEnabled && !isAlertsSuggestionsApiEnabled) {
@@ -110,6 +123,7 @@ export default function App() {
     history: <HistoryPage />,
     "cmd-history": <CommandHistoryPage currentUser={currentUser} />,
     settings: <SettingsPage currentUser={currentUser} />,
+    users: <AdminUsersPage currentUser={currentUser} onSessionInvalidated={handleSessionInvalidated} />,
   };
 
   const integratedFeatures = [
@@ -121,6 +135,8 @@ export default function App() {
       : []),
     ...(isSettingsApiEnabled ? ["System Settings"] : []),
     ...(isAlertsSuggestionsApiEnabled ? ["Alerts & Suggestions"] : []),
+    ...(isVoiceApiEnabled ? ["Voice Assistant"] : []),
+    ...(isUsersApiEnabled ? ["User Management (Admin)"] : []),
   ];
   const pendingFeatures = [
     ...(!isDashboardApiEnabled ? ["Dashboard"] : []),
@@ -130,7 +146,8 @@ export default function App() {
       : []),
     ...(!isSettingsApiEnabled ? ["Settings"] : []),
     ...(!isAlertsSuggestionsApiEnabled ? ["Alerts & Suggestions"] : []),
-    "Voice",
+    ...(!isVoiceApiEnabled ? ["Voice"] : []),
+    ...(!isUsersApiEnabled ? ["User Management"] : []),
   ];
   const integrationBanner = isMockApiEnabled
     ? null
@@ -139,7 +156,8 @@ export default function App() {
   return (
     <div className="flex h-screen overflow-hidden bg-[#080f1e]">
       <Sidebar
-        active={screen}
+        active={activeScreen}
+        showUserManagement={canManageUsers}
         onChange={setScreen}
         alertCount={activeAlertCount}
         footerLabel={
@@ -158,7 +176,7 @@ export default function App() {
       />
       <div className="flex flex-1 flex-col overflow-hidden">
         <Header
-          screen={screen}
+          screen={activeScreen}
           onAlert={() => setScreen("alerts")}
           currentUser={isMockApiEnabled ? null : currentUser}
           onLogout={isMockApiEnabled ? undefined : handleLogout}
@@ -169,7 +187,7 @@ export default function App() {
               {integrationBanner}
             </div>
           )}
-          {pages[screen]}
+          {pages[activeScreen]}
         </main>
       </div>
     </div>

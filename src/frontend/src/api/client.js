@@ -11,6 +11,8 @@ const SETTINGS_API_ENABLED =
   import.meta.env.VITE_SETTINGS_API_ENABLED === "true";
 const ALERTS_SUGGESTIONS_API_ENABLED =
   import.meta.env.VITE_ALERTS_SUGGESTIONS_API_ENABLED === "true";
+const VOICE_API_ENABLED = import.meta.env.VITE_VOICE_API_ENABLED === "true";
+const USERS_API_ENABLED = import.meta.env.VITE_USERS_API_ENABLED === "true";
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
 ).replace(/\/$/, "");
@@ -42,6 +44,10 @@ const ALERTS_ROUTE = "/api/v1/alerts";
 const SUGGESTIONS_ROUTE = "/api/v1/suggestions";
 const SUGGESTION_DECISION_PATTERN =
   /^\/api\/v1\/suggestions\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/decision$/i;
+const VOICE_ROUTE = "/api/v1/voice-commands";
+const USERS_ROUTE = "/api/v1/users";
+const USER_ROLE_PATTERN =
+  /^\/api\/v1\/users\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/role$/i;
 const DEVICE_READ_ROUTES = new Set(["/api/v1/devices", "/api/v1/gateways"]);
 const COMMAND_ID_PATTERN =
   /^\/api\/v1\/commands\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -91,6 +97,23 @@ function isEnabledBackendRoute(method, path) {
       normalizedMethod === "POST" &&
       SUGGESTION_DECISION_PATTERN.test(pathname)
     ) {
+      return true;
+    }
+  }
+
+  if (
+    VOICE_API_ENABLED &&
+    normalizedMethod === "POST" &&
+    pathname === VOICE_ROUTE
+  ) {
+    return true;
+  }
+
+  if (USERS_API_ENABLED) {
+    if (pathname === USERS_ROUTE && ["GET", "POST"].includes(normalizedMethod)) {
+      return true;
+    }
+    if (normalizedMethod === "PATCH" && USER_ROLE_PATTERN.test(pathname)) {
       return true;
     }
   }
@@ -345,3 +368,7 @@ export const isAlertsSuggestionsApiEnabled =
 // Dashboard v1.0.0 read adapters are enabled, not that every feature is live.
 export const isApiIntegrationReady = isDashboardApiEnabled;
 export const apiBaseUrl = API_BASE_URL;
+
+export const isVoiceApiEnabled = !USE_MOCK_API && VOICE_API_ENABLED;
+
+export const isUsersApiEnabled = !USE_MOCK_API && USERS_API_ENABLED;

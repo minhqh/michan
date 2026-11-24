@@ -641,46 +641,91 @@ class DurableStorage:
             "observed_at": row["observed_at"],
         }
 
-    def bind_led_sync(self, sync_id):
+    def bind_led_sync(self, sync_id, state=None, reasons=None):
+        """Bind a fresh ``control.sync`` while preserving valid LED identity.
+
+        An LED observation keeps its own ``source_revision`` while its semantics
+        are unchanged and that revision is not owned by a command. Otherwise a
+        new revision above every revision known for the device is allocated so
+        the observation cannot collide with command evidence on the Backend.
+        """
         with self._lock:
-            snapshot = self.led_snapshot()
-            device = self._ensure_device_locked("led-01", models.now_rfc3339())
-            revision = max(
-                int(snapshot["source_revision"]),
-                int(device["source_revision"]),
-                1,
-            )
-            observed = models.strict_ts_now_after(snapshot["observed_at"])
+            now = models.now_rfc3339()
             with self._atomic():
+                snapshot = self.led_snapshot()
+                device = self._ensure_device_locked("led-01", now)
+                target_state = state if state is not None else snapshot["state"]
+                target_reasons = (
+                    sorted(set(reasons))
+                    if reasons is not None
+                    else list(snapshot["reasons"])
+                )
+                led_rev = int(snapshot["source_revision"])
+                dev_rev = int(device["source_revision"])
+                has_command_collision = (
+                    self._conn.execute(
+                        "SELECT 1 FROM command_ledger "
+                        "WHERE device_id = 'led-01' AND ("
+                        "source_revision = ? OR (evidence_json IS NOT NULL "
+                        "AND json_extract(evidence_json, '$.source_revision') = ?)"
+                        ") LIMIT 1",
+                        (led_rev, led_rev),
+                    ).fetchone()
+                    is not None
+                )
+                same_semantics = (
+                    target_state == snapshot["state"]
+                    and target_reasons == snapshot["reasons"]
+                )
+                if led_rev >= 1 and same_semantics and not has_command_collision:
+                    revision = led_rev
+                    new_dev_rev = max(dev_rev, led_rev)
+                elif led_rev <= 0 and dev_rev == 0:
+                    revision = 1
+                    new_dev_rev = 1
+                else:
+                    revision = max(dev_rev, led_rev) + 1
+                    new_dev_rev = revision
+                observed = models.strict_ts_now_after(snapshot["observed_at"])
                 self._conn.execute(
-                    "UPDATE device_control_state SET source_revision = ? "
-                    "WHERE device_id = 'led-01'",
-                    (revision,),
+                    "UPDATE device_control_state SET source_revision = ?, "
+                    "updated_at = ? WHERE device_id = 'led-01'",
+                    (new_dev_rev, now),
                 )
                 self._conn.execute(
                     "UPDATE led_state SET sync_id = ?, report_sequence = 0, "
-                    "source_revision = ?, observed_at = ? WHERE id = 1",
-                    (sync_id, revision, observed),
+                    "source_revision = ?, state = ?, reasons = ?, observed_at = ? "
+                    "WHERE id = 1",
+                    (
+                        sync_id,
+                        revision,
+                        target_state,
+                        json.dumps(target_reasons, ensure_ascii=False),
+                        observed,
+                    ),
                 )
             return self.led_snapshot()
 
     def advance_led_report(self, state, reasons, bump_revision):
         with self._lock:
-            snapshot = self.led_snapshot()
-            observed = models.strict_ts_now_after(snapshot["observed_at"])
-            now = models.now_rfc3339()
             with self._atomic():
+                snapshot = self.led_snapshot()
+                now = models.now_rfc3339()
+                device = self._ensure_device_locked("led-01", now)
+                dev_rev = int(device["source_revision"])
+                led_rev = int(snapshot["source_revision"])
                 if bump_revision:
-                    row = self._ensure_device_locked("led-01", now)
-                    revision = int(row["source_revision"]) + 1
-                    self._conn.execute(
-                        "UPDATE device_control_state SET source_revision = ?, "
-                        "updated_at = ? WHERE device_id = 'led-01'",
-                        (revision, now),
-                    )
+                    revision = max(dev_rev, led_rev) + 1
                 else:
-                    revision = int(snapshot["source_revision"])
+                    revision = led_rev
+                new_dev_rev = revision if bump_revision else max(dev_rev, led_rev)
+                observed = models.strict_ts_now_after(snapshot["observed_at"])
                 sequence = int(snapshot["report_sequence"]) + 1
+                self._conn.execute(
+                    "UPDATE device_control_state SET source_revision = ?, "
+                    "updated_at = ? WHERE device_id = 'led-01'",
+                    (new_dev_rev, now),
+                )
                 self._conn.execute(
                     "UPDATE led_state SET report_sequence = ?, source_revision = ?, "
                     "state = ?, reasons = ?, observed_at = ? WHERE id = 1",

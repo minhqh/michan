@@ -8,6 +8,8 @@ import asyncio
 import json
 import logging
 import os
+import runpy
+import signal
 import sys
 import threading
 from pathlib import Path
@@ -156,7 +158,26 @@ async def main():
         link.close()
 
 
+def run_main_cli():
+    """Run the public CLI unchanged; private stdin only delivers normal Ctrl+C."""
+    def stop_on_request():
+        request = json.loads(sys.stdin.readline())
+        assert request == {"action": "stop"}
+        print(json.dumps({"ok": True}), flush=True)
+        signal.raise_signal(signal.SIGINT)
+
+    threading.Thread(target=stop_on_request, daemon=True).start()
+    sys.argv = ["gateway.runner", "--simulate", "--log-level", "ERROR"]
+    try:
+        runpy.run_module("gateway.runner", run_name="__main__")
+    except KeyboardInterrupt:
+        pass
+
+
 if __name__ == "__main__":
     # Fail before opening any persistent resource if the fixture didn't isolate it.
     assert os.environ.get("MICHAN_GATEWAY_DB")
-    asyncio.run(main())
+    if sys.argv[1:] == ["--main"]:
+        run_main_cli()
+    else:
+        asyncio.run(main())

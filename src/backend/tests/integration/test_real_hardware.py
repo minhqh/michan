@@ -194,15 +194,25 @@ def test_offline_buffer_replay_preserves_identity_without_new_automation(real_ha
     rig.quiet(1.5)
     buffered = rig.hardware.snapshot()["pending_telemetry"]
     assert len(buffered) >= 3 and not rig.hardware.snapshot()["hal"]["fan_on"]  # Suggest offline.
+    ids = {r["event_id"] for r in buffered}
+    # A live event may already be committed while its receipt was lost at disconnect.
+    # Replaying that ID must preserve its original flag, not rewrite accepted history.
+    with db_sessions() as session:
+        before = {e.event_id: e.is_replay for e in session.scalars(
+            select(SensorEvent).where(SensorEvent.event_id.in_(ids))
+        )}
+    unsent = {r["event_id"] for r in buffered if r["attempts"] == 0}
+    assert len(unsent) >= 3 and not unsent.intersection(before)
     rig.hardware.command("sensors", values={"temperature": 25})
     rig.hardware.wait(lambda s: s["firmware"]["temperature"] == 25)
     rig.hardware.online()
     rig.ready()
-    ids = {r["event_id"] for r in buffered}
     rig.hardware.wait(lambda s: not ids.intersection(r["event_id"] for r in s["pending_telemetry"]), seconds=20)
     with db_sessions() as session:
         events = session.scalars(select(SensorEvent).where(SensorEvent.event_id.in_(ids))).all()
-        assert len(events) == len(ids) and all(e.is_replay for e in events)
+        assert len(events) == len(ids)
+        assert all(e.is_replay for e in events if e.event_id in unsent)
+        assert all(e.is_replay == before[e.event_id] for e in events if e.event_id in before)
         original = {r["event_id"]: r["measured_at"] for r in buffered}
         from datetime import datetime
         assert all(e.measured_at == datetime.fromisoformat(original[e.event_id]) for e in events)

@@ -35,11 +35,12 @@ class HardwareProcess:
         self.unreachable.bind(("127.0.0.1", 0))
         self.unreachable_url = f"ws://127.0.0.1:{self.unreachable.getsockname()[1]}/ws/v1/gateway"
 
-    def start(self):
+    def start(self, *, main=False):
         self.env["MICHAN_WS_URL"] = self.host.ws_url
         self.log = (self.directory / "hardware.log").open("a", encoding="utf-8")
         self.process = subprocess.Popen(
-            [str(self.python), "-B", str(PROCESS)], cwd=self.directory, env=self.env,
+            [str(self.python), "-B", str(PROCESS), *(["--main"] if main else [])],
+            cwd=self.directory, env=self.env,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log,
             text=True, encoding="utf-8", creationflags=HIDDEN,
         )
@@ -51,7 +52,8 @@ class HardwareProcess:
 
         self.reader = threading.Thread(target=read, daemon=True)
         self.reader.start()
-        self.wait(lambda s: s["connected"] and s["settings"] is not None)
+        if not main:
+            self.wait(lambda s: s["connected"] and s["settings"] is not None)
         return self
 
     def command(self, action, **values):

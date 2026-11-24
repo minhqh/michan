@@ -1,5 +1,5 @@
 // HTTP routes documented by Mi-chan Backend HTTP contract v1.0.0.
-// Legacy routes remain for Mock-only modules until their integration phases.
+// Legacy routes remain for modules that are still Mock-only.
 export const API_ENDPOINTS = {
   dashboard: {
     gateways: "/api/v1/gateways",
@@ -22,10 +22,14 @@ export const API_ENDPOINTS = {
     create: "/api/v1/commands",
     detail: (cmdId) => `/api/v1/commands/${encodeURIComponent(cmdId)}`,
   },
-  voice: "/api/voice-command",
+  voice: "/api/v1/voice-commands",
+  users: "/api/v1/users",
+  userRole: (userId) =>
+    `/api/v1/users/${encodeURIComponent(userId)}/role`,
   commandLogs: "/api/v1/command-logs",
-  alerts: "/api/alerts",
-  acknowledgeAlert: (alertId) =>
-    `/api/alerts/${encodeURIComponent(alertId)}/acknowledge`,
-  settings: "/api/settings",
+  alerts: "/api/v1/alerts",
+  suggestions: "/api/v1/suggestions",
+  suggestionDecision: (suggestionId) =>
+    `/api/v1/suggestions/${encodeURIComponent(suggestionId)}/decision`,
+  settings: "/api/v1/system-settings",
 };

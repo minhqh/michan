@@ -6,6 +6,7 @@ import {
   GridIcon,
   ListIcon,
   MicIcon,
+  UsersIcon,
   // ServerIcon,
 } from "../icons/Icons";
 
@@ -16,11 +17,27 @@ const navItems = [
   { id: "alerts", label: "Alerts", icon: <BellIcon /> },
   { id: "history", label: "Sensor History", icon: <ChartIcon /> },
   { id: "cmd-history", label: "Command Log", icon: <ListIcon /> },
+  {
+    id: "users",
+    label: "User Management",
+    icon: <UsersIcon />,
+    adminOnly: true,
+  },
   // { id: "system", label: "System Status", icon: <ServerIcon /> },
   { id: "settings", label: "Settings", icon: <CogIcon /> },
 ];
 
-export default function Sidebar({ active, onChange, alertCount = 0, footerLabel = "Chưa có dữ liệu kết nối" }) {
+export default function Sidebar({
+  active,
+  onChange,
+  alertCount = 0,
+  // footerLabel = "Chưa có dữ liệu kết nối",
+  showUserManagement = false,
+}) {
+  const visibleNavItems = navItems.filter(
+    (item) => !item.adminOnly || showUserManagement,
+  );
+
   return (
     <aside className="flex flex-col h-screen w-60 shrink-0 bg-[#0f1629] border-r border-white/5">
       {/* Logo */}
@@ -40,7 +57,7 @@ export default function Sidebar({ active, onChange, alertCount = 0, footerLabel 
 
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-0.5">
-        {navItems.map((item) => (
+        {visibleNavItems.map((item) => (
           <button
             key={item.id}
             onClick={() => onChange(item.id)}
@@ -67,12 +84,12 @@ export default function Sidebar({ active, onChange, alertCount = 0, footerLabel 
       </nav>
 
       {/* Connection is not inferred from the fact that the UI/API can be loaded. */}
-      <div className="px-4 py-4 border-t border-white/5">
+      {/* <div className="px-4 py-4 border-t border-white/5">
         <div className="flex items-center gap-2 text-xs text-slate-400">
           <span className="h-2 w-2 rounded-full bg-slate-500"></span>
           <span>{footerLabel}</span>
         </div>
-      </div>
+      </div> */}
     </aside>
   );
 }

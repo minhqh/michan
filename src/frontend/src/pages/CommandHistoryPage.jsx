@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { commandHistoryService } from "../services/commandHistoryService";
 import { isDeviceCommandsApiEnabled } from "../api/client";
+import { useRealtimeInvalidation } from "../hooks/useRealtimeInvalidation";
 
 const PAGE_SIZE = 20;
 
@@ -94,6 +95,13 @@ export default function CommandHistoryPage({ currentUser }) {
   const [result, setResult] = useState({ items: [], total: 0, limit: PAGE_SIZE, offset: 0 });
   const [loading, setLoading] = useState(isAdmin && isDeviceCommandsApiEnabled);
   const [error, setError] = useState("");
+
+  useRealtimeInvalidation(["command.updated"], () => {
+    if (!isAdmin || !isDeviceCommandsApiEnabled) return;
+    setLoading(true);
+    setError("");
+    setReloadKey((value) => value + 1);
+  });
 
   useEffect(() => {
     if (!isAdmin || !isDeviceCommandsApiEnabled) return undefined;

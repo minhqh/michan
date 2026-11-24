@@ -1,75 +1,54 @@
 import { useEffect, useMemo, useState } from "react";
 import { commandHistoryService } from "../services/commandHistoryService";
+import { isDeviceCommandsApiEnabled } from "../api/client";
 
-const initialFilters = {
-  range: "all",
-  source: "all",
-  intent: "all",
-  device: "all",
-  status: "all",
-  search: "",
+const PAGE_SIZE = 20;
+
+const STATUS_META = {
+  PENDING: { label: "Đang xử lý", classes: "bg-blue-500/15 text-blue-300" },
+  SUCCEEDED: { label: "Thành công", classes: "bg-emerald-500/15 text-emerald-300" },
+  FAILED: { label: "Thất bại", classes: "bg-red-500/15 text-red-300" },
+  REJECTED: { label: "Bị từ chối", classes: "bg-rose-500/15 text-rose-300" },
+  UNKNOWN: { label: "Chưa xác định", classes: "bg-amber-500/15 text-amber-200" },
 };
 
-const intentOptions = [
-  "TURN_ON_FAN",
-  "TURN_OFF_FAN",
-  "OPEN_DOOR",
-  "CLOSE_DOOR",
-  "TURN_ON_LED",
-  "TURN_OFF_LED",
-  "GET_ENV_STATUS",
-  "UNKNOWN",
-];
-
-const statusMeta = {
-  success: { label: "Thành công", classes: "bg-green-500/20 text-green-400" },
-  failed: { label: "Thất bại", classes: "bg-red-500/20 text-red-400" },
-  unknown: {
-    label: "Không xác định",
-    classes: "bg-yellow-500/20 text-yellow-300",
-  },
-  pending: { label: "Đang xử lý", classes: "bg-blue-500/20 text-blue-300" },
+const SOURCE_LABELS = {
+  UI_BUTTON: "Nút thiết bị",
+  VOICE: "Voice",
+  HW_BUTTON: "Nút phần cứng",
+  SUGGESTION_CONFIRM: "Xác nhận gợi ý",
+  TEMP_RULE: "Luật nhiệt độ",
+  RECOMMENDER: "Bộ đề xuất",
+  SECURITY: "An ninh",
+  OFFLINE_RULE: "Luật offline",
 };
 
-function normalizeRow(row, index) {
-  const rawConfidence = row.confidence ?? row.conf;
-  const confidence =
-    rawConfidence == null
-      ? null
-      : Number(rawConfidence) > 1
-        ? Number(rawConfidence) / 100
-        : Number(rawConfidence);
-  const rawStatus = String(row.status || "pending").toLowerCase();
-  const status =
-    rawStatus === "success" || rawStatus === "executed"
-      ? "success"
-      : rawStatus === "failed" || rawStatus === "error"
-        ? "failed"
-        : rawStatus === "unknown"
-          ? "unknown"
-          : "pending";
+const DEVICE_LABELS = {
+  "fan-01": "Mini Fan",
+  "servo-01": "Smart Door / Servo",
+  "led-01": "Warning LED",
+};
 
-  return {
-    id: row.id || `${row.timestamp || row.ts || "command"}-${index}`,
-    timestamp: row.timestamp || row.ts || "",
-    rawText: row.rawText || row.voice || "—",
-    intent: row.intent || "UNKNOWN",
-    confidence: Number.isFinite(confidence) ? confidence : null,
-    device: row.device || "—",
-    source: row.source || "Manual",
-    status,
-    message: row.message || "",
-  };
+const INTENT_LABELS = {
+  TURN_ON_FAN: "Bật quạt",
+  TURN_OFF_FAN: "Tắt quạt",
+  TURN_ON_LIGHT: "Bật đèn cảnh báo",
+  TURN_OFF_LIGHT: "Tắt đèn cảnh báo",
+  OPEN_DOOR: "Mở cửa",
+  CLOSE_DOOR: "Đóng cửa",
+};
+
+function toQueryWindow(range) {
+  const end = new Date();
+  const durationMs = range === "7d" ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+  const start = new Date(end.getTime() - durationMs);
+  return { from: start.toISOString(), to: end.toISOString() };
 }
 
 function formatTimestamp(value) {
   if (!value) return "—";
-  const normalized =
-    typeof value === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(value)
-      ? value.replace(" ", "T")
-      : value;
-  const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) return value;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
   return date.toLocaleString("vi-VN", {
     day: "2-digit",
     month: "2-digit",
@@ -81,374 +60,280 @@ function formatTimestamp(value) {
   });
 }
 
-function escapeCsv(value) {
-  const text = String(value ?? "");
-  return `"${text.replaceAll('"', '""')}"`;
+function humanCommand(row) {
+  return row.raw_text || INTENT_LABELS[row.intent] || `${row.requested_state || "Lệnh"} · ${row.device_id}`;
 }
 
-export default function CommandHistoryPage() {
-  const [filters, setFilters] = useState(initialFilters);
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
+function sourceLabel(source) {
+  return SOURCE_LABELS[source] || source || "Không rõ";
+}
+
+function errorMessage(error) {
+  if (error?.status === 403 || error?.code === "FORBIDDEN") {
+    return "Tài khoản hiện tại không có quyền xem danh sách Command Log. Backend chỉ cấp endpoint lịch sử cho ADMIN.";
+  }
+  if (error?.status === 401) {
+    return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+  }
+  if (error?.code === "COMMAND_LOG_API_DISABLED" || error?.code === "API_FEATURE_NOT_INTEGRATED") {
+    return "Command Log API chưa được bật. Kiểm tra VITE_COMMANDS_API_ENABLED=true trong .env.local và khởi động lại Vite.";
+  }
+  return error?.message || "Không thể tải lịch sử câu lệnh.";
+}
+
+function escapeCsv(value) {
+  return `"${String(value ?? "").replaceAll('"', '""')}"`;
+}
+
+export default function CommandHistoryPage({ currentUser }) {
+  const isAdmin = String(currentUser?.role || "").toUpperCase() === "ADMIN";
+  const [filters, setFilters] = useState({ range: "24h", deviceId: "all", status: "all" });
+  const [search, setSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [result, setResult] = useState({ items: [], total: 0, limit: PAGE_SIZE, offset: 0 });
+  const [loading, setLoading] = useState(isAdmin && isDeviceCommandsApiEnabled);
   const [error, setError] = useState("");
-  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    let isCurrent = true;
+    if (!isAdmin || !isDeviceCommandsApiEnabled) return undefined;
+
+    const controller = new AbortController();
+    let active = true;
+
+    const windowRange = toQueryWindow(filters.range);
+    const query = {
+      ...windowRange,
+      limit: PAGE_SIZE,
+      offset,
+    };
+    if (filters.deviceId !== "all") query.device_id = filters.deviceId;
+    if (filters.status !== "all") query.status = filters.status;
 
     commandHistoryService
-      .getAll(filters)
-      .then((result) => {
-        if (!isCurrent) return;
-        if (result?.success === false) {
-          throw new Error(
-            result.error?.message || "Không thể tải lịch sử câu lệnh.",
-          );
-        }
-        const data = Array.isArray(result?.data)
-          ? result.data
-          : result?.data?.commands;
-        if (!Array.isArray(data)) {
-          throw new Error("Dữ liệu Command Log không đúng định dạng.");
-        }
-        setRows(data.map(normalizeRow));
+      .getAll(query, { signal: controller.signal })
+      .then((response) => {
+        if (!active) return;
+        setResult(response);
       })
       .catch((loadError) => {
-        if (!isCurrent) return;
-        setRows([]);
-        setError(
-          loadError instanceof Error
-            ? loadError.message
-            : "Đã xảy ra lỗi khi tải Command Log.",
-        );
+        if (!active || loadError?.code === "REQUEST_ABORTED") return;
+        setError(errorMessage(loadError));
+        setResult({ items: [], total: 0, limit: PAGE_SIZE, offset });
       })
       .finally(() => {
-        if (isCurrent) setLoading(false);
+        if (active) setLoading(false);
       });
 
     return () => {
-      isCurrent = false;
+      active = false;
+      controller.abort();
     };
-  }, [filters, refreshKey]);
+  }, [isAdmin, filters, offset, reloadKey]);
 
-  const summary = useMemo(
-    () => ({
-      total: rows.length,
-      success: rows.filter((row) => row.status === "success").length,
-      failed: rows.filter((row) => row.status === "failed").length,
-      voice: rows.filter((row) => row.source.toLowerCase() === "voice").length,
-    }),
-    [rows],
-  );
+  const visibleRows = useMemo(() => {
+    const needle = search.trim().toLocaleLowerCase("vi");
+    if (!needle) return result.items;
+    return result.items.filter((row) => [
+      row.cmd_id,
+      row.device_id,
+      row.intent,
+      row.requested_state,
+      row.raw_text,
+      row.error_code,
+      row.command_source,
+    ].some((value) => String(value ?? "").toLocaleLowerCase("vi").includes(needle)));
+  }, [result.items, search]);
 
-  function updateFilter(key, value) {
+  const currentPage = result.total === 0 ? 0 : Math.floor(offset / PAGE_SIZE) + 1;
+  const pageCount = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
+  const canGoBack = offset > 0;
+  const canGoForward = offset + result.items.length < result.total;
+
+  function changeFilter(key, value) {
     setLoading(true);
     setError("");
     setFilters((current) => ({ ...current, [key]: value }));
+    setOffset(0);
   }
 
-  function handleRefresh() {
+  function refresh() {
     setLoading(true);
     setError("");
-    setRefreshKey((value) => value + 1);
+    setReloadKey((value) => value + 1);
   }
 
   function resetFilters() {
     setLoading(true);
     setError("");
-    setFilters(initialFilters);
+    setFilters({ range: "24h", deviceId: "all", status: "all" });
+    setOffset(0);
+    setSearch("");
+  }
+
+  function changePage(nextOffset) {
+    setLoading(true);
+    setError("");
+    setOffset(nextOffset);
   }
 
   function exportCsv() {
-    if (rows.length === 0) return;
-    const header = [
-      "Timestamp",
-      "Command",
-      "Intent",
-      "Confidence",
-      "Device",
-      "Source",
-      "Status",
-      "Message",
-    ];
-    const lines = rows.map((row) =>
-      [
-        row.timestamp,
-        row.rawText,
-        row.intent,
-        row.confidence == null ? "" : `${Math.round(row.confidence * 100)}%`,
-        row.device,
-        row.source,
-        row.status,
-        row.message,
-      ]
-        .map(escapeCsv)
-        .join(","),
-    );
+    if (visibleRows.length === 0) return;
+    const header = ["created_at", "cmd_id", "device_id", "intent", "requested_state", "confidence_score", "executed_status", "command_source", "error_code"];
+    const lines = visibleRows.map((row) => header.map((key) => escapeCsv(row[key])).join(","));
     const csv = `\uFEFF${header.map(escapeCsv).join(",")}\n${lines.join("\n")}`;
-    const url = URL.createObjectURL(
-      new Blob([csv], { type: "text/csv;charset=utf-8;" }),
-    );
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `mi-chan-command-log-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.download = `mi-chan-command-log-page-${currentPage}-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
   }
 
-  const selectClass =
-    "bg-[#162040] border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-cyan-500/50";
+  const selectClass = "rounded-lg border border-white/10 bg-[#0f1629] px-3 py-2 text-xs text-slate-300 outline-none focus:border-cyan-500/50";
+
+  if (!isAdmin) {
+    return (
+      <section className="space-y-4 p-6">
+        <div>
+          <h2 className="text-base font-semibold text-white">Command Log</h2>
+          <p className="mt-1 text-xs text-slate-500">Lịch sử lệnh điều khiển được lưu bởi Backend</p>
+        </div>
+        <div className="rounded-2xl border border-amber-400/20 bg-amber-400/10 p-5">
+          <p className="text-sm font-semibold text-amber-100">Chức năng này yêu cầu quyền ADMIN</p>
+          <p className="mt-2 max-w-3xl text-xs leading-6 text-amber-100/80">
+            Backend v1.0.0 giới hạn GET /api/v1/command-logs cho ADMIN. Tài khoản HOME_USER vẫn có thể điều khiển thiết bị và đọc kết quả của command do chính mình tạo, nhưng không được truy vấn toàn bộ lịch sử. FE giữ nguyên giới hạn quyền này và không dùng dữ liệu giả để thay thế.
+          </p>
+          <p className="mt-3 text-[11px] text-amber-200/70">Vai trò hiện tại: {currentUser?.role || "Không xác định"}</p>
+        </div>
+      </section>
+    );
+  }
+
+  if (!isDeviceCommandsApiEnabled) {
+    return (
+      <section className="space-y-4 p-6">
+        <h2 className="text-base font-semibold text-white">Command Log</h2>
+        <div role="alert" className="rounded-xl border border-amber-400/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+          Command Log API chưa được bật. Đặt VITE_COMMANDS_API_ENABLED=true trong .env.local rồi khởi động lại Vite.
+        </div>
+      </section>
+    );
+  }
 
   return (
-    <div className="p-6 space-y-5">
+    <section className="space-y-5 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-white">Command Log</h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Lịch sử câu lệnh điều khiển và kết quả thực thi
-          </p>
+          <p className="mt-1 text-xs text-slate-500">Lịch sử lệnh và trạng thái thực thi lấy trực tiếp từ Backend</p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={loading}
-            className="px-3 py-2 rounded-lg text-xs font-medium bg-white/5 text-slate-300 hover:bg-white/10 disabled:opacity-40"
-          >
+          <button type="button" onClick={refresh} disabled={loading} className="rounded-lg bg-white/5 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/10 disabled:opacity-40">
             {loading ? "Đang tải…" : "↻ Tải lại"}
           </button>
-          <button
-            type="button"
-            onClick={exportCsv}
-            disabled={rows.length === 0 || loading}
-            className="px-3 py-2 rounded-lg text-xs font-semibold bg-cyan-500 text-[#0f1629] hover:bg-cyan-400 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            ↓ Export CSV
+          <button type="button" onClick={exportCsv} disabled={visibleRows.length === 0 || loading} className="rounded-lg bg-cyan-500 px-3 py-2 text-xs font-semibold text-[#0f1629] hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-40">
+            ↓ Export trang này CSV
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[
-          { label: "Tổng bản ghi", value: summary.total, color: "text-white" },
-          {
-            label: "Thành công",
-            value: summary.success,
-            color: "text-green-400",
-          },
-          { label: "Thất bại", value: summary.failed, color: "text-red-400" },
-          {
-            label: "Từ giọng nói",
-            value: summary.voice,
-            color: "text-cyan-400",
-          },
-        ].map((item) => (
-          <div
-            key={item.label}
-            className="rounded-xl bg-[#162040] border border-white/5 p-4"
-          >
-            <p className="text-[10px] uppercase tracking-wider text-slate-500">
-              {item.label}
-            </p>
-            <p className={`mono text-xl font-bold mt-1 ${item.color}`}>
-              {item.value}
-            </p>
-          </div>
-        ))}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-white/5 bg-[#162040] p-4">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500">Tổng bản ghi theo bộ lọc</p>
+          <p className="mono mt-1 text-xl font-bold text-white">{result.total}</p>
+        </div>
+        <div className="rounded-xl border border-white/5 bg-[#162040] p-4">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500">Bản ghi trang hiện tại</p>
+          <p className="mono mt-1 text-xl font-bold text-cyan-300">{result.items.length}</p>
+        </div>
+        <div className="rounded-xl border border-white/5 bg-[#162040] p-4">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500">Trang</p>
+          <p className="mono mt-1 text-xl font-bold text-white">{currentPage} / {pageCount}</p>
+        </div>
       </div>
 
-      <div className="rounded-2xl bg-[#162040] border border-white/5 p-4 space-y-3">
-        <input
-          type="search"
-          value={filters.search}
-          onChange={(event) => updateFilter("search", event.target.value)}
-          placeholder="Tìm câu lệnh, intent, thiết bị…"
-          className="w-full bg-[#0f1629] border border-white/10 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-500/50"
-        />
+      <div className="space-y-3 rounded-2xl border border-white/5 bg-[#162040] p-4">
         <div className="flex flex-wrap gap-2">
-          <select
-            aria-label="Khoảng thời gian"
-            value={filters.range}
-            onChange={(event) => updateFilter("range", event.target.value)}
-            className={selectClass}
-          >
-            <option value="all">Thời gian: Tất cả</option>
-            <option value="today">24 giờ gần đây</option>
+          <select aria-label="Khoảng thời gian" value={filters.range} onChange={(event) => changeFilter("range", event.target.value)} className={selectClass}>
+            <option value="24h">24 giờ gần đây</option>
             <option value="7d">7 ngày gần đây</option>
-            <option value="30d">30 ngày gần đây</option>
           </select>
-          <select
-            aria-label="Nguồn lệnh"
-            value={filters.source}
-            onChange={(event) => updateFilter("source", event.target.value)}
-            className={selectClass}
-          >
-            <option value="all">Nguồn: Tất cả</option>
-            <option value="voice">Voice</option>
-            <option value="manual">Manual</option>
-            <option value="alert">Alert</option>
-            <option value="auto">Auto</option>
+          <select aria-label="Thiết bị" value={filters.deviceId} onChange={(event) => changeFilter("deviceId", event.target.value)} className={selectClass}>
+            <option value="all">Tất cả thiết bị</option>
+            <option value="fan-01">Mini Fan (fan-01)</option>
+            <option value="servo-01">Smart Door / Servo (servo-01)</option>
+            <option value="led-01">Warning LED (led-01)</option>
           </select>
-          <select
-            aria-label="Ý định"
-            value={filters.intent}
-            onChange={(event) => updateFilter("intent", event.target.value)}
-            className={selectClass}
-          >
-            <option value="all">Intent: Tất cả</option>
-            {intentOptions.map((intent) => (
-              <option key={intent} value={intent}>
-                {intent}
-              </option>
-            ))}
+          <select aria-label="Trạng thái" value={filters.status} onChange={(event) => changeFilter("status", event.target.value)} className={selectClass}>
+            <option value="all">Tất cả trạng thái</option>
+            <option value="PENDING">Đang xử lý</option>
+            <option value="SUCCEEDED">Thành công</option>
+            <option value="FAILED">Thất bại</option>
+            <option value="REJECTED">Bị từ chối</option>
+            <option value="UNKNOWN">Chưa xác định</option>
           </select>
-          <select
-            aria-label="Thiết bị"
-            value={filters.device}
-            onChange={(event) => updateFilter("device", event.target.value)}
-            className={selectClass}
-          >
-            <option value="all">Thiết bị: Tất cả</option>
-            <option value="fan">Mini Fan</option>
-            <option value="door">Smart Door</option>
-            <option value="warning_led">Warning LED</option>
-            <option value="environment">Môi trường</option>
-          </select>
-          <select
-            aria-label="Trạng thái"
-            value={filters.status}
-            onChange={(event) => updateFilter("status", event.target.value)}
-            className={selectClass}
-          >
-            <option value="all">Trạng thái: Tất cả</option>
-            <option value="success">Thành công</option>
-            <option value="failed">Thất bại</option>
-            <option value="unknown">Không xác định</option>
-            <option value="pending">Đang xử lý</option>
-          </select>
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="px-3 py-2 rounded-lg text-xs text-slate-400 hover:text-white hover:bg-white/5"
-          >
+          <button type="button" onClick={resetFilters} className="rounded-lg px-3 py-2 text-xs text-slate-400 hover:bg-white/5 hover:text-white">
             Xóa bộ lọc
           </button>
         </div>
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm trong trang hiện tại: command ID, intent, thiết bị…" className="w-full rounded-lg border border-white/10 bg-[#0f1629] px-3 py-2.5 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-cyan-500/50" />
+        <p className="text-[10px] text-slate-500">Backend hỗ trợ lọc theo khoảng thời gian, device_id và executed_status. Tìm kiếm văn bản được áp dụng trên trang đã tải, không giả lập bộ lọc toàn bộ lịch sử.</p>
       </div>
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 flex items-center justify-between gap-3"
-        >
-          <p className="text-sm text-red-300">{error}</p>
-          <button
-            type="button"
-            onClick={handleRefresh}
-            className="text-xs text-red-200 underline"
-          >
-            Thử lại
-          </button>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3">
+          <p className="text-sm text-red-200">{error}</p>
+          <button type="button" onClick={refresh} className="text-xs text-red-200 underline">Thử lại</button>
         </div>
       )}
 
-      <div className="rounded-2xl bg-[#162040] border border-white/5 overflow-hidden">
+      <div className="overflow-hidden rounded-2xl border border-white/5 bg-[#162040]">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-sm">
+          <table className="w-full min-w-[1040px] text-sm">
             <thead>
               <tr className="border-b border-white/5 text-left">
-                {[
-                  "Thời gian",
-                  "Câu lệnh",
-                  "Intent",
-                  "Conf.",
-                  "Thiết bị",
-                  "Nguồn",
-                  "Trạng thái",
-                ].map((heading) => (
-                  <th
-                    key={heading}
-                    className="px-4 py-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider"
-                  >
-                    {heading}
-                  </th>
+                {["Thời gian tạo", "Câu lệnh", "Intent", "Conf.", "Thiết bị", "Nguồn", "Trạng thái", "Mã lỗi"].map((heading) => (
+                  <th key={heading} className="px-4 py-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{heading}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-12 text-center text-sm text-slate-400"
-                  >
-                    Đang tải lịch sử câu lệnh…
-                  </td>
-                </tr>
-              ) : rows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-12 text-center text-sm text-slate-400"
-                  >
-                    Không tìm thấy bản ghi phù hợp với bộ lọc.
-                  </td>
-                </tr>
-              ) : (
-                rows.map((row) => {
-                  const meta = statusMeta[row.status] || statusMeta.pending;
-                  return (
-                    <tr
-                      key={row.id}
-                      className="border-b border-white/5 last:border-0 hover:bg-white/[0.03] transition"
-                    >
-                      <td className="px-4 py-3 mono text-[10px] text-slate-500 whitespace-nowrap">
-                        {formatTimestamp(row.timestamp)}
-                      </td>
-                      <td
-                        className="px-4 py-3 text-slate-300 max-w-[220px] truncate italic text-xs"
-                        title={row.rawText}
-                      >
-                        “{row.rawText}”
-                      </td>
-                      <td className="px-4 py-3 mono text-cyan-400 text-[11px] font-medium whitespace-nowrap">
-                        {row.intent}
-                      </td>
-                      <td className="px-4 py-3 mono text-[11px] text-slate-400">
-                        {row.confidence == null
-                          ? "—"
-                          : `${Math.round(row.confidence * 100)}%`}
-                      </td>
-                      <td className="px-4 py-3 text-slate-300 text-xs">
-                        {row.device}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${row.source.toLowerCase() === "voice" ? "bg-cyan-500/20 text-cyan-400" : row.source.toLowerCase() === "alert" ? "bg-yellow-500/20 text-yellow-300" : "bg-slate-700 text-slate-300"}`}
-                        >
-                          {row.source}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${meta.classes}`}
-                        >
-                          {meta.label}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-400">Đang tải lịch sử câu lệnh…</td></tr>
+              ) : visibleRows.length === 0 ? (
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-400">{result.items.length === 0 ? "Không có bản ghi trong khoảng thời gian/bộ lọc đã chọn." : "Không tìm thấy bản ghi trên trang hiện tại."}</td></tr>
+              ) : visibleRows.map((row) => {
+                const meta = STATUS_META[row.executed_status] || STATUS_META.UNKNOWN;
+                return (
+                  <tr key={row.cmd_id} className="border-b border-white/5 last:border-0 hover:bg-white/[0.03]">
+                    <td className="whitespace-nowrap px-4 py-3 text-[10px] text-slate-400">{formatTimestamp(row.created_at)}</td>
+                    <td className="max-w-[240px] px-4 py-3 text-xs text-slate-200" title={row.cmd_id}>
+                      <div className="truncate">{humanCommand(row)}</div>
+                      <div className="mt-1 truncate font-mono text-[9px] text-slate-600">{row.cmd_id}</div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-[10px] text-cyan-300">{row.intent}</td>
+                    <td className="px-4 py-3 font-mono text-[10px] text-slate-400">{row.confidence_score == null ? "—" : `${Math.round(Number(row.confidence_score) * 100)}%`}</td>
+                    <td className="px-4 py-3 text-xs text-slate-300">{DEVICE_LABELS[row.device_id] || row.device_id}</td>
+                    <td className="px-4 py-3 text-xs text-slate-400">{sourceLabel(row.command_source)}</td>
+                    <td className="px-4 py-3"><span className={`whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-semibold ${meta.classes}`}>{meta.label}</span></td>
+                    <td className="px-4 py-3 font-mono text-[10px] text-amber-200">{row.error_code || "—"}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-        <div className="px-4 py-3 border-t border-white/5 text-[10px] text-slate-500">
-          {loading ? "Đang đồng bộ dữ liệu…" : `${rows.length} bản ghi phù hợp`}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/5 px-4 py-3">
+          <p className="text-[10px] text-slate-500">{loading ? "Đang đồng bộ…" : `Hiển thị ${result.items.length ? offset + 1 : 0}–${offset + result.items.length} / ${result.total} bản ghi · Backend sắp xếp mới nhất trước`}</p>
+          <div className="flex items-center gap-2">
+            <button type="button" disabled={!canGoBack || loading} onClick={() => changePage(Math.max(0, offset - PAGE_SIZE))} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-30">← Trước</button>
+            <button type="button" disabled={!canGoForward || loading} onClick={() => changePage(offset + PAGE_SIZE)} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-30">Sau →</button>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

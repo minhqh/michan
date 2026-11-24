@@ -2,7 +2,7 @@
 
 Ứng dụng Web Dashboard cho dự án **Trợ lý ảo Mi-chan – Nhà thông minh**, cung cấp giao diện giám sát môi trường, điều khiển thiết bị, tương tác bằng giọng nói tiếng Việt và quản lý lịch sử/cảnh báo/cấu hình hệ thống.
 
-> **Trạng thái hiện tại:** Frontend đã được tổ chức theo mô hình `pages → services → apiClient`. Mặc định ứng dụng sử dụng **Mock API** để phát triển và kiểm thử độc lập. Các endpoint HTTP trong mã nguồn là API contract đề xuất, cần được thống nhất với nhóm Backend trước khi tích hợp thật.
+> **Trạng thái hiện tại:** Frontend đã được tổ chức theo mô hình `pages → services → apiClient`. Mặc định ứng dụng sử dụng **Mock API** để phát triển và kiểm thử độc lập. Nhóm Auth đã được nối theo shared OpenAPI baseline của Backend; các API chức năng còn lại chỉ được bật sau khi Backend phát hành contract tích hợp cuối và FE cập nhật adapters tương ứng. Xem [INTEGRATION-STATUS.md](./INTEGRATION-STATUS.md).
 
 ---
 
@@ -339,9 +339,17 @@ Sau khi chạy ứng dụng, nên kiểm tra các luồng liên trang sau:
 
 - Tuân thủ quy tắc commit, branch, Pull Request và review được quy định trong `CONTRIBUTE.md` ở repository gốc.
 - Không commit `node_modules/`, `dist/`, file `.env` hoặc thông tin bí mật.
-- Khi bổ sung API, cập nhật `endpoints.js` và service tương ứng; tránh gọi `fetch()` trực tiếp rải rác trong các page.
+- Khi bổ sung API, cập nhật endpoint và adapter/service tương ứng; tránh gọi `fetch()` trực tiếp rải rác trong các page.
+- Chỉ đặt `VITE_API_INTEGRATION_READY=true` sau khi Backend promote contract cuối và FE hoàn tất mapping; nếu chưa, API client chủ động chặn request chức năng thay vì gọi endpoint draft.
+- Token phiên Backend chỉ lưu trong bộ nhớ trang; không chuyển token sang localStorage/sessionStorage nếu không thay đổi chính sách Auth với Backend.
 - Khi thay đổi response/payload, thống nhất với nhóm Backend và cập nhật contract/tài liệu.
 - Giữ dữ liệu Mock tách biệt khỏi UI để có thể chuyển sang HTTP Backend mà không phải viết lại các page.
+
+## 13. Tích hợp Backend và triển khai Vercel
+
+- [INTEGRATION-STATUS.md](./INTEGRATION-STATUS.md): trạng thái phần đã chuẩn bị, biến môi trường, checklist API contract và hướng dẫn cấu hình Vercel.
+- `vercel.json` cung cấp SPA fallback để các URL nội bộ của React vẫn hoạt động khi refresh.
+- Dùng Node.js `>=22.12` (xem `.nvmrc` và `package.json`).
 
 ---
 

@@ -1,8 +1,7 @@
 import { API_ENDPOINTS } from '../api/endpoints'
 import { apiClient } from '../api/client'
 
-// Proposed alert API contract. Confirm response fields and acknowledgement
-// behavior with the Backend team before disabling Mock API.
+// This feature remains Mock-only until the Alerts integration phase.
 export const alertService = {
   getAll({ status = 'all' } = {}) {
     const query = new URLSearchParams({ status }).toString()

@@ -1,14 +1,16 @@
 # Hoàn thiện phía backend và bàn giao tích hợp FE
 
-Ngày đối chiếu: 2026-11-23. Checkout kiểm tra: `main`, `b0879a72b815d4c404f6c8377c424637ddefef57`; không chuyển branch/reset. Các bổ sung thuộc contract/test/tài liệu backend và metadata OpenAPI của DecisionInput, không đổi nghiệp vụ API. Frontend vẫn mock; chưa triển khai hoặc nghiệm thu FE thật. Không có review/chấp thuận FE/HW/AI được suy ra từ kết quả backend.
+Cập nhật 2026-11-24: [Chart API, logs giảm dần, Gateway LED và kiểm chứng](FRONTEND_FEEDBACK_IMPLEMENTATION.md). Các kết quả ngày 23/11 bên dưới giữ nguyên như lịch sử.
+
+Ngày đối chiếu nền: 2026-11-23. Checkout kiểm tra: `main`, `b0879a72b815d4c404f6c8377c424637ddefef57`; không chuyển branch/reset. Các bổ sung thuộc contract/test/tài liệu backend và metadata OpenAPI của DecisionInput, không đổi nghiệp vụ API. Frontend vẫn mock; chưa triển khai hoặc nghiệm thu FE thật. Không có review/chấp thuận FE/HW/AI được suy ra từ kết quả backend.
 
 ## Tài liệu và contract hiện hành
 
-1. [Frontend API guide](../src/backend/contracts/frontend-api-guide.md): danh mục **19 HTTP operations**, auth, errors, async command, settings, quality/pagination, **WebSocket `/api/v1/events`** và cấu hình CORS/URL.
-2. [OpenAPI chính thức 1.0.0](../src/backend/contracts/openapi.json): **PUBLISHED, 19 operations**, schema request/response/required/nullable/enums, roles và named examples dùng cho toàn bộ HTTP tích hợp. [Delta từ baseline](../src/backend/contracts/frontend-api-guide.md#thay-đổi-từ-baseline).
+1. [Frontend API guide](../src/backend/contracts/frontend-api-guide.md): danh mục **20 HTTP operations**, auth, errors, async command, settings, quality/pagination, **WebSocket `/api/v1/events`** và cấu hình CORS/URL.
+2. [OpenAPI chính thức 1.1.0](../src/backend/contracts/openapi.json): **PUBLISHED, 20 operations**, schema request/response/required/nullable/enums, roles và named examples dùng cho toàn bộ HTTP tích hợp. [Delta từ baseline](../src/backend/contracts/frontend-api-guide.md#thay-đổi-từ-baseline).
 3. Trang này: đối chiếu FE/mock, cách chạy local và đầu việc của người phụ trách FE.
 
-Người dùng đã cho phép **promote HTTP contract trong repository ngày 2026-11-23**, thay yêu cầu cũ giữ baseline 12 operations. `openapi.json` là nguồn chính thức duy nhất; candidate core giữ lịch sử với `SUPERSEDED`. Candidate commands 15 operations và các bản trong `specs/` là tài liệu theo giai đoạn. Server `/openapi.json` có version 1.0.0 để kiểm tra drift; artifact chính thức giữ descriptions/examples và metadata. `openapi: 3.1.0` là chuẩn schema, không đổi `/api/v1`. Review FE/HW/AI và nghiệm thu bên ngoài vẫn pending; contract Gateway/AI không được promote. Recommender đã có scheduler, history push, lịch tương lai và group confirmation: [source](../src/backend/michan_backend/recommender/service.py), [tích hợp AI](BACKEND_AI_INTEGRATION.md).
+Người dùng đã cho phép **promote HTTP contract trong repository ngày 2026-11-23**, thay yêu cầu cũ giữ baseline 12 operations. `openapi.json` là nguồn chính thức duy nhất; candidate core giữ lịch sử với `SUPERSEDED`. Candidate commands 15 operations và các bản trong `specs/` là tài liệu theo giai đoạn. Server `/openapi.json` có version 1.1.0 để kiểm tra drift; artifact chính thức giữ descriptions/examples và metadata. `openapi: 3.1.0` là chuẩn schema, không đổi `/api/v1`. Review FE/HW/AI và nghiệm thu bên ngoài vẫn pending; contract Gateway/AI không được promote. Recommender đã có scheduler, history push, lịch tương lai và group confirmation: [source](../src/backend/michan_backend/recommender/service.py), [tích hợp AI](BACKEND_AI_INTEGRATION.md).
 
 ## Bảng ánh xạ FE hiện tại → backend
 
@@ -19,12 +21,12 @@ Người dùng đã cho phép **promote HTTP contract trong repository ngày 202
 | `api/client.js`, endpoints `/api/...`; `VITE_API_BASE_URL` fallback localhost:3000; mock bật trừ khi env là `false` | Origin local :8000; tất cả API `/api/v1/...`; thành công DTO, lỗi Problem | Đổi endpoint constants; thêm Bearer/HTTP PATCH; giữ status, media type, code, request_id, Retry-After và body của lỗi; 204 không body. Không coi chỉ đổi env là tích hợp xong. | Không thêm route alias/wrapper vào backend. |
 | App hiện không có login/session/role guards | POST auth/login `{username,password}`; GET auth/me; POST auth/logout → 204 | UI login/logout; token memory-only, expires_at 1h; reload login lại; 401 hết phiên, 403 thiếu quyền; role guards cho settings write/command logs/users. | Chưa có signup/reset/đổi password công khai; user do Admin cấp. |
 | Dashboard `sensorService.getCurrent()` → `/api/sensors/current` và flat temperature/humidity/light/updatedAt/sensorStatus | GET `/api/v1/sensors/latest` → `{evaluated_at,max_sensor_age_seconds,items:[{sensor_id,type,quantities,...}]}`; GET gateways → connection | Map quantity theo catalog; hiển thị quality/error/freshness riêng, không gộp vào `sensorStatus`. Timestamp nguồn của từng đại lượng; ngưỡng đọc settings. | LDR `raw`, không gắn nhãn lux; không tự lấy 0 cho missing. |
-| Dashboard `sensorService.getHistory('today')` | GET `/api/v1/sensor-logs?from=...&to=...&page_size=...` → `{query,items,next_continuation}` | Tính Today theo ngày địa phương rồi UTC; flatten thành chart ở FE, giữ gap/quality; đọc đủ page cần thiết. | Không có `range`/biểu đồ tổng hợp server. `sensorService.getHistory` hiện còn không truyền range vào mockMethod; chuyển sang real query rõ ràng. |
+| Dashboard/Sensor History chart | GET `/api/v1/sensor-history/chart?from=...&to=...&sensor_id=...&point_count=11` → `{query,series}` | Tính Today theo Asia/Ho_Chi_Minh rồi UTC; dùng đúng series quantity/unit/gap. Gọi DHT11/LDR độc lập, refresh 30 giây. | Không dùng REED cho chart; raw light, không đổi lux. |
 | Dashboard/Devices `deviceService.getAll()`; ID `fan/door/warning_led` | GET `/api/v1/devices` → `{items:[{device_id,type,confirmed_state,last_updated,last_updated_source,manual_override_until,led_alert,...}]}` | Dùng ID catalog, example `fan-01/servo-01/led-01`; lookup gateway_id vào GET gateways. Không mặc định `online=true` khi thiếu field. | Không có health từng actuator; connection là của Gateway. |
 | `deviceService.getById(id)` → `/api/devices/{id}` (service có, các page đang đọc collection) | GET devices rồi chọn device_id | Bỏ call detail không tồn tại hoặc implement lookup/cache tại FE. | Không thêm GET device detail chỉ để giữ service mock. |
 | Devices `sendCommand(id,action,'manual')`, POST `/api/devices/{id}/command`, cập nhật status ngay khi success | POST `/api/v1/commands` `{client_request_id,device_id,requested_state}` → 202/200 Command hoặc 409 CommandProblem | Map turn_on/off/open/close → ON/OFF/OPEN/CLOSED theo type; bỏ source; giữ UUID qua retry; hiển thị pending/unknown; GET `/commands/{cmd_id}` và đọc devices khi có kết quả. | Không optimistic update thành confirmed_state, không lấy `new Date()` làm bằng chứng thiết bị đã đổi. |
 | Voice `voiceService.processCommand(text)` → `/api/voice-command` `{text}`; UI đọc executed/message/intent/deviceId | POST `/api/v1/voice-commands` `{client_request_id,text}` → `{kind:"COMMAND",command}` hoặc `{kind:"ENV_STATUS",environment}` | Phân nhánh kind, status và content-type (409 có cả COMMAND lẫn Problem); giữ request identity; theo dõi command. Đổi LED intents thành LIGHT. | Mic/Web Speech, ngôn ngữ, TTS và câu đọc là FE. Không upload audio, không đọc “đã chạy” khi mới 202. |
-| History `historyService.getSensorHistory/getSensorLogs(range)` gọi hai endpoint và mong hai array khác nhau | Một GET `/api/v1/sensor-logs` cho cả table/chart, có sensor_id/gateway_id/from/to/page_size và cursor | Chia sẻ một tập event thay vì request trùng; map measured_at/quantities/quality_summary/is_replay; cursor tiếp theo chỉ có continuation; đổi filter thì reset cursor. | CSV/export, chart aggregation thuộc FE; rõ “dữ liệu đã tải” hoặc đọc hết page trước export. |
+| History chart và bảng logs | Chart API riêng; GET `/api/v1/sensor-logs` giữ event thô, thêm order=desc; mặc định asc | Bảng logs giữ lượt cursor/fence, trang sau chỉ continuation; query mới để thấy dữ liệu mới. | CSV/export vẫn thuộc FE; không tải lại mọi trang mỗi 30 giây. |
 | CommandHistory `getAll({range,source,intent,device,status,search})` → `/api/commands/history` | ADMIN GET `/api/v1/command-logs` với from/to/device_id/status/limit/offset → `{items,total,limit,offset}` | Đổi device→device_id, range→cặp thời gian ≤7 ngày; bỏ query source/intent/search; map cmd_id,created_at,raw_text,confidence_score,command_source,executed_status,error_code. Giữ REJECTED riêng; SUCCEEDED không phải chuỗi `success`. | Search/source/intent chỉ lọc tập đã tải; 30 ngày/all time cần thiết kế UI cửa sổ, không giả API hỗ trợ. ENV_STATUS và nhận diện bị từ chối không phải device command logs. HOME_USER không có lịch sử command toàn nhà. |
 | Alerts `getAll({status:'all'/'active'/'acknowledged'})`; badge App dùng data.length | GET `/api/v1/alerts?status=ACTIVE` hoặc RESOLVED → `{items,total,limit,offset,alarm_output}` | Enum uppercase; badge active dùng total; map id→alert_id, kind/source_id/timestamps/version; tên/severity/description do FE hiển thị. Nếu tab all, paginate hai status riêng. | Không có server message/title/severity/acknowledged. |
 | Alerts `acknowledge(alert.id)` | Không có API tương ứng | Bỏ thao tác acknowledge backend và trạng thái acknowledged; dùng ACTIVE/RESOLVED. | Nếu cần “đã đọc” local sau này phải phân biệt khỏi resolved; không thuộc triển khai BE này. |
@@ -56,7 +58,7 @@ Tạo **thư mục mới duy nhất** ngoài DB dev đang dùng. Không copy/s�
 $demoRoot = Join-Path ([IO.Path]::GetTempPath()) ('michan-fe-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $demoRoot | Out-Null
 $env:DATABASE_URL = 'sqlite+pysqlite:///' + ((Join-Path $demoRoot 'backend.db') -replace '\\','/')
-$env:GATEWAY_ID = 'test-gateway'
+$env:GATEWAY_ID = 'gateway-01'
 $env:CORS_ORIGINS = '["http://localhost:5173","http://127.0.0.1:5173"]'
 $env:SESSION_TTL_SECONDS = '3600'
 $env:WEB_CONCURRENCY = '1'
@@ -67,16 +69,9 @@ $env:RECOMMEND_URL = ''
 $env:AI_CREDENTIAL = ''
 $env:BOOTSTRAP_ADMIN_USERNAME = 'Demo Admin'
 Remove-Item Env:BOOTSTRAP_ADMIN_PASSWORD -ErrorAction SilentlyContinue
-# Key local ngẫu nhiên mới, không log/commit; cấp riêng cùng giá trị cho peer.
+# Key local ngẫu nhiên mới, không log/commit; cấp riêng cùng giá trị cho Gateway Simulator chính.
 $env:GATEWAY_CREDENTIAL = & $python -c 'import secrets; print(secrets.token_urlsafe(32))'
-$catalog = Join-Path $demoRoot 'catalog.json'
-# Reuse fixture catalog hiện có, thay gateway_id thành test-gateway trong bản tạm.
-@'
-import json, sys
-from pathlib import Path
-from tests.dashboard_support import manifest
-Path(sys.argv[1]).write_text(json.dumps(manifest()), encoding="utf-8")
-'@ | & $python - $catalog
+$catalog = Join-Path $backend 'contracts/examples/dashboard-provisioning.mock.json'
 Set-Location $demoRoot
 & $python -m alembic -c (Join-Path $backend 'alembic.ini') upgrade head
 & $python -m alembic -c (Join-Path $backend 'alembic.ini') current
@@ -91,80 +86,11 @@ Mở `http://127.0.0.1:8000/docs`, login tài khoản vừa bootstrap, Authorize
 
 NLP_URL trống cho phép exact fallback tiếng Việt: “bật quạt”, “tắt quạt”, “bật đèn”, “tắt đèn”, “mở cửa”, “đóng cửa”, “xem môi trường”. RECOMMEND_URL trống **không phát sinh suggestion AI tự nhiên**. Khi cần AI thật, chạy service riêng theo [AI integration](BACKEND_AI_INTEGRATION.md) và cấu hình URL/credential trước startup; không cần sửa core-ai hoặc gọi AI từ FE.
 
-## Peer Gateway mô phỏng cho màn hình local
+## Gateway Simulator chính cho màn hình local
 
-Peer có sẵn và được regression dùng là [tests/fakes/command_peer.py](../src/backend/tests/fakes/command_peer.py), protocol v3. Các `tools.core_demo`, `test_core_demo.py` trong tài liệu lịch sử không phải entry point được bàn giao: chúng không nằm đầy đủ trong checkout tracked hiện hành. Không khôi phục tools/offline v4 để chạy demo.
+Dùng [quy trình backend + Gateway chính](FRONTEND_FEEDBACK_IMPLEMENTATION.md#khởi-động-thông-thường-bằng-gateway-simulator-chính): `python -m gateway.runner --simulate`, URL `ws://127.0.0.1:8000/ws/v1/gateway`, ID `gateway-01`, cùng credential với backend, ledger riêng bền qua restart. Trong môi trường demo mới ở trên, đặt `MICHAN_GATEWAY_DB` vào chính thư mục demo đó; lần chạy sau dùng lại cặp backend.db/ledger.db. Gateway không tự đọc `.env` backend. Không dùng diagnostic hoặc CommandPeer tổng hợp làm giải pháp chạy thông thường. Bản sửa thử nghiệm HW-04 đã được hoàn tác; LED sau resync còn trả 409 và đang [chờ nhóm HW xử lý](HARDWARE_FRONTEND_FEEDBACK_HANDOFF.md). Backend vẫn kiểm ledger/sync/revision/clock/priority.
 
-Có thể chạy snippet sau ở **terminal thứ hai**, tại `src/backend`, dùng **cùng GATEWAY_CREDENTIAL** của server demo được truyền riêng qua môi trường. Không ghi key vào snippet/file/log. Peer này chỉ kết nối loopback `test-gateway` và catalog fixture trên; dừng Ctrl+C. Đừng gắn vào Gateway/DB đang vận hành.
-
-```powershell
-@'
-import json, os, time
-from datetime import UTC, datetime
-from decimal import Decimal
-from types import SimpleNamespace
-from uuid import uuid4
-from websockets.sync.client import connect
-from tests.fakes.command_peer import CommandPeer
-
-def connection(**options):
-    return connect("ws://127.0.0.1:8000/ws/v1/gateway",
-        additional_headers={"Authorization": "Bearer " + os.environ["GATEWAY_CREDENTIAL"]},
-        compression=None, ping_interval=None, proxy=None, **options)
-
-class LocalPeer(CommandPeer):
-    def handle(self, frame):
-        if frame["type"] == "settings.snapshot":
-            self.send({"type": "settings.applied", "gateway_id": "test-gateway",
-                       "config_version": frame["config_version"]})
-        else:
-            super().handle(frame)
-
-peer = LocalPeer(SimpleNamespace(connect=connection), version=3)
-next_sample, report_sequence = 0, 1
-try:
-    while True:
-        if time.monotonic() >= next_sample:
-            now = datetime.now(UTC).isoformat()
-            for sensor, values in (("dht-01", {"temperature": 26, "humidity": 60}),
-                                   ("ldr-01", {"light": 400}), ("reed-01", {"door_open": 0})):
-                peer.send({"type": "telemetry.event", "gateway_id": "test-gateway",
-                    "sensor_id": sensor, "event_id": str(uuid4()), "measured_at": now,
-                    "is_replay": False, "measurements": values})
-            # Refresh the explicitly synthetic INACTIVE LED observation.
-            report_sequence += 1
-            peer.send({"type": "led.alert.state", "gateway_id": "test-gateway",
-                "device_id": "led-01", "ledger_id": peer.ledger,
-                "sync_id": peer.syncs["led-01"]["sync_id"], "report_sequence": report_sequence,
-                "source_revision": peer.revisions["led-01"], "state": "INACTIVE", "reasons": [],
-                "observed_at": now, "clock_status": "TRUSTED"})
-            next_sample = time.monotonic() + 4
-        try:
-            frame = json.loads(peer.socket.recv(timeout=1), parse_float=Decimal)
-        except TimeoutError:
-            continue
-        peer.validate(frame)
-        if frame["type"] == "command.execute":
-            peer.evidence(frame)  # Synthetic APPLIED evidence, no physical device.
-        elif frame["type"] not in {"command.receipt", "telemetry.result"}:
-            peer.handle(frame)
-finally:
-    peer.close()
-'@ | .\.venv\Scripts\python.exe -B -
-```
-
-Peer phát sample mỗi 4s, xác nhận settings, nhận command và gửi evidence giả; `/devices` chỉ có trạng thái xác nhận sau command tương ứng. Alarm receipt `UNSUPPORTED`, LED INACTIVE là observation tổng hợp cố định; snippet **không mô phỏng arbiter an toàn/alarm thật**. Peer không có durable execution ledger; dừng/restart khi còn PENDING có thể dẫn UNKNOWN. Không dùng nó để chứng minh recovery/cắt điện/độ bền hay nghiệm thu quạt/cửa/âm thanh thật. Không giả source OFFLINE_RULE.
-
-Đối với bộ dữ liệu phong phú, dùng **fixture/test hiện có** dưới đây (test tự tạo DB tạm riêng, không seed DB demo/DB thật):
-
-| Ca cần đối chiếu | Fixture/test tái lập | Giới hạn |
-| --- | --- | --- |
-| Command pending → success/failure, retry identity, unknown | test_command_nominal, test_command_idempotency, test_command_recovery | Peer evidence là tổng hợp; UNKNOWN cần đọc kết quả, không resend. |
-| Sensor lỗi/thiếu/cũ/replay và cursor | test_dashboard_latest_api, test_dashboard_measurement_errors, test_dashboard_history_api | Không suy missing thành 0, dùng test clock/fixture. |
-| TEMP_RULE Suggest, decline, expire | test_core_flows, test_core_transport | Rule cần FAN OFF đã xác nhận, không active/manual lock, mẫu nhiệt độ **>** threshold còn mới. Provision đơn thuần chưa đủ; manual fan OFF tạo khóa 30 phút nên không lập tức sinh suggestion. |
-| Group recommendation, kết quả từng command | test_recommender_transport và test_core_candidate | Dùng `tests/recommender_support.py` qua seam test, không mở endpoint injection cho FE. |
-| SECURITY ACTIVE→RESOLVED / SENSOR_FAULT | test_core_flows | Mẫu reed mới khi away_mode=true; giá trị lỗi mới tạo fault, mẫu hợp lệ sau giải quyết. Tắt notification FE không tác động. |
-| Auth WS, invalidation, owner/Admin, logout | test_core_security, test_core_flows | Test client/loopback, không phải browser FE thật. |
+Login tại origin backend đúng với cấu hình Simulator. Chờ heartbeat ONLINE, settings/control receipt và overlay LED INACTIVE hiện hành. Thử quạt ON/OFF, LED ON/OFF, cửa OPEN/CLOSED; theo dõi command cho tới trạng thái cuối và đọc lại devices. Sau reconnect không tự phát lại request REJECTED: UUID cũ tiếp tục trả rejection cũ; hành động mới phải do người dùng quyết định. Giữ UNKNOWN nếu chưa có evidence giải quyết.
 
 ## Verification lịch sử trước promotion HTTP
 
@@ -258,6 +184,6 @@ Các warning còn lại là deprecation có sẵn của Starlette TestClient/htt
 - [ ] Alerts ACTIVE/RESOLVED, badge total; bỏ acknowledge; tách suggestions decision, nullable group fields, commands[] và kết quả từng command theo quyền.
 - [ ] Thực hiện filter/timezone/cursor/offset đúng từng endpoint; loại query mock không hỗ trợ; nêu phạm vi dữ liệu cho search/chart/CSV.
 - [ ] WS Origin/auth frame/ping-pong/reconnect/resync + invalidation dirty-during-fetch; không token URL.
-- [ ] Chạy acceptance ở browser với backend local: happy path, mất response, 401/403/409/422/429, hết hạn suggestion, sensor lỗi/cũ, WS reconnect. Ghi contract version 1.0.0 và evidence; sau đó mới quyết định nghiệm thu tích hợp. HTTP contract đã được công bố, không chờ browser acceptance để đổi lại nhãn draft.
+- [ ] Chạy acceptance ở browser với backend local: happy path, mất response, 401/403/409/422/429, hết hạn suggestion, sensor lỗi/cũ, WS reconnect. Ghi contract version 1.1.0 và evidence; sau đó mới quyết định nghiệm thu tích hợp. HTTP contract đã được công bố, không chờ browser acceptance để đổi lại nhãn draft.
 
 Điểm còn mở: review FE/HW/AI và nghiệm thu tích hợp bên ngoài; UI cho ownership không được đọc command tự động/người khác; cách trình bày all-status/search/window dài ngoài API; nghiệm thu thật phần cứng/âm thanh và browser speech/TTS; cấu hình HTTPS/CORS/domain triển khai. Offline execution, OFFLINE_RULE ingress, Gateway v4 và migration 0006 **ngoài phạm vi**, không là việc phải khôi phục để hoàn tất FE handoff local. Chưa commit/push/PR/merge/deploy.

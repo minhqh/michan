@@ -1,22 +1,22 @@
 # Hướng dẫn API backend cho frontend
 
-Gói **hoàn thiện phía backend và bàn giao tích hợp FE**, đối chiếu source tại `main` / `b0879a72b815d4c404f6c8377c424637ddefef57` ngày 2026-11-23 và các bổ sung contract trong working tree. Chưa triển khai hay kiểm thử frontend thật.
+Cập nhật 2026-11-24: Chart API và Sensor Logs giảm dần. Bản sửa thử nghiệm Gateway LED resync đã hoàn tác; HW-04 đang [chờ nhóm HW xử lý](../../../docs/HARDWARE_FRONTEND_FEEDBACK_HANDOFF.md). [Bàn giao triển khai, chạy tích hợp và kiểm chứng](../../../docs/FRONTEND_FEEDBACK_IMPLEMENTATION.md) phân biệt kết quả trước/sau hoàn tác. Không sửa UI hoặc kiểm thử browser Frontend trong nhiệm vụ này.
 
 ## Bộ contract dùng để tích hợp
 
-- **HTTP:** [openapi.json](openapi.json), **19 operations**, `info.version = 1.0.0`, `x-status = PUBLISHED`. Đây là nguồn HTTP contract chính thức duy nhất, gồm cả auth/settings/dashboard. Chuẩn OpenAPI vẫn là `3.1.0`; endpoint giữ `/api/v1`.
+- **HTTP:** [openapi.json](openapi.json), **20 operations**, `info.version = 1.1.0`, `x-status = PUBLISHED`. Đây là nguồn HTTP contract chính thức duy nhất, gồm cả auth/settings/dashboard. Chuẩn OpenAPI vẫn là `3.1.0`; endpoint giữ `/api/v1`.
 - **WebSocket FE:** mục [WebSocket](#websocket) bên dưới. OpenAPI chỉ mô tả HTTP; `x-websocket` dẫn tới phần này.
 - **Ánh xạ từng page/service, chạy local và checklist FE:** [BACKEND_FE_INTEGRATION_HANDOFF.md](../../../docs/BACKEND_FE_INTEGRATION_HANDOFF.md).
 
-HTTP contract được công bố theo quyết định người dùng ngày 2026-11-23, thay baseline 12 operations. Candidate core đã `SUPERSEDED`; không dùng để tích hợp hiện tại. Runtime `/openapi.json` và `/docs` có version 1.0.0 để kiểm tra drift, còn artifact chính thức giữ descriptions/examples và metadata công bố. Review FE/HW/AI và nghiệm thu tích hợp vẫn **pending**; publication không phải bằng chứng chấp thuận đối tác. Contract Gateway/AI không được promote. Không có offline ingress/Gateway v4 hoặc migration 0006 trong gói này.
+HTTP contract được công bố theo quyết định người dùng ngày 2026-11-23, thay baseline 12 operations. Candidate core đã `SUPERSEDED`; không dùng để tích hợp hiện tại. Runtime `/openapi.json` và `/docs` có version 1.1.0 để kiểm tra drift, còn artifact chính thức giữ descriptions/examples và metadata công bố. Review FE/HW/AI và nghiệm thu tích hợp vẫn **pending**; publication không phải bằng chứng chấp thuận đối tác. Contract Gateway/AI không được promote. Không có offline ingress/Gateway v4 hoặc migration 0006 trong gói này.
 
 ## Thay đổi từ baseline
 
-So với `0.5.0-draft` (12 operations tại Git `b0879a72b815d4c404f6c8377c424637ddefef57`), bản 1.0.0 đưa vào 7 operation **đã có ở runtime**: `createCommand`, `getCommand`, `listCommandLogs`, `createVoiceCommand`, `listSuggestions`, `decideSuggestion`, `listAlerts`. Bảng bên dưới liệt kê đủ 19 method/path; `operationId` chính xác nằm trong artifact.
+So với `0.5.0-draft` (12 operations tại Git `b0879a72b815d4c404f6c8377c424637ddefef57`), bản 1.0.0 đưa vào 7 operation **đã có ở runtime**: `createCommand`, `getCommand`, `listCommandLogs`, `createVoiceCommand`, `listSuggestions`, `decideSuggestion`, `listAlerts`. Bản 1.1.0 bổ sung `readSensorHistoryChart` và tùy chọn logs `order=asc|desc` (mặc định asc), cursor v2 có order; tiếp tục chấp nhận v1 là asc. Bảng bên dưới liệt kê đủ 20 method/path; `operationId` chính xác nằm trong artifact.
 
-Trong 12 operation cũ, schema thành công GET devices bổ sung `last_updated_source` required nullable và `led_alert` required theo loại thiết bị (object với LED, null với loại khác); enum `confirmed_state` và ý nghĩa trạng thái lịch sử giữ nguyên. Các request, query, status codes, headers và wire constraints còn lại không đổi. Các examples dashboard ngoài OpenAPI được đồng bộ hai field này.
+Ở lần công bố 1.0.0, trong 12 operation cũ, schema thành công GET devices bổ sung `last_updated_source` required nullable và `led_alert` required theo loại thiết bị (object với LED, null với loại khác); enum `confirmed_state` và ý nghĩa trạng thái lịch sử giữ nguyên. Các request, query, status codes, headers và wire constraints còn lại không đổi. Các examples dashboard ngoài OpenAPI được đồng bộ hai field này.
 
-Bản chính thức bảo toàn examples/constraints của candidate, gồm DecisionInput chỉ một giá trị không-null và suggestion nhóm có `recommendation.actions[]`, các field nullable, `commands[]` cùng kết quả độc lập. Promotion chỉ đổi artifact, metadata và nguồn đọc tài liệu/test; không mở rộng nghiệp vụ backend hoặc thay mock FE.
+Bản chính thức bảo toàn examples/constraints của candidate, gồm DecisionInput chỉ một giá trị không-null và suggestion nhóm có `recommendation.actions[]`, các field nullable, `commands[]` cùng kết quả độc lập. Lần promotion 1.0.0 chỉ đổi artifact, metadata và nguồn đọc tài liệu/test; không mở rộng nghiệp vụ backend hoặc thay mock FE.
 
 ## Quy ước và danh mục HTTP
 
@@ -38,6 +38,7 @@ Trong bảng, **U** = HOME_USER hoặc ADMIN, **A** = chỉ ADMIN. Các operatio
 | `GET /api/v1/devices` | U | `gateway_id?` → 200 `{items:[Device]}` | 403, 422 |
 | `GET /api/v1/sensors/latest` | U | `gateway_id?,sensor_id?` → 200 `{evaluated_at,max_sensor_age_seconds,items}` | 403, 422 |
 | `GET /api/v1/sensor-logs` | U | Bộ lọc/cursor bên dưới → 200 `{query,items,next_continuation}` | 403, 422 cursor/query |
+| `GET /api/v1/sensor-history/chart` | U | `from,to,sensor_id,point_count?` → 200 `{query,series}` | 422 query/sensor không hỗ trợ |
 | `POST /api/v1/commands` | U | `{client_request_id,device_id,requested_state}` → 202/200 Command | 404 device, 409 CommandProblem, 422, 503 capacity |
 | `GET /api/v1/commands/{cmd_id}` | U, owner hoặc A | UUID → 200 Command, kể cả PENDING/UNKNOWN/REJECTED | 404 nếu không tồn tại **hoặc không sở hữu** |
 | `GET /api/v1/command-logs` | A | Bộ lọc/offset bên dưới → 200 `{items,total,limit,offset}` | HOME_USER → 403 |
@@ -46,7 +47,7 @@ Trong bảng, **U** = HOME_USER hoặc ADMIN, **A** = chỉ ADMIN. Các operatio
 | `POST /api/v1/suggestions/{suggestion_id}/decision` | U | UUID; `{decision:"CONFIRM"}` hoặc `{decision:"DECLINE"}` → 200 Suggestion | 404; 409 expired/conflict/admission; 422 |
 | `GET /api/v1/alerts` | U | `status?,limit?,offset?` → 200 `{items,total,limit,offset,alarm_output}` | 403, 422 |
 
-Không có GET device-detail riêng, endpoint nhận audio, alert acknowledge, API sở thích UI, API trực tiếp điều khiển Recommender từ FE hoặc endpoint thống kê hệ thống. `/docs`, `/redoc`, `/openapi.json` là tiện ích tài liệu, không tính vào 19 operations nghiệp vụ. `/ws/v1/gateway` dành cho Gateway với credential riêng, FE không kết nối vào đó.
+Không có GET device-detail riêng, endpoint nhận audio, alert acknowledge, API sở thích UI, API trực tiếp điều khiển Recommender từ FE hoặc endpoint thống kê hệ thống. `/docs`, `/redoc`, `/openapi.json` là tiện ích tài liệu, không tính vào 20 operations nghiệp vụ. `/ws/v1/gateway` dành cho Gateway với credential riêng, FE không kết nối vào đó.
 
 ## Đăng nhập, session và quyền
 
@@ -154,7 +155,7 @@ Datetime filter là RFC3339 có timezone và tối đa 6 chữ số phần giây
 | gateways | Không nhận query/body GET |
 | devices | gateway_id tùy chọn; không phân trang |
 | sensors/latest | gateway_id, sensor_id tùy chọn; không phân trang |
-| sensor-logs | from, to, gateway_id, sensor_id, page_size 1–1000 (default 100). Response query chứa bộ lọc đã resolve; next_continuation nullable. Trang sau chỉ gửi `?continuation=<opaque token>`, không kèm lại bộ lọc/page_size. |
+| sensor-logs | from, to, gateway_id, sensor_id, page_size 1–1000 (default 100), order asc (default) hoặc desc. Response query chứa bộ lọc đã resolve; next_continuation nullable. Trang sau chỉ gửi `?continuation=<opaque token>`, không kèm lại bộ lọc/page_size/order. |
 | command-logs | from, to, device_id, status (5 executed_status); limit 1–100 default 20, offset 0–9223372036854775807 default 0. ADMIN only. Không có source, intent, search, range, device alias. |
 | alerts | status ACTIVE (default) hoặc RESOLVED; limit 1–100 default 20, offset 0–1000000 default 0. Không hỗ trợ all. |
 | suggestions | status mặc định PENDING hoặc một status suggestion; limit/offset như alerts. Không hỗ trợ all. |
@@ -162,9 +163,30 @@ Datetime filter là RFC3339 có timezone và tối đa 6 chữ số phần giây
 
 Dashboard/command/suggestion/alert query từ chối field lạ, lặp field, body GET. Không gửi `status=all`, `range=today`, `source=voice`. Muốn xem cả hai trạng thái alert, dùng hai tập query phân trang riêng rồi merge/dedup theo alert_id; không coi một page là toàn bộ dữ liệu. Đối với users, router hiện chỉ đọc limit/offset; client vẫn chỉ nên gửi các field được công bố.
 
-Sensor cursor ràng buộc user, catalog, filter, page_size và revision fence. Append mỗi page một lần; token lỗi/tamper/sai user → 422, bắt đầu query mới. Dữ liệu mới/replay tới sau fence chỉ xuất hiện trong lượt query mới. History sensor sắp measured_at, gateway_id, event_id tăng dần. Command sắp created_at/cmd_id giảm dần; alerts/suggestions created_at/ID giảm dần; users created_at/user_id tăng dần. Offset pages không có fence, có thể dịch khi dữ liệu đổi: reset/refresh và dedup khi cần. Không gửi integer dạng số thực/scientific notation trong query.
+Sensor cursor v2 ràng buộc user, catalog, filter, page_size, order và revision fence. Cursor v1 hiện hành vẫn được đọc theo asc, lượt tiếp theo phát v2; không tự hết hạn. Append mỗi page một lần; token lỗi/tamper/sai user → 422, bắt đầu query mới. Dữ liệu mới/replay tới sau fence chỉ xuất hiện trong lượt query mới. History sensor sắp cả ba khóa measured_at, gateway_id, event_id theo order đã chọn; mặc định tăng dần. Timestamp trùng vẫn có thứ tự ổn định. Command sắp created_at/cmd_id giảm dần; alerts/suggestions created_at/ID giảm dần; users created_at/user_id tăng dần. Offset pages không có fence, có thể dịch khi dữ liệu đổi: reset/refresh và dedup khi cần. Không gửi integer dạng số thực/scientific notation trong query.
 
-Chart/CSV là xử lý FE từ sensor events; không có endpoint aggregation/export. “Today” phải tính đầu ngày người dùng rồi chuyển UTC; “30 ngày/all time” của command mock không được gửi trực tiếp. Nếu muốn duyệt nhiều cửa sổ ≤7 ngày, FE cần quản lý từng cửa sổ/page và ghi rõ giới hạn dữ liệu; source/intent/search chỉ lọc trên dữ liệu đã tải, không giả lập tìm kiếm server toàn bộ lịch sử.
+Chart dùng endpoint bên dưới; CSV vẫn là xử lý FE từ các event thô đã đọc, không có endpoint export. “Today” phải tính đầu ngày người dùng rồi chuyển UTC; “30 ngày/all time” của command mock không được gửi trực tiếp. Nếu muốn duyệt nhiều cửa sổ ≤7 ngày, FE cần quản lý từng cửa sổ/page và ghi rõ giới hạn dữ liệu; source/intent/search chỉ lọc trên dữ liệu đã tải, không giả lập tìm kiếm server toàn bộ lịch sử.
+
+## Chart API và chu kỳ refresh
+
+`GET /api/v1/sensor-history/chart?from=2026-11-24T03:00:00Z&to=2026-11-24T14:00:00Z&sensor_id=dht-01&point_count=11`. `from`, `to`, `sensor_id` bắt buộc. Timestamp phải có timezone, tối đa microsecond, được chuẩn hóa UTC; khoảng `[from,to)` dương và tối đa 7 ngày. `point_count` chỉ nhận 11, 13, 15, mặc định 13; decimal digits, không dấu/float/exponent. Field lạ/lặp/body GET bị từ chối sau admission/auth. Sensor không biết hoặc REED → 422 `VALIDATION_ERROR`, field `sensor_id`.
+
+FE tính đầu ngày theo `Asia/Ho_Chi_Minh` rồi gửi UTC: đầu ngày 24/11 là `2026-11-23T17:00:00Z`. Backend không đổi khoảng FE yêu cầu. Gọi riêng DHT11 và LDR; tải DHT11 trước là lựa chọn FE, không cần protocol Gateway mới.
+
+Response `{query:{from,to,sensor_id,point_count},series:[{sensor_id,sensor_type,quantity,unit,points}]}`. DHT11 có hai series theo thứ tự temperature/Cel, humidity/%; LDR có light/raw theo catalog. Không gắn nhãn lux. Mỗi series luôn đúng point_count, kể cả rỗng.
+
+Mỗi point gồm bucket_at, measured_at, value, quality, sample_count. Chia đều khoảng thành N bucket trái đóng/phải mở, bucket_at là tâm. Theo từng quantity, SQL chọn mẫu VALID gần tâm nhất, hòa thì measured_at sớm hơn rồi gateway_id/event_id tăng dần. Giữ đúng giá trị và thời điểm mẫu thật; không nội suy/trung bình. Count và lựa chọn cùng một SQL snapshot PostgreSQL. Sample_count đếm mẫu VALID của riêng quantity; DHT11 hỏng một quantity vẫn giữ quantity kia. Bucket rỗng trả `quality=NO_DATA`, `value=null`, `measured_at=null`, `sample_count=0`; không đổi INVALID/null thành 0. Tâm hiển thị làm tròn microsecond gần nhất, ties-to-even, nhưng chọn mẫu dùng tâm chính xác chưa làm tròn.
+
+[Hai response DHT11/LDR đầy đủ 11 điểm](examples/sensor-chart-responses.json) và named examples trong OpenAPI là contract để FE sử dụng. Ví dụ một point có dữ liệu và một gap (trích, không phải toàn response):
+
+```json
+[
+  {"bucket_at":"2026-11-24T03:30:00Z","measured_at":"2026-11-24T03:29:00Z","value":26.5,"quality":"VALID","sample_count":2},
+  {"bucket_at":"2026-11-24T04:30:00Z","measured_at":null,"value":null,"quality":"NO_DATA","sample_count":0}
+]
+```
+
+Chart và logs cùng quota reads/user 120/60s; hai chart mỗi 30 giây dùng khoảng 4 reads/phút, chưa tính dashboard/command reads và các tab khác. WebSocket chỉ đánh dấu dirty; refresh tối thiểu 30 giây/lần, tránh request trùng cùng sensor/range/point_count và response cũ ghi đè range mới. Giữ chart hiện có trong lúc tải. DHT11/LDR/logs độc lập. Không tải lại toàn bộ pages logs theo chu kỳ: giữ lượt cursor hiện tại, báo có dữ liệu mới hoặc bắt đầu lượt mới với `order=desc&page_size=100`. Trang sau chỉ continuation. Khi 429, chờ Retry-After; không replay hàng đợi refresh bị chặn, không tăng quota.
 
 ## Lỗi và Retry-After
 
@@ -206,7 +228,7 @@ resource_version có thể null. event_id là epoch của process + sequence; kh
 | suggestion.updated | các page suggestions đang mở |
 | alert.updated | alerts/total badge và alarm_output |
 
-Đăng ký handler **trước** GET snapshot. Nếu event tới trong lúc GET, đánh dấu dirty và GET lại sau khi request đang chạy xong. Gộp/debounce invalidations để không vượt quota. Event không chứa state đầy đủ và publication best effort; reconnect/ready/đổi subscription luôn resync HTTP. Thực hiện refresh khi focus hoặc poll chậm phù hợp để bắt cả chuyển STALE theo thời gian và event bỏ lỡ. Không tự gửi command vì event bị mất.
+Đăng ký handler **trước** GET snapshot. Nếu event tới trong lúc GET, đánh dấu dirty; chart chỉ lấy snapshot mới ở chu kỳ ít nhất 30 giây sau, không phát request trùng. Các snapshot khác gộp invalidation theo nhu cầu màn hình. Gộp/debounce invalidations để không vượt quota. Event không chứa state đầy đủ và publication best effort; reconnect/ready/đổi subscription luôn resync HTTP. Thực hiện refresh khi focus hoặc poll chậm phù hợp để bắt cả chuyển STALE theo thời gian và event bỏ lỡ. Không tự gửi command vì event bị mất.
 
 Server gửi `{"type":"ping"}` mỗi 20 giây; trả đúng `{"type":"pong"}` trong 10 giây. Đây là JSON heartbeat ứng dụng. Frame text JSON object ≤16 KiB; giới hạn 32 kết nối tổng, 2/user, queue 64/subscriber. Kiểm session lại mỗi 5 giây và trước gửi event; logout thu hồi socket. command.updated chỉ owner hoặc ADMIN. Đóng 1008: phiên/protocol/origin/heartbeat không hợp lệ (quá giới hạn user cũng có thể 1008); 1013: quá tải/queue overflow, cần backoff và resync; 1011: service unavailable. Reconnect chỉ khi còn session hợp lệ, không loop nhanh; lỗi trước accept có thể hiện dưới dạng lỗi handshake thay vì close frame. Không đưa token vào URL trong bất kỳ trường hợp nào.
 

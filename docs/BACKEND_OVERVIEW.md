@@ -17,7 +17,7 @@ Backend điều phối giữa **người dùng, Gateway và dịch vụ NLP**: n
 | Frontend Realtime Updates | WebSocket báo nhóm dữ liệu đã đổi để FE đọc lại snapshot HTTP. |
 | Recommender | Push lịch sử nội bộ mỗi 5 phút; lưu lịch tương lai và scenario nhóm. Không có API lịch sử riêng cho AI. [Chi tiết tích hợp](BACKEND_AI_INTEGRATION.md). |
 
-[HTTP OpenAPI chính thức 1.0.0](../src/backend/contracts/openapi.json) đã PUBLISHED, khớp 19 operations runtime và thay baseline 12 operations theo quyết định người dùng. Candidate core đã SUPERSEDED. Review FE/HW/AI và nghiệm thu tích hợp vẫn pending; Gateway/AI contract không được promote. Các nguồn command `HW_BUTTON`, `OFFLINE_RULE`, `SECURITY` chưa có đầy đủ ingress trong backend.
+[HTTP OpenAPI chính thức 1.1.0](../src/backend/contracts/openapi.json) đã PUBLISHED, khớp 20 operations runtime và thay baseline 12 operations theo quyết định người dùng. Candidate core đã SUPERSEDED. Review FE/HW/AI và nghiệm thu tích hợp vẫn pending; Gateway/AI contract không được promote. Các nguồn command `HW_BUTTON`, `OFFLINE_RULE`, `SECURITY` chưa có đầy đủ ingress trong backend.
 
 Đội FE dùng [API guide hiện hành](../src/backend/contracts/frontend-api-guide.md) cùng OpenAPI chính thức cho toàn bộ API; [bảng bàn giao FE/mock và chạy local](BACKEND_FE_INTEGRATION_HANDOFF.md) ghi rõ các khác biệt cần sửa phía client. Offline execution/ingress và Gateway v4 ngoài phạm vi bàn giao này; frontend chưa được nối/kiểm thử thật.
 

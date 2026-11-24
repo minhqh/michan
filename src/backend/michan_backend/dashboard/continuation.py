@@ -1,4 +1,4 @@
-"""Strict, persisted-key continuation v1; no TTL or process-local signing key."""
+"""Persisted-key continuation v2, with legacy ascending v1 read compatibility."""
 
 import base64
 import hmac
@@ -74,11 +74,18 @@ def decode(
             raise ValueError
 
         value = strict_json(raw)
-        if type(value) is not dict or set(value) != FIELDS or packed(value) != raw:
+        if type(value) is not dict or packed(value) != raw:
+            raise ValueError
+
+        version = value.get("v")
+        if type(version) is not int or version not in (1, 2):
+            raise ValueError
+        if set(value) != (FIELDS if version == 1 else FIELDS | {"order"}):
+            raise ValueError
+        if version == 2 and value["order"] not in ("asc", "desc"):
             raise ValueError
 
         for name, low, high in (
-            ("v", 1, 1),
             ("fence", 0, committed_revision),
             ("page_size", 1, 1000),
         ):

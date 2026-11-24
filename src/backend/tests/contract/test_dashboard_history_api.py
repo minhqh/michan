@@ -344,6 +344,7 @@ def test_history_http_time_window(auth_client, dashboard, fake_clock):
         "sensor_id": None,
         "gateway_id": None,
         "page_size": 100,
+        "order": "asc",
     }
     for invalid in [
         {"from": stamp(lower)},

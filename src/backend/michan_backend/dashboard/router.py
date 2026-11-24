@@ -157,6 +157,7 @@ async def get_latest(request: Request) -> DashboardResponse:
             SENSOR_FILTER,
             query_parameter("from", TIME_SCHEMA),
             query_parameter("to", TIME_SCHEMA),
+            query_parameter("order", {"type": "string", "enum": ["asc", "desc"], "default": "asc"}),
             query_parameter(
                 "page_size",
                 {
@@ -186,7 +187,7 @@ async def get_sensor_logs(request: Request) -> DashboardResponse:
     # Body validation stays after admission, as do all query constraints.
     singleton_query(
         pairs,
-        {"from", "to", "gateway_id", "sensor_id", "page_size", "continuation"},
+        {"from", "to", "gateway_id", "sensor_id", "page_size", "order", "continuation"},
         body=await request.body(),
     )
     data = await run_in_threadpool(

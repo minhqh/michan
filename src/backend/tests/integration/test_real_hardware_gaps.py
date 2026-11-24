@@ -59,7 +59,6 @@ def test_offline_fan_execution_is_reported_after_reconnect(real_hardware):
                      "Firmware fan is ON but backend has no OFFLINE_RULE execution/history; protocol extension requires review")
 
 
-@pytest.mark.xfail(strict=True, raises=HardwareGap, reason="HW-04: LED control resync reuses command ACK revision")
 def test_led_remains_command_ready_after_manual_control_resync(real_hardware):
     rig = real_hardware
     before = rig.hardware.snapshot()["controls"]["led-01"]["control_version"]

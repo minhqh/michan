@@ -1,5 +1,7 @@
 # Bàn giao backend #1 — tích hợp bằng mô phỏng
 
+Cập nhật 24/11/2026 sau quyết định tách phạm vi: bản sửa thử nghiệm Gateway cho HW-04 đã được hoàn tác; `src/hardware` trở về HEAD và **HW-04 đang chờ nhóm HW xử lý**. Ca LED sau resync đã chạy lại và FAIL với `409 GATEWAY_UNAVAILABLE`. Xem [bàn giao HW-04 hiện hành](HARDWARE_FRONTEND_FEEDBACK_HANDOFF.md) để tái hiện và nghiệm thu. Các kết quả PASS với Gateway thử nghiệm trong [báo cáo phản hồi Frontend](FRONTEND_FEEDBACK_IMPLEMENTATION.md), cùng số liệu/XFAIL ngày 23/11 bên dưới, là lịch sử; chưa chạy lại toàn bộ suite sau hoàn tác. HW-01/02/03/05/06 vẫn là các giới hạn riêng.
+
 Ngày: **23/11/2026**. Nền sau merge AI: `739c751` (`origin/main` tại lần fetch của nhiệm vụ). Nhánh làm việc: `feat/backend-gateway-integration`. Working tree ban đầu sạch; tree của HEAD cũ `9a1a1ea` trùng nền squash. Đã tạo `backup/backend-gateway-before-squash-20261123`, cập nhật nhánh tính năng sang nền mới, không phát lại commit cũ. Không commit, push hoặc tạo PR.
 
 ## Phạm vi hoàn thành
@@ -84,6 +86,8 @@ Kết quả chạy cụ thể được ghi ở phần kiểm chứng cuối tài
 Đề xuất bàn giao, **chưa phải contract được duyệt**: thống nhất event identity bền qua replay, ledger/boot identity và source_revision theo từng device; source=OFFLINE_RULE, intent/state thực, reason/sensor/config version làm căn cứ; execution time nullable và chất lượng clock; Gateway receipt/durable dedup; reset/power-loss/lost-event semantics. Backend sẽ cần bảng event/ingress có xác thực, ghi lịch sử source-order và receipt atomic; không cấp lệnh mới, không gia hạn manual lock từ replay. Chỉ đưa event vào AI history khi có thời điểm thực thi đáng tin. Phải chốt cách nhận biết không mất sự kiện trước khi lên kế hoạch migration. Chưa tạo migration hay endpoint giả khi hai đội chưa chốt dữ liệu nguồn.
 
 ### HW-04 — LED resync dùng lại revision ACK
+
+Trạng thái cập nhật 24/11: bản sửa tại `gateway/storage.py::bind_led_sync` và `gateway/led_arbiter.py` giữ revision riêng cho overlay không đổi, cấp revision mới khi cần và phục hồi collision đã lưu; bỏ XFAIL của ca HW-04. Xem [kiểm chứng hiện hành](FRONTEND_FEEDBACK_IMPLEMENTATION.md#kiểm-chứng) trước khi dùng kết quả nghiệm thu. Phần sau mô tả lỗi gốc ngày 23/11.
 
 - Tái hiện: `test_led_remains_command_ready_after_manual_control_resync`: LED ON thành công, chờ control sync đổi khóa và LED report mới, gửi LED OFF.
 - Mong đợi: snapshot độc lập không trùng revision evidence; backend có overlay INACTIVE hiện hành và cho phép OFF.

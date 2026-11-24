@@ -4,6 +4,7 @@ import json
 from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
+from operator import gt, lt
 from typing import Any
 from uuid import UUID
 
@@ -739,6 +740,8 @@ def read_history_page(
             criteria.append(events.c[name] == query[name])
 
     page_criteria = list(criteria)
+    descending = query.get("order", "asc") == "desc"
+    compare = lt if descending else gt
     if last is not None:
         measured_at = timestamp(last["measured_at"])
         membership = [
@@ -759,15 +762,15 @@ def read_history_page(
 
         page_criteria.append(
             or_(
-                instant > measured_at,
+                compare(instant, measured_at),
                 and_(
                     instant == measured_at,
-                    events.c.gateway_id > last["gateway_id"],
+                    compare(events.c.gateway_id, last["gateway_id"]),
                 ),
                 and_(
                     instant == measured_at,
                     events.c.gateway_id == last["gateway_id"],
-                    events.c.event_id > last["event_id"],
+                    compare(events.c.event_id, last["event_id"]),
                 ),
             )
         )
@@ -775,7 +778,8 @@ def read_history_page(
     statement = (
         select(events)
         .where(*page_criteria)
-        .order_by(instant, events.c.gateway_id, events.c.event_id)
+        .order_by(*(column.desc() if descending else column.asc()
+                    for column in (instant, events.c.gateway_id, events.c.event_id)))
         .limit(query["page_size"] + 1)
     )
     result = session.execute(statement)

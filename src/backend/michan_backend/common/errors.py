@@ -77,6 +77,8 @@ PUBLIC_FIELDS = {
     "from",
     "to",
     "page_size",
+    "order",
+    "point_count",
     "continuation",
     "body",
     "query",

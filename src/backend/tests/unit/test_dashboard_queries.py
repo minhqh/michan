@@ -13,6 +13,7 @@ def test_defaults_and_bounds(fake_clock):
         q["from"] == now - timedelta(days=1)
         and q["to"] == now
         and q["page_size"] == 100
+        and q["order"] == "asc"
     )
     assert (
         history_query(
@@ -31,6 +32,10 @@ def test_defaults_and_bounds(fake_clock):
         [("unknown", "x")],
         [("continuation", "x"), ("gateway_id", "x")],
         [("gateway_id", "")],
+        [("order", "DESC")],
+        [("order", "")],
+        [("order", "asc"), ("order", "desc")],
+        [("continuation", "x"), ("order", "asc")],
         [("from", "2020-01-01T00:00:00Z"), ("to", "2020-01-08T00:00:00.000001Z")],
         [("from", "2020-01-01T00:00:00Z"), ("to", "2020-01-01T00:00:00Z")],
     ],

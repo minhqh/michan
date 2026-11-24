@@ -1,6 +1,6 @@
 # Backend Mi-chan
 
-Backend phục vụ một nhà, một Gateway và một tiến trình với một worker (đơn vị chạy ứng dụng). Runtime hiện có 19 HTTP operations (mỗi cặp method/path là một thao tác), WebSocket frontend tại `/api/v1/events` và WebSocket Gateway tại `/ws/v1/gateway`. Identity, dashboard, settings, command, voice text, rule nhiệt độ, suggestion và cảnh báo đã được nối trong [`create_app`](main.py).
+Backend phục vụ một nhà, một Gateway và một tiến trình với một worker (đơn vị chạy ứng dụng). Runtime hiện có 20 HTTP operations (mỗi cặp method/path là một thao tác), WebSocket frontend tại `/api/v1/events` và WebSocket Gateway tại `/ws/v1/gateway`. Identity, dashboard, settings, command, voice text, rule nhiệt độ, suggestion và cảnh báo đã được nối trong [`create_app`](main.py).
 
 NLP và Recommender chạy trong dịch vụ AI riêng qua HTTP. Backend push lịch sử có bằng chứng thực thi mỗi 5 phút, lưu lịch tương lai và suggestion nhóm. [Tích hợp AI](../../../docs/BACKEND_AI_INTEGRATION.md) mô tả môi trường riêng, provenance và kiểm chứng model thật; peer Gateway mô phỏng không chứng minh phần cứng hay giao diện đã nghiệm thu.
 
@@ -269,7 +269,7 @@ Runner dùng một worker, không reload, WebSocket 16 KiB/message, queue Uvicor
 
 ## Kiểm thử backend
 
-HTTP contract tests đọc [OpenAPI chính thức 1.0.0](../contracts/openapi.json), đủ 19 operations. Peer WebSocket vẫn dùng [draft Gateway](../contracts/drafts/README.md); các candidate HTTP chỉ còn phục vụ kiểm tra tương thích lịch sử. Publication HTTP không chứng nhận review/nghiệm thu FE/HW/AI hoặc promote Gateway/AI.
+HTTP contract tests đọc [OpenAPI chính thức 1.1.0](../contracts/openapi.json), đủ 20 operations. Peer WebSocket vẫn dùng [draft Gateway](../contracts/drafts/README.md); các candidate HTTP chỉ còn phục vụ kiểm tra tương thích lịch sử. Publication HTTP không chứng nhận review/nghiệm thu FE/HW/AI hoặc promote Gateway/AI.
 
 Các lệnh dưới chạy tại `src/backend` để kiểm tra từng nhóm chức năng trên môi trường test riêng.
 
@@ -297,7 +297,7 @@ PostgreSQL cần `TEST_DATABASE_KIND=postgresql` và `TEST_DATABASE_URL` riêng,
 
 ## Contract, chẩn đoán và giới hạn
 
-[OpenAPI chính thức 1.0.0](../contracts/openapi.json), trạng thái **PUBLISHED**, là nguồn HTTP duy nhất cho 19 operations hiện có. Đọc [API guide/WebSocket](../contracts/frontend-api-guide.md), [delta baseline](../contracts/frontend-api-guide.md#thay-đổi-từ-baseline) và [bàn giao FE/mock, kết quả promotion](../../../docs/BACKEND_FE_INTEGRATION_HANDOFF.md). Candidate core đã SUPERSEDED; candidate 004 là lịch sử. Review FE/HW/AI và nghiệm thu tích hợp vẫn pending, tách biệt với publication theo quyết định người dùng. FE còn adapter/auth/realtime và browser acceptance; Gateway/AI contract không đổi.
+[OpenAPI chính thức 1.1.0](../contracts/openapi.json), trạng thái **PUBLISHED**, là nguồn HTTP duy nhất cho 20 operations hiện có. Đọc [API guide/WebSocket](../contracts/frontend-api-guide.md), [delta baseline](../contracts/frontend-api-guide.md#thay-đổi-từ-baseline) và [bàn giao FE/mock, kết quả promotion](../../../docs/BACKEND_FE_INTEGRATION_HANDOFF.md). Candidate core đã SUPERSEDED; candidate 004 là lịch sử. Review FE/HW/AI và nghiệm thu tích hợp vẫn pending, tách biệt với publication theo quyết định người dùng. FE còn adapter/auth/realtime và browser acceptance; Gateway/AI contract không đổi.
 
 | Dấu hiệu | Hướng kiểm tra |
 | --- | --- |

@@ -21,7 +21,7 @@ from michan_backend.common.db import (
 from michan_backend.common.errors import Problem
 from michan_backend.identity.repository import valid_session
 
-from . import history, ingestion, repository, snapshot
+from . import chart, history, ingestion, repository, snapshot
 from .canonical import canonical, identifier
 from .connection_memory import InMemoryConnectionObservations
 from .domain import aware, validate_observation
@@ -300,6 +300,10 @@ class DashboardService:
         with self.sessions() as session:
             subject = self._authorize(session, digest)
             return self._history(session, pairs, subject)
+
+    def chart(self, pairs: QueryPairs, *, digest: str) -> dict[str, Any]:
+        """Authorize a bounded chart read and select representative samples in SQL."""
+        return chart.read_chart(self, pairs, digest=digest)
 
     def trusted_history(
         self,

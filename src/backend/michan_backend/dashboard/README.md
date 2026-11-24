@@ -297,7 +297,7 @@ History parse query trong service sau `_authorize`, trước readiness; các rou
 
 [`history.history`](history.py) đọc `mutation_guard.revision` đã commit làm revision fence (mốc chặn revision): chỉ event có `ingest_revision<=fence` thuộc lượt duyệt. Mốc này được lấy khi xử lý truy vấn đầu, sau auth/readiness; không phải timestamp HTTP vừa đến. Writer dùng guard rồi mới ghi event trong cùng transaction, nên writer chưa commit không lọt vào tập của fence cũ. Revision có thể có khoảng trống do mutation khác.
 
-[`repository.read_history_page`](repository.py) sắp tăng dần `(measured_at,gateway_id,event_id)`, lấy `page_size+1` để biết còn trang rồi bỏ row dư. Trang tiếp dùng so sánh lexicographic sau khóa cuối (keyset pagination), không OFFSET/total. Còn trang thì ký token; hết trang `next_continuation:null`. Quantity đọc theo key của các event vừa chọn; mỗi event nhiều quantity hoặc toàn null vẫn tính một phần tử.
+[`repository.read_history_page`](repository.py) sắp `(measured_at,gateway_id,event_id)` cùng chiều `order=asc|desc` (mặc định asc), lấy `page_size+1` để biết còn trang rồi bỏ row dư. Trang tiếp dùng so sánh lexicographic sau khóa cuối (keyset pagination), không OFFSET/total. Còn trang thì ký token; hết trang `next_continuation:null`. Quantity đọc theo key của các event vừa chọn; mỗi event nhiều quantity hoặc toàn null vẫn tính một phần tử.
 
 Ví dụ fence=100, trang đầu trả A/B. Event C commit revision=101 dù measured time nằm trước B cũng không chèn vào trang 2 của lượt này. Truy vấn mới lấy fence mới sẽ thấy C. Điều kiện ổn định dựa trên event đã chấp nhận không bị sửa/xóa bởi code hiện tại và tất cả writer liên quan tuân guard. Không có retention/job tự xóa event trong module; giới hạn 7 ngày là khoảng một query, không phải thời gian lưu.
 
@@ -307,11 +307,11 @@ SQLite có timestamp text cũ không đủ trailing zero; query dùng `substr/re
 
 [`continuation.encode`](continuation.py) tạo `base64url(payload).base64url(mac)`, bỏ padding. Payload JSON sort key, separator gọn, UTF-8; MAC là HMAC-SHA256 (mã xác thực thông điệp dùng khóa bí mật) trên `b"michan-dashboard-history-v1:" + raw_payload`. Đây là token phân trang được ký, không phải JWT/session token, cũng không mã hóa: người cầm token có thể đọc nội dung.
 
-Payload có đúng `v=1`, `subject` (user ID bền, không session ID), `catalog_id`, `from`, `to`, `gateway_id`, `sensor_id`, `page_size`, `fence`, `last:{measured_at,gateway_id,event_id}`. Key ngẫu nhiên 32 byte lưu trong catalog, không sinh lại mỗi restart.
+Payload mới có `v=2`, `order` (asc/desc), `subject` (user ID bền, không session ID), `catalog_id`, `from`, `to`, `gateway_id`, `sensor_id`, `page_size`, `fence`, `last:{measured_at,gateway_id,event_id}`. Key ngẫu nhiên 32 byte lưu trong catalog, không sinh lại mỗi restart. Decoder vẫn chấp nhận payload v1 không có order là asc; cursor tiếp theo phát v2 với cùng fence.
 
 [`decode`](continuation.py) kiểm chiều dài 1 tới 8192, alphabet/dấu chấm/base64 canonical, `hmac.compare_digest`, strict JSON, đúng field và cách đóng gói canonical, version/types/ranges, `0<=fence<=revision hiện tại`, subject/catalog, timestamp UTC canonical, interval ≤7 ngày, ID/page size và cấu trúc last. Repository còn kiểm last key thật sự thuộc tập filter/fence trước khi query trang sau. Sai bất cứ điều kiện nào → 422 `VALIDATION_ERROR`, field `continuation`.
 
-Request continuation chỉ được chứa một tham số `continuation`, không kèm lại filter/page size; query đã ký trong token được phục hồi. Token không có TTL riêng. Đăng nhập lại cùng user có thể tiếp tục khi catalog/key/data còn hợp lệ; vẫn phải có session HTTP hợp lệ ở mỗi trang. User khác, catalog khác, token sửa, DB rollback về revision thấp hơn fence hoặc mất row last đều bị chặn. Không lưu danh sách kết quả trong RAM; cursor tiếp tục qua restart nhờ key/catalog/revision/event bền vững.
+Request continuation chỉ được chứa một tham số `continuation`, không kèm lại filter/page size/order; query đã ký trong token được phục hồi. Token không có TTL riêng. Đăng nhập lại cùng user có thể tiếp tục khi catalog/key/data còn hợp lệ; vẫn phải có session HTTP hợp lệ ở mỗi trang. User khác, catalog khác, token sửa, DB rollback về revision thấp hơn fence hoặc mất row last đều bị chặn. Không lưu danh sách kết quả trong RAM; cursor tiếp tục qua restart nhờ key/catalog/revision/event bền vững.
 
 ## Endpoint, internal port và ví dụ response
 
@@ -322,9 +322,10 @@ Mọi HTTP ở đây yêu cầu Bearer session `HOME_USER/ADMIN`, admission chun
 | GET | `/api/v1/gateways` | Không có | Catalog Gateway và connection; HTTP không nhận `gateway_id` dù internal method có filter. |
 | GET | `/api/v1/devices` | `gateway_id` | Thiết bị và confirmed observation. |
 | GET | `/api/v1/sensors/latest` | `gateway_id`, `sensor_id` | Snapshot mỗi quantity, nguồn/freshness/error riêng. |
-| GET | `/api/v1/sensor-logs` | `from`, `to`, `gateway_id`, `sensor_id`, `page_size`; hoặc chỉ `continuation` | History thô, ổn định theo fence. |
+| GET | `/api/v1/sensor-logs` | `from`, `to`, `gateway_id`, `sensor_id`, `page_size`, `order`; hoặc chỉ `continuation` | History thô, ổn định theo fence. |
+| GET | `/api/v1/sensor-history/chart` | `from`, `to`, `sensor_id` bắt buộc; `point_count` 11/13/15, mặc định 13 | Series có số điểm cố định, mẫu VALID gần tâm bucket, đếm/chọn trong cùng SQL statement. |
 
-Query lạ, key lặp hoặc body GET khác rỗng đều 422. `provision-dashboard` là CLI; `ingest/ingest_prepared`, `record_confirmed`, `record_connection/persist_last_seen`, `trusted_*` là internal port/helper. Các hàm này không có route HTTP. Contract chính thức [`openapi.json`](../../contracts/openapi.json) phiên bản 1.0.0 đã gồm delta device (`last_updated_source`, `led_alert`) và khớp runtime. Nguồn ví dụ hiện hành: [response mẫu đầy đủ](../../contracts/examples/dashboard-responses.json), [internal contract](README.md).
+Query lạ, key lặp hoặc body GET khác rỗng đều 422. `provision-dashboard` là CLI; `ingest/ingest_prepared`, `record_confirmed`, `record_connection/persist_last_seen`, `trusted_*` là internal port/helper. Các hàm này không có route HTTP. Contract chính thức [`openapi.json`](../../contracts/openapi.json) phiên bản 1.1.0 đã gồm Chart, logs order và delta device (`last_updated_source`, `led_alert`), khớp runtime. Nguồn ví dụ hiện hành: [response dashboard](../../contracts/examples/dashboard-responses.json), [response Chart](../../contracts/examples/sensor-chart-responses.json), [internal contract](README.md).
 
 Ví dụ `GET /api/v1/sensors/latest?sensor_id=dht-01` sau event mới ở trên, tại `03:00:00Z`:
 
@@ -392,3 +393,7 @@ Chẩn đoán thường gặp:
 - Cursor 422: dùng đúng user/catalog, chỉ truyền continuation, không sửa token hoặc tái dùng sau restore DB không còn fence/last key tương ứng.
 
 Runtime đã nối [Gateway](../gateway/README.md), [commands](../commands/README.md) và core flows. Contract observation 002 cũ chỉ có hai nguồn; code hiện có COMMAND_ACK và nguồn timestamp. HTTP OpenAPI 1.0.0 đã công bố các field device hiện có theo quyết định người dùng; contract Gateway giữ trạng thái review riêng. Peer kiểm thử không thay nghiệm thu mapping FE/HW, timestamp sensor, durability Gateway hoặc ACK thiết bị thật.
+
+## Chart API (1.1.0)
+
+`chart_router.py` → `DashboardService.chart` → `chart.py`/`chart_repository.py`. Cùng auth/reads budget/readiness. SQL một statement chọn/count VALID theo quantity, N bucket, nearest center và stable tie; trả tối đa 30 đại diện, Python chỉ điền gap. Xem [contract/refresh](../../contracts/frontend-api-guide.md#chart-api-và-chu-kỳ-refresh) và [benchmark thực tế](../../../../docs/FRONTEND_FEEDBACK_IMPLEMENTATION.md). Không thay semantics event thô/fence của logs.

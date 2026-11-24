@@ -7,8 +7,9 @@ from tests.dashboard_support import event
 
 
 @pytest.mark.parametrize("page_size", [1, 100, 1000])
+@pytest.mark.parametrize("order", ["asc", "desc"])
 def test_frozen_history_with_new_live_replay_and_ties(
-    dashboard, fake_clock, accounts, page_size
+    dashboard, fake_clock, accounts, page_size, order
 ):
     now = fake_clock.utcnow()
     ids = ["A", "a", "é", "猫"]
@@ -24,7 +25,7 @@ def test_frozen_history_with_new_live_replay_and_ties(
             )["disposition"]
             == "ACCEPTED"
         )
-    query = [("page_size", str(page_size))]
+    query = [("page_size", str(page_size)), ("order", order)]
     page = dashboard.trusted_history(query, subject=accounts["home"])
     found = [x["event_id"] for x in page["items"]]
     first = page["next_continuation"]
@@ -45,7 +46,8 @@ def test_frozen_history_with_new_live_replay_and_ties(
             == page
         )
         found += [x["event_id"] for x in page["items"]]
-    assert found == ids
+    assert found == (ids if order == "asc" else ids[::-1])
+    assert page["query"]["order"] == order
     assert [
         x["event_id"] for x in dashboard.trusted_history([], subject=accounts["home"])["items"]
     ] == ["0", "A", "a", "z", "é", "猫"]
@@ -77,7 +79,8 @@ def test_event_not_quantity_paging_and_empty(dashboard, fake_clock, accounts):
     assert empty["items"] == [] and empty["next_continuation"] is None
 
 
-def test_uncommitted_writer_not_in_fence(dashboard, fake_clock, accounts, db_engine):
+@pytest.mark.parametrize("order", ["asc", "desc"])
+def test_uncommitted_writer_not_in_fence(dashboard, fake_clock, accounts, db_engine, order):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
@@ -102,7 +105,9 @@ def test_uncommitted_writer_not_in_fence(dashboard, fake_clock, accounts, db_eng
             )
             assert inserted.wait(10)
             try:
-                page = dashboard.trusted_history([("page_size", "1")], subject=accounts["home"])
+                page = dashboard.trusted_history(
+                    [("page_size", "1"), ("order", order)], subject=accounts["home"]
+                )
             finally:
                 release.set()
             assert future.result(timeout=10)["disposition"] == "ACCEPTED"
@@ -112,7 +117,7 @@ def test_uncommitted_writer_not_in_fence(dashboard, fake_clock, accounts, db_eng
     next_page = dashboard.trusted_history(
         [("continuation", page["next_continuation"])], subject=accounts["home"]
     )
-    assert [r["event_id"] for r in next_page["items"]] == ["c"]
+    assert [r["event_id"] for r in next_page["items"]] == (["c"] if order == "asc" else ["a"])
     assert [
         r["event_id"] for r in dashboard.trusted_history([], subject=accounts["home"])["items"]
     ] == ["a", "b", "c"]

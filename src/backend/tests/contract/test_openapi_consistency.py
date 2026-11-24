@@ -67,7 +67,7 @@ def compare_media(expected, actual, generated):
 
 def test_all_operations_match_openapi_contract(auth_app):
     schema = auth_app.api.openapi()
-    assert schema["info"]["version"] == DOCUMENT["info"]["version"] == "1.0.0"
+    assert schema["info"]["version"] == DOCUMENT["info"]["version"] == "1.1.0"
     assert schema["x-status"] == DOCUMENT["x-status"] == "PUBLISHED"
     assert schema["openapi"] == DOCUMENT["openapi"] == "3.1.0"
     for document in (DOCUMENT, schema):
@@ -75,7 +75,7 @@ def test_all_operations_match_openapi_contract(auth_app):
                 for path, ops in document["paths"].items()
                 for method, op in ops.items()} == OPERATIONS
         assert len({op["operationId"] for ops in document["paths"].values()
-                    for op in ops.values()}) == len(OPERATIONS) == 19
+                    for op in ops.values()}) == len(OPERATIONS) == 20
     assert schema["paths"].keys() == DOCUMENT["paths"].keys()
     methods = set()
     for path, operations in DOCUMENT["paths"].items():

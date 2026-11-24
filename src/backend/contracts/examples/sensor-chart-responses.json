@@ -1,0 +1,277 @@
+{
+  "dht11": {
+    "query": {
+      "from": "2026-11-24T03:00:00Z",
+      "to": "2026-11-24T14:00:00Z",
+      "sensor_id": "dht-01",
+      "point_count": 11
+    },
+    "series": [
+      {
+        "sensor_id": "dht-01",
+        "sensor_type": "DHT11",
+        "quantity": "temperature",
+        "unit": "Cel",
+        "points": [
+          {
+            "bucket_at": "2026-11-24T03:30:00Z",
+            "measured_at": "2026-11-24T03:29:00Z",
+            "value": 26.5,
+            "quality": "VALID",
+            "sample_count": 2
+          },
+          {
+            "bucket_at": "2026-11-24T04:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T05:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T06:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T07:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T08:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T09:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T10:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T11:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T12:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T13:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          }
+        ]
+      },
+      {
+        "sensor_id": "dht-01",
+        "sensor_type": "DHT11",
+        "quantity": "humidity",
+        "unit": "%",
+        "points": [
+          {
+            "bucket_at": "2026-11-24T03:30:00Z",
+            "measured_at": "2026-11-24T03:29:00Z",
+            "value": 60,
+            "quality": "VALID",
+            "sample_count": 2
+          },
+          {
+            "bucket_at": "2026-11-24T04:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T05:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T06:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T07:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T08:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T09:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T10:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T11:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T12:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T13:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          }
+        ]
+      }
+    ]
+  },
+  "ldr": {
+    "query": {
+      "from": "2026-11-24T03:00:00Z",
+      "to": "2026-11-24T14:00:00Z",
+      "sensor_id": "ldr-01",
+      "point_count": 11
+    },
+    "series": [
+      {
+        "sensor_id": "ldr-01",
+        "sensor_type": "LDR",
+        "quantity": "light",
+        "unit": "raw",
+        "points": [
+          {
+            "bucket_at": "2026-11-24T03:30:00Z",
+            "measured_at": "2026-11-24T03:29:00Z",
+            "value": 400,
+            "quality": "VALID",
+            "sample_count": 2
+          },
+          {
+            "bucket_at": "2026-11-24T04:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T05:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T06:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T07:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T08:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T09:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T10:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T11:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T12:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          },
+          {
+            "bucket_at": "2026-11-24T13:30:00Z",
+            "measured_at": null,
+            "value": null,
+            "quality": "NO_DATA",
+            "sample_count": 0
+          }
+        ]
+      }
+    ]
+  }
+}

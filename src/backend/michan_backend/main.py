@@ -35,6 +35,7 @@ from .common.db import (
     session_factory,
 )
 from .common.errors import Problem, install_error_handlers
+from .dashboard.chart_router import router as chart_router
 from .dashboard.ports import ConnectionObservationPort
 from .dashboard.router import router as dashboard_router
 from .dashboard.schemas import LedAlert
@@ -157,7 +158,7 @@ def create_app(
 
     api = FastAPI(
         title="Mi-chan backend",
-        version="1.0.0",
+        version="1.1.0",
         lifespan=lifespan,
         docs_url="/docs",
         redoc_url="/redoc",
@@ -229,6 +230,7 @@ def create_app(
     api.include_router(users_router)
     api.include_router(settings_router)
     api.include_router(dashboard_router)
+    api.include_router(chart_router)
     api.include_router(gateway_router)
     api.include_router(command_router)
     api.include_router(events_router)

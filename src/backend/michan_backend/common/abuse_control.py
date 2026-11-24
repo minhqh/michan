@@ -27,6 +27,7 @@ OPERATION_GROUPS = {
     "listDevices": "reads",
     "readLatestSensors": "reads",
     "listSensorLogs": "reads",
+    "readSensorHistoryChart": "reads",
 }
 LIMITS = {
     "global": Settings.GLOBAL_IP_LIMIT,

@@ -244,6 +244,7 @@ class HistoryQuery(DashboardDTO):
     gateway_id: GatewayId | None
     sensor_id: EntityId | None
     page_size: int = Field(ge=1, le=1000)
+    order: Literal["asc", "desc"]
 
 
 class SensorLogsResponse(DashboardDTO):
@@ -354,7 +355,7 @@ def history_query(
     """Validate either initial bounded history filters or an exclusive continuation token."""
     values = singleton_query(
         pairs,
-        {"from", "to", "gateway_id", "sensor_id", "page_size", "continuation"},
+        {"from", "to", "gateway_id", "sensor_id", "page_size", "order", "continuation"},
         body=body,
     )
     fields = ["continuation"]
@@ -398,12 +399,18 @@ def history_query(
                 fields = [key]
                 identifier(values[key], 64 if key == "gateway_id" else 128)
 
+        fields = ["order"]
+        order = values.get("order", "asc")
+        if order not in {"asc", "desc"}:
+            raise ValueError
+
         return {
             "from": start,
             "to": end,
             "gateway_id": values.get("gateway_id"),
             "sensor_id": values.get("sensor_id"),
             "page_size": int(size.lstrip("0")),
+            "order": order,
         }
     except ValueError, TypeError, OverflowError:
         raise Problem(

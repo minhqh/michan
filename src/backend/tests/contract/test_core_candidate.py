@@ -1,6 +1,7 @@
 """Published contract drift, examples and actual responses; partner review is separate."""
 
 import json
+from copy import deepcopy
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
@@ -30,9 +31,9 @@ def test_published_contract_valid_and_exact_operations(auth_app):
     validate(DOCUMENT)
     actual = auth_app.api.openapi()
     assert actual["paths"].keys() == DOCUMENT["paths"].keys()
-    assert sum(map(len, actual["paths"].values())) == 19
+    assert sum(map(len, actual["paths"].values())) == 20
     assert DOCUMENT["x-status"] == DOCUMENT["x-contract-status"] == "PUBLISHED"
-    assert DOCUMENT["info"]["version"] == actual["info"]["version"] == "1.0.0"
+    assert DOCUMENT["info"]["version"] == actual["info"]["version"] == "1.1.0"
     assert DOCUMENT["x-publication"]["partner_review"] == dict.fromkeys(("FE", "HW", "AI"), "PENDING")
     for path in DOCUMENT["paths"]:
         assert actual["paths"][path].keys() == DOCUMENT["paths"][path].keys()
@@ -287,7 +288,23 @@ def test_historical_candidate_is_superseded_without_losing_contract_content():
     assert archived["x-status"] == archived["x-contract-status"] == "SUPERSEDED"
     assert archived["info"]["version"] == "0.7.1-core-draft"
     assert archived["x-superseded-by"]["contract"] == "../../openapi.json"
-    assert archived["x-superseded-by"]["version"] == DOCUMENT["info"]["version"]
-    # Promotion preserves every operation, schema, description, error and example.
+    # The archived promotion record names its original successor, not every later release.
+    assert archived["x-superseded-by"]["version"] == "1.0.0"
+    previous = deepcopy(DOCUMENT)
+    del previous["paths"]["/api/v1/sensor-history/chart"]
+    logs = previous["paths"]["/api/v1/sensor-logs"]["get"]
+    logs.pop("description")
+    logs["parameters"] = [p for p in logs["parameters"] if p["name"] != "order"]
+    next(p for p in logs["parameters"] if p["name"] == "continuation")["description"] = next(
+        p["description"] for p in archived["paths"]["/api/v1/sensor-logs"]["get"]["parameters"]
+        if p["name"] == "continuation"
+    )
+    del logs["responses"]["200"]["content"]["application/json"]["example"]["query"]["order"]
+    schemas = previous["components"]["schemas"]
+    for name in ("ChartPoint", "ChartQuery", "ChartResponse", "ChartSeries"):
+        del schemas[name]
+    del schemas["HistoryQuery"]["properties"]["order"]
+    schemas["HistoryQuery"]["required"].remove("order")
+    # Beyond the explicit 1.1.0 additions, preserve all archived wire content and examples.
     for key in ("paths", "components", "security", "x-baseline-delta", "x-abuse-policy"):
-        assert archived[key] == DOCUMENT[key]
+        assert archived[key] == previous[key]

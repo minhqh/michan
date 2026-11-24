@@ -42,11 +42,11 @@ def test_published_operations_preserve_response_contract(
 def test_all_fifteen_candidate_operations_match_independent_draft(auth_app):
     generated = auth_app.api.openapi()
     draft = candidate("openapi.commands.draft.json")
-    # 005–008 add four explicitly declared HTTP operations. Preserve all fifteen
+    # Core and chart add five explicitly declared HTTP operations. Preserve all fifteen
     # 004 operations; their contracts below are still compared independently.
-    additions = {"/api/v1/voice-commands", "/api/v1/suggestions", "/api/v1/suggestions/{suggestion_id}/decision", "/api/v1/alerts"}
+    additions = {"/api/v1/voice-commands", "/api/v1/suggestions", "/api/v1/suggestions/{suggestion_id}/decision", "/api/v1/alerts", "/api/v1/sensor-history/chart"}
     assert set(generated["paths"]) == set(draft["paths"]) | additions
-    assert sum(len(operations) for operations in generated["paths"].values()) == 19
+    assert sum(len(operations) for operations in generated["paths"].values()) == 20
     for path in (
         "/api/v1/commands",
         "/api/v1/commands/{cmd_id}",

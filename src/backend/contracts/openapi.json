@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Mi-chan backend HTTP API",
-    "version": "1.0.0",
-    "description": "Published HTTP contract for all 19 existing /api/v1 operations. This file is the authoritative frontend integration source; use frontend-api-guide.md for HTTP semantics and the separate frontend WebSocket guide. Published by the user decision recorded in x-publication. Partner review and integration acceptance remain pending. Examples are synthetic, never credentials or acceptance evidence."
+    "version": "1.1.0",
+    "description": "Published HTTP contract for all 20 /api/v1 operations, including sensor history charts and directional sensor logs. This file is the authoritative frontend integration source; use frontend-api-guide.md for HTTP semantics and the separate frontend WebSocket guide. Published by the user decision recorded in x-publication. Partner review and integration acceptance remain pending. Examples are synthetic, never credentials or acceptance evidence."
   },
   "servers": [
     {
@@ -1029,6 +1029,20 @@
             "description": "Exclusive; from < to and span <= 7 days."
           },
           {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            },
+            "description": "Direction of all three stable ordering keys; only on the initial request."
+          },
+          {
             "name": "page_size",
             "in": "query",
             "required": false,
@@ -1050,7 +1064,7 @@
               "minLength": 1,
               "maxLength": 8192
             },
-            "description": "Opaque token. Follow-up request must contain only this parameter; v1 has no automatic expiry."
+            "description": "Opaque signed cursor without automatic expiry. Follow-up request must contain only this parameter, including no order. Legacy v1 means asc; v2 binds order."
           }
         ],
         "responses": {
@@ -1075,7 +1089,8 @@
                     "to": "2026-11-11T03:00:02Z",
                     "gateway_id": null,
                     "sensor_id": null,
-                    "page_size": 100
+                    "page_size": 100,
+                    "order": "asc"
                   },
                   "items": [
                     {
@@ -1142,7 +1157,8 @@
           "frontend": "PENDING",
           "runtime": "available",
           "uat": "PENDING"
-        }
+        },
+        "description": "Raw event history ordered by (measured_at, gateway_id, event_id), ascending by default or descending with order=desc. A signed continuation binds user, catalog, filters, order, page size and committed revision fence. Send only continuation on subsequent pages. Legacy v1 cursors remain ascending; new v2 cursors bind order. Live and replay inserts after the fence appear only on a new query."
       }
     },
     "/api/v1/commands": {
@@ -5191,6 +5207,411 @@
         },
         "description": "Status-filtered page, default ACTIVE; no all status. limit 1..100 (default 20), offset 0..1000000 (default 0). Reject unknown/duplicate query fields and GET body. Newest created_at and ID first. Offset pages are live, not snapshot cursors. Alerts are ACTIVE/RESOLVED episodes, independent of suggestions. No acknowledge endpoint. alarm_output delivery is not verified physical sound."
       }
+    },
+    "/api/v1/sensor-history/chart": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Read representative sensor history points",
+        "description": "Exact [from,to) UTC range, positive and at most 7 days. DHT11 returns temperature and humidity; LDR returns raw light. Split the range into point_count equal buckets. Per quantity select only VALID samples nearest the exact bucket center, ties by measured_at, gateway_id, event_id ascending. Preserve measured_at and value of the selected real sample. Count valid samples and select in one SQL statement snapshot. Empty buckets return NO_DATA/null/null/0. Every series has exactly point_count points. bucket_at rounds the exact center to nearest microsecond, ties to even; selection uses the unrounded center. The backend does not align the requested interval to local days.",
+        "operationId": "readSensorHistoryChart",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartResponse"
+                },
+                "examples": {
+                  "dht11": {
+                    "summary": "dht11: 11 real-sample/gap points per series",
+                    "value": {
+                      "query": {
+                        "from": "2026-11-24T03:00:00Z",
+                        "to": "2026-11-24T14:00:00Z",
+                        "sensor_id": "dht-01",
+                        "point_count": 11
+                      },
+                      "series": [
+                        {
+                          "sensor_id": "dht-01",
+                          "sensor_type": "DHT11",
+                          "quantity": "temperature",
+                          "unit": "Cel",
+                          "points": [
+                            {
+                              "bucket_at": "2026-11-24T03:30:00Z",
+                              "measured_at": "2026-11-24T03:29:00Z",
+                              "value": 26.5,
+                              "quality": "VALID",
+                              "sample_count": 2
+                            },
+                            {
+                              "bucket_at": "2026-11-24T04:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T05:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T06:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T07:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T08:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T09:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T10:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T11:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T12:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T13:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            }
+                          ]
+                        },
+                        {
+                          "sensor_id": "dht-01",
+                          "sensor_type": "DHT11",
+                          "quantity": "humidity",
+                          "unit": "%",
+                          "points": [
+                            {
+                              "bucket_at": "2026-11-24T03:30:00Z",
+                              "measured_at": "2026-11-24T03:29:00Z",
+                              "value": 60,
+                              "quality": "VALID",
+                              "sample_count": 2
+                            },
+                            {
+                              "bucket_at": "2026-11-24T04:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T05:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T06:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T07:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T08:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T09:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T10:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T11:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T12:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T13:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "ldr": {
+                    "summary": "ldr: 11 real-sample/gap points per series",
+                    "value": {
+                      "query": {
+                        "from": "2026-11-24T03:00:00Z",
+                        "to": "2026-11-24T14:00:00Z",
+                        "sensor_id": "ldr-01",
+                        "point_count": 11
+                      },
+                      "series": [
+                        {
+                          "sensor_id": "ldr-01",
+                          "sensor_type": "LDR",
+                          "quantity": "light",
+                          "unit": "raw",
+                          "points": [
+                            {
+                              "bucket_at": "2026-11-24T03:30:00Z",
+                              "measured_at": "2026-11-24T03:29:00Z",
+                              "value": 400,
+                              "quality": "VALID",
+                              "sample_count": 2
+                            },
+                            {
+                              "bucket_at": "2026-11-24T04:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T05:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T06:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T07:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T08:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T09:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T10:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T11:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T12:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            },
+                            {
+                              "bucket_at": "2026-11-24T13:30:00Z",
+                              "measured_at": null,
+                              "value": null,
+                              "quality": "NO_DATA",
+                              "sample_count": 0
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Validation"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "description": "Required inclusive timestamp with timezone, normalized to UTC without changing the instant."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "description": "Required exclusive timestamp with timezone; from < to and span <= 7 days."
+          },
+          {
+            "name": "sensor_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])"
+            },
+            "description": "Required catalog DHT11 or LDR ID. Unknown or unsupported sensor (including REED) returns 422 VALIDATION_ERROR field sensor_id."
+          },
+          {
+            "name": "point_count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                11,
+                13,
+                15
+              ],
+              "default": 13,
+              "x-lexical-integer": true
+            },
+            "description": "Decimal digits only; supported counts 11, 13 and 15; default 13."
+          }
+        ],
+        "x-roles": [
+          "HOME_USER",
+          "ADMIN"
+        ],
+        "x-query-policy": "Admission and auth before parsing; reject unknown or repeated parameters; no GET body.",
+        "x-abuse-protection": {
+          "required": true,
+          "budgets": [
+            "global",
+            "reads"
+          ]
+        },
+        "x-contract-review": {
+          "frontend": "PENDING",
+          "runtime": "available",
+          "uat": "PENDING"
+        }
+      }
     }
   },
   "components": {
@@ -6154,6 +6575,13 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000
+          },
+          "order": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ]
           }
         },
         "required": [
@@ -6161,7 +6589,8 @@
           "to",
           "gateway_id",
           "sensor_id",
-          "page_size"
+          "page_size",
+          "order"
         ]
       },
       "SensorEvent": {
@@ -8246,6 +8675,407 @@
         ],
         "title": "SuggestionCommand",
         "description": "One action's admitted command identity within a confirmed group."
+      },
+      "ChartPoint": {
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "quality": {
+                  "const": "VALID"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "measured_at": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                },
+                "sample_count": {
+                  "minimum": 1.0
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "measured_at": {
+                  "type": "null"
+                },
+                "value": {
+                  "type": "null"
+                },
+                "sample_count": {
+                  "const": 0
+                }
+              }
+            }
+          }
+        ],
+        "properties": {
+          "bucket_at": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+            "format": "date-time",
+            "title": "Bucket At"
+          },
+          "measured_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured At"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "NO_DATA"
+            ],
+            "title": "Quality"
+          },
+          "sample_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Sample Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bucket_at",
+          "measured_at",
+          "value",
+          "quality",
+          "sample_count"
+        ],
+        "title": "ChartPoint",
+        "description": "One real measurement or an explicit gap at an equal bucket's center."
+      },
+      "ChartQuery": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+            "format": "date-time",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+            "format": "date-time",
+            "title": "To"
+          },
+          "sensor_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])",
+            "title": "Sensor Id"
+          },
+          "point_count": {
+            "type": "integer",
+            "enum": [
+              11,
+              13,
+              15
+            ],
+            "title": "Point Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "sensor_id",
+          "point_count"
+        ],
+        "title": "ChartQuery",
+        "description": "Effective UTC interval, sensor and requested bucket count."
+      },
+      "ChartResponse": {
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "query": {
+                  "properties": {
+                    "point_count": {
+                      "const": 11
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "series": {
+                  "items": {
+                    "properties": {
+                      "points": {
+                        "maxItems": 11,
+                        "minItems": 11
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "query": {
+                  "properties": {
+                    "point_count": {
+                      "const": 13
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "series": {
+                  "items": {
+                    "properties": {
+                      "points": {
+                        "maxItems": 13,
+                        "minItems": 13
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "query": {
+                  "properties": {
+                    "point_count": {
+                      "const": 15
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "series": {
+                  "items": {
+                    "properties": {
+                      "points": {
+                        "maxItems": 15,
+                        "minItems": 15
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "oneOf": [
+          {
+            "properties": {
+              "series": {
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "quantity": {
+                        "const": "temperature"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "quantity": {
+                        "const": "humidity"
+                      }
+                    }
+                  }
+                ],
+                "maxItems": 2,
+                "minItems": 2
+              }
+            }
+          },
+          {
+            "properties": {
+              "series": {
+                "items": {
+                  "properties": {
+                    "quantity": {
+                      "const": "light"
+                    }
+                  }
+                },
+                "maxItems": 1,
+                "minItems": 1
+              }
+            }
+          }
+        ],
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/ChartQuery"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/ChartSeries"
+            },
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Series"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "query",
+          "series"
+        ],
+        "title": "ChartResponse",
+        "description": "Bounded, independent quantity series for one chart request."
+      },
+      "ChartSeries": {
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "quantity": {
+                  "const": "temperature"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sensor_type": {
+                  "const": "DHT11"
+                },
+                "unit": {
+                  "const": "Cel"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "quantity": {
+                  "const": "humidity"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sensor_type": {
+                  "const": "DHT11"
+                },
+                "unit": {
+                  "const": "%"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "quantity": {
+                  "const": "light"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sensor_type": {
+                  "const": "LDR"
+                },
+                "unit": {
+                  "const": "raw"
+                }
+              }
+            }
+          }
+        ],
+        "properties": {
+          "sensor_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^(?![\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?![\\s\\S]*[\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]$)[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]+(?![\\s\\S])",
+            "title": "Sensor Id"
+          },
+          "sensor_type": {
+            "type": "string",
+            "enum": [
+              "DHT11",
+              "LDR"
+            ],
+            "title": "Sensor Type"
+          },
+          "quantity": {
+            "type": "string",
+            "enum": [
+              "temperature",
+              "humidity",
+              "light"
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "Cel",
+              "%",
+              "raw"
+            ],
+            "title": "Unit"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ChartPoint"
+            },
+            "type": "array",
+            "maxItems": 15,
+            "minItems": 11,
+            "title": "Points"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sensor_id",
+          "sensor_type",
+          "quantity",
+          "unit",
+          "points"
+        ],
+        "title": "ChartSeries",
+        "description": "Supported sensor quantity with its original catalog unit."
       }
     },
     "responses": {
@@ -8586,5 +9416,15 @@
       "AI": "PENDING"
     },
     "external_integration_acceptance": "PENDING"
+  },
+  "x-release-delta": {
+    "from_version": "1.0.0",
+    "version": "1.1.0",
+    "date": "2026-11-24",
+    "added_operations": [
+      "readSensorHistoryChart"
+    ],
+    "sensor_logs": "Optional order=asc|desc; default asc. New signed cursor v2 binds order. Legacy v1 cursors remain asc.",
+    "gateway_contract": "v3 remains draft; LED resync revision fix does not change wire schema."
   }
 }

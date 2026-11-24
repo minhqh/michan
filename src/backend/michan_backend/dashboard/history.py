@@ -44,6 +44,8 @@ def history(
         query = {
             k: cursor[k] for k in ("from", "to", "gateway_id", "sensor_id", "page_size")
         }
+        # Legacy v1 cursors have no direction and remain ascending.
+        query["order"] = cursor.get("order", "asc")
         query["from"], query["to"] = (
             timestamp(query["from"]),
             timestamp(query["to"]),
@@ -113,7 +115,7 @@ def history(
         row = rows[-1]
         token = encode(
             dict(
-                v=1,
+                v=2,
                 subject=subject,
                 catalog_id=metadata["catalog_id"],
                 fence=fence,

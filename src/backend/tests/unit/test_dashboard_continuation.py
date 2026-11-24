@@ -58,3 +58,32 @@ def test_signed_bad_fields(changes):
     p.update(changes)
     with pytest.raises(Problem):
         decode(encode(p, b"a" * 32), b"a" * 32, "user", "catalog", 3)
+
+
+@pytest.mark.parametrize("order", ["asc", "desc"])
+def test_v2_direction_roundtrip_and_signature(order):
+    import base64
+    import json
+
+    p = dict(payload(), v=2, order=order)
+    key = b"a" * 32
+    token = encode(p, key)
+    assert decode(token, key, "user", "catalog", 3) == p
+    _raw, mac = token.split(".")
+    p["order"] = "desc" if order == "asc" else "asc"
+    forged_raw = base64.urlsafe_b64encode(
+        json.dumps(p, sort_keys=True, separators=(",", ":")).encode()
+    ).decode().rstrip("=")
+    with pytest.raises(Problem):
+        decode(forged_raw + "." + mac, key, "user", "catalog", 3)
+
+
+@pytest.mark.parametrize("changes", [
+    {"v": 1, "order": "desc"}, {"v": 2, "order": "DESC"},
+    {"v": 2, "order": None}, {"v": 2, "order": []}, {"v": 3, "order": "asc"},
+])
+def test_signed_cursor_rejects_invalid_version_direction(changes):
+    p = dict(payload(), **changes)
+    key = b"a" * 32
+    with pytest.raises(Problem):
+        decode(encode(p, key), key, "user", "catalog", 3)

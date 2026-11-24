@@ -20,6 +20,7 @@ OPERATIONS = {
     ("get", "/api/v1/devices"): "listDevices",
     ("get", "/api/v1/sensors/latest"): "readLatestSensors",
     ("get", "/api/v1/sensor-logs"): "listSensorLogs",
+    ("get", "/api/v1/sensor-history/chart"): "readSensorHistoryChart",
     ("post", "/api/v1/commands"): "createCommand",
     ("get", "/api/v1/commands/{cmd_id}"): "getCommand",
     ("get", "/api/v1/command-logs"): "listCommandLogs",

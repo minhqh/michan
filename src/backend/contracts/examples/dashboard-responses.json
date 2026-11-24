@@ -101,7 +101,8 @@
         "to": "2026-11-11T03:00:02Z",
         "gateway_id": null,
         "sensor_id": null,
-        "page_size": 100
+        "page_size": 100,
+        "order": "asc"
       },
       "items": [
         {

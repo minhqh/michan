@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExportIcon } from "../components/icons/Icons";
 import { isHistoryApiEnabled } from "../api/client";
 import { historyService } from "../services/historyService";
@@ -400,7 +400,10 @@ function MockHistoryTable({ items }) {
 }
 
 const CHART_FETCH_PAGE_SIZE = 1000;
-const MAX_CHART_PAGES_PER_BATCH = 50;
+// Scan every cursor page to cover the complete selected interval. Pace requests
+// below the Backend's shared rolling read budget instead of truncating at 3 pages.
+const CHART_PAGE_REQUEST_GAP_MS = 1800;
+const HISTORY_AUTO_REFRESH_INTERVAL_MS = 30_000;
 const CHART_SAMPLE_DIVISIONS = { today: 10, "24h": 12, "7d": 14 };
 
 function appendUniqueEvents(currentItems, incomingItems) {
@@ -442,6 +445,7 @@ function buildBackendChartData(items, range, window) {
       };
     })
     .filter(Boolean)
+    .filter((event) => event.temp !== null || event.hum !== null)
     .sort((left, right) => left.timestamp - right.timestamp);
 
   // Ten divisions need eleven endpoints. Select the real event nearest to
@@ -489,14 +493,25 @@ function buildBackendChartData(items, range, window) {
     }
 
     sampled.push(
-      representative || {
-        timestamp: Math.round(target),
-        measuredAt: null,
-        eventId: null,
-        temp: null,
-        hum: null,
-        isGap: true,
-      },
+      representative
+        ? {
+            // The chart node is aligned to the evenly spaced timeline marker.
+            // The tooltip separately identifies the real source measurement.
+            timestamp: Math.round(target),
+            measuredAt: representative.measuredAt,
+            eventId: representative.eventId,
+            temp: representative.temp,
+            hum: representative.hum,
+            isGap: false,
+          }
+        : {
+            timestamp: Math.round(target),
+            measuredAt: null,
+            eventId: null,
+            temp: null,
+            hum: null,
+            isGap: true,
+          },
     );
 
     // Advance past this disjoint candidate window. Events at bucketEnd are
@@ -505,6 +520,34 @@ function buildBackendChartData(items, range, window) {
   }
 
   return sampled;
+}
+
+function BackendChartTooltip({ active, payload, label }) {
+  if (!active || !Array.isArray(payload) || payload.length === 0) return null;
+  const sample = payload[0]?.payload || {};
+  const temp = sample.temp;
+  const hum = sample.hum;
+
+  return (
+    <div className="rounded-lg border border-white/10 bg-[#0f1629] px-3 py-2 text-xs shadow-xl">
+      <p className="font-semibold text-slate-100">Mốc thời gian</p>
+      <p className="mt-0.5 text-slate-300">{formatDateTime(Number(label))}</p>
+      {sample.measuredAt && (
+        <p className="mt-1 text-[10px] text-slate-500">
+          Số đo thực tế gần nhất: {formatDateTime(sample.measuredAt)}
+        </p>
+      )}
+      {sample.eventId && (
+        <p className="mt-0.5 max-w-56 truncate font-mono text-[9px] text-slate-600" title={sample.eventId}>
+          Event: {sample.eventId}
+        </p>
+      )}
+      <div className="mt-2 space-y-1">
+        <p className="text-orange-400">Nhiệt độ: {temp ?? "—"}{temp !== null ? " °C" : ""}</p>
+        <p className="text-cyan-400">Độ ẩm: {hum ?? "—"}{hum !== null ? " %" : ""}</p>
+      </div>
+    </div>
+  );
 }
 
 export default function HistoryPage() {
@@ -538,6 +581,54 @@ export default function HistoryPage() {
   );
   const [knownSensorIds, setKnownSensorIds] = useState([]);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [historyRetryWaitSeconds, setHistoryRetryWaitSeconds] = useState(0);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState(null);
+  const rateLimitUntilRef = useRef(0);
+  const manualResumeRequiredRef = useRef(false);
+  const pageBusyRef = useRef(true);
+  const chartItemsRef = useRef(chartItems);
+  chartItemsRef.current = chartItems;
+  const preserveTableDataRef = useRef(false);
+  const selectionRef = useRef({ range, sensorId });
+  selectionRef.current = { range, sensorId };
+  pageBusyRef.current = tableLoading || tableLoadingMore || chartLoading || chartLoadingMore;
+
+  // Countdown is presentation only. When it reaches zero, no request is sent
+  // automatically; the user chooses when to retry, as required by API v1.0.0.
+  useEffect(() => {
+    if (historyRetryWaitSeconds <= 0) return undefined;
+    const timer = window.setTimeout(() => {
+      setHistoryRetryWaitSeconds((current) => Math.max(0, current - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [historyRetryWaitSeconds]);
+
+
+  const registerRateLimit = useCallback((error) => {
+    if (error?.status !== 429 && error?.code !== "RATE_LIMITED") return 0;
+
+    const retryAfter = Number(error?.retryAfter);
+    // Retry-After is mandatory in Backend v1.0.0. Use a conservative fallback
+    // only if a proxy stripped the header, and never replay the blocked request.
+    const waitSeconds =
+      Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.ceil(retryAfter)
+        : 60;
+    const until = Date.now() + waitSeconds * 1000;
+    rateLimitUntilRef.current = Math.max(rateLimitUntilRef.current, until);
+    manualResumeRequiredRef.current = true;
+    setHistoryRetryWaitSeconds(
+      Math.max(1, Math.ceil((rateLimitUntilRef.current - Date.now()) / 1000)),
+    );
+    return waitSeconds;
+  }, []);
+
+  const waitBeforeChartPage = useCallback(async (signal) => {
+    await new Promise((resolve) =>
+      window.setTimeout(resolve, CHART_PAGE_REQUEST_GAP_MS),
+    );
+    return !signal?.aborted;
+  }, []);
 
   // Log table: first page is intentionally independent from chart history.
   useEffect(() => {
@@ -557,7 +648,13 @@ export default function HistoryPage() {
           throw new Error("Dữ liệu Sensor Logs không đúng định dạng.");
         }
 
-        setTableItems(result.items);
+        setTableItems((current) => {
+          const nextItems = preserveTableDataRef.current
+            ? appendUniqueEvents(current, result.items)
+            : result.items;
+          preserveTableDataRef.current = false;
+          return nextItems;
+        });
         setTableMockChart(result.mockChart || []);
         setSource(result.source);
         setTableQuery(result.query);
@@ -572,14 +669,13 @@ export default function HistoryPage() {
         );
         setTableError("");
         setTableLoadMoreError("");
+        setLastRefreshedAt(new Date());
       })
       .catch((loadError) => {
         if (controller.signal.aborted) return;
+        registerRateLimit(loadError);
+        manualResumeRequiredRef.current = true;
         setTableError(getErrorMessage(loadError));
-        setTableItems([]);
-        setTableMockChart([]);
-        setTableQuery(null);
-        setTableNextContinuation(null);
       })
       .finally(() => {
         if (!controller.signal.aborted) setTableLoading(false);
@@ -593,16 +689,18 @@ export default function HistoryPage() {
     refreshKey,
     rangeWindow.from,
     rangeWindow.to,
+    registerRateLimit,
   ]);
 
-  // Chart: scan its own cursor stream with the maximum contract page size.
-  // The complete interval is fetched independently; rendering is downsampled
-  // to 10 / 12 / 14 real representative points according to the selected range.
+  // Chart: scan its own cursor stream through the end of the selected interval.
+  // The page size is 1000 and cursor requests are paced to respect shared quota.
   useEffect(() => {
     if (!isHistoryApiEnabled) return undefined;
 
     const controller = new AbortController();
     let currentItems = [];
+    const previousChartItems = chartItemsRef.current;
+    const preservePreviousChartUntilComplete = previousChartItems.length > 0;
     let cursor = null;
     let pageCount = 0;
     const seenCursors = new Set();
@@ -623,23 +721,25 @@ export default function HistoryPage() {
         }
 
         currentItems = appendUniqueEvents(currentItems, page.items);
+        if (!preservePreviousChartUntilComplete) setChartItems(currentItems);
         cursor = page.nextContinuation;
         pageCount = 1;
         setChartQuery(page.query);
         setChartNextContinuation(cursor);
         setChartPagesLoaded(pageCount);
 
-        while (
-          cursor &&
-          pageCount < MAX_CHART_PAGES_PER_BATCH &&
-          !controller.signal.aborted
-        ) {
+        while (cursor && !controller.signal.aborted) {
           if (seenCursors.has(cursor)) {
             throw new Error(
               "Backend lặp continuation token; đã dừng tải để tránh vòng lặp vô hạn.",
             );
           }
           seenCursors.add(cursor);
+          if (!(await waitBeforeChartPage(controller.signal))) return;
+          if (isHistoryRateLimited()) {
+            manualResumeRequiredRef.current = true;
+            break;
+          }
 
           page = await historyService.getNextPage({
             continuation: cursor,
@@ -653,6 +753,7 @@ export default function HistoryPage() {
           }
 
           currentItems = appendUniqueEvents(currentItems, page.items);
+          if (!preservePreviousChartUntilComplete) setChartItems(currentItems);
           cursor = page.nextContinuation;
           pageCount += 1;
           setChartNextContinuation(cursor);
@@ -661,7 +762,9 @@ export default function HistoryPage() {
         if (!controller.signal.aborted) setChartItems(currentItems);
       } catch (loadError) {
         if (!controller.signal.aborted) {
-          setChartItems(currentItems);
+          registerRateLimit(loadError);
+          manualResumeRequiredRef.current = true;
+          setChartItems(appendUniqueEvents(previousChartItems, currentItems));
           setChartError(getErrorMessage(loadError));
         }
       } finally {
@@ -671,7 +774,15 @@ export default function HistoryPage() {
 
     loadChartPages();
     return () => controller.abort();
-  }, [range, sensorId, refreshKey, rangeWindow.from, rangeWindow.to]);
+  }, [
+    range,
+    sensorId,
+    refreshKey,
+    rangeWindow.from,
+    rangeWindow.to,
+    registerRateLimit,
+    waitBeforeChartPage,
+  ]);
 
   const chartData = useMemo(() => {
     if (source === "mock") {
@@ -720,39 +831,60 @@ export default function HistoryPage() {
   ).length;
   const chartDhtEventCount = chartDhtEvents.length;
 
-  const resetBothStreams = (nextRange, nextSensorId = sensorId) => {
+  const resetBothStreams = (
+    nextRange,
+    nextSensorId = sensorId,
+    { preserveData = false } = {},
+  ) => {
     const nextWindow = getHistoryWindow(nextRange);
     setRangeWindow(nextWindow);
     setRange(nextRange);
     setSensorId(nextSensorId);
+    preserveTableDataRef.current = preserveData;
+
+    if (preserveData) {
+      const fromMs = Date.parse(nextWindow.from);
+      const toMs = Date.parse(nextWindow.to);
+      setTableItems((current) => current.filter((event) => {
+        const measuredAt = Date.parse(event?.measured_at || event?.ts || "");
+        return !Number.isFinite(measuredAt) || (measuredAt >= fromMs && measuredAt < toMs);
+      }));
+    }
 
     setTableLoading(true);
     setTableError("");
-    setTableItems([]);
     setTableQuery(null);
     setTableNextContinuation(null);
     setTableLoadMoreError("");
+    if (!preserveData) setTableItems([]);
 
     if (isHistoryApiEnabled) setChartLoading(true);
     setChartError("");
-    setChartItems([]);
     setChartQuery(null);
     setChartNextContinuation(null);
     setChartLoadMoreError("");
     setChartPagesLoaded(0);
+    if (!preserveData) setChartItems([]);
   };
 
+  const isHistoryRateLimited = () => Date.now() < rateLimitUntilRef.current;
+
   const handleRangeChange = (nextRange) => {
-    if (nextRange === range) return;
+    if (isHistoryRateLimited() || nextRange === range) return;
+    manualResumeRequiredRef.current = false;
     resetBothStreams(nextRange);
+    setRefreshKey((value) => value + 1);
   };
 
   const handleSensorChange = (nextSensorId) => {
-    if (nextSensorId === sensorId) return;
+    if (isHistoryRateLimited() || nextSensorId === sensorId) return;
+    manualResumeRequiredRef.current = false;
     resetBothStreams(range, nextSensorId);
+    setRefreshKey((value) => value + 1);
   };
 
   const handleTablePageSizeChange = (nextPageSize) => {
+    if (isHistoryRateLimited()) return;
     const parsed = Number.parseInt(nextPageSize, 10);
     if (
       !Number.isInteger(parsed) ||
@@ -762,7 +894,9 @@ export default function HistoryPage() {
     )
       return;
 
-    // A table page-size change must not reset or re-fetch the chart stream.
+    manualResumeRequiredRef.current = false;
+    // A table page-size change resets only the table stream.
+    preserveTableDataRef.current = false;
     setTablePageSize(parsed);
     setTableLoading(true);
     setTableError("");
@@ -772,13 +906,41 @@ export default function HistoryPage() {
     setTableLoadMoreError("");
   };
 
+  const refreshCurrentSelection = ({ preserveData = true } = {}) => {
+    const current = selectionRef.current;
+    manualResumeRequiredRef.current = false;
+    resetBothStreams(current.range, current.sensorId, { preserveData });
+    setRefreshKey((value) => value + 1);
+  };
+  const refreshCurrentSelectionRef = useRef(refreshCurrentSelection);
+  refreshCurrentSelectionRef.current = refreshCurrentSelection;
+
   const handleReloadHistory = () => {
-    resetBothStreams(range);
-    setRefreshKey((current) => current + 1);
+    if (isHistoryRateLimited()) return;
+    refreshCurrentSelection({ preserveData: true });
   };
 
+  // Do not refresh on every sensor.updated WebSocket message. Poll at most once
+  // every 30 seconds, only when the current scan is idle and the tab is visible.
+  // Keep the last successful chart/table visible while the replacement snapshot loads.
+  useEffect(() => {
+    if (!isHistoryApiEnabled) return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      if (pageBusyRef.current || Date.now() < rateLimitUntilRef.current) return;
+      if (manualResumeRequiredRef.current) return;
+      refreshCurrentSelectionRef.current?.({ preserveData: true });
+    }, HISTORY_AUTO_REFRESH_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const handleLoadMoreTable = async () => {
-    if (!tableNextContinuation || tableLoadingMore) return;
+    if (
+      isHistoryRateLimited() ||
+      !tableNextContinuation ||
+      tableLoadingMore
+    ) return;
+    manualResumeRequiredRef.current = false;
     setTableLoadingMore(true);
     setTableLoadMoreError("");
     try {
@@ -796,6 +958,8 @@ export default function HistoryPage() {
         ].sort(),
       );
     } catch (loadError) {
+      registerRateLimit(loadError);
+      manualResumeRequiredRef.current = true;
       setTableLoadMoreError(getErrorMessage(loadError));
     } finally {
       setTableLoadingMore(false);
@@ -803,7 +967,12 @@ export default function HistoryPage() {
   };
 
   const handleLoadMoreChart = async () => {
-    if (!chartNextContinuation || chartLoadingMore) return;
+    if (
+      isHistoryRateLimited() ||
+      !chartNextContinuation ||
+      chartLoadingMore
+    ) return;
+    manualResumeRequiredRef.current = false;
     setChartLoadingMore(true);
     setChartLoadMoreError("");
     setChartError("");
@@ -813,13 +982,20 @@ export default function HistoryPage() {
       let pagesLoaded = 0;
       const seenCursors = new Set();
 
-      while (cursor && pagesLoaded < MAX_CHART_PAGES_PER_BATCH) {
+      while (cursor) {
         if (seenCursors.has(cursor)) {
           throw new Error(
             "Backend lặp continuation token; đã dừng tải để tránh vòng lặp vô hạn.",
           );
         }
         seenCursors.add(cursor);
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, CHART_PAGE_REQUEST_GAP_MS),
+        );
+        if (isHistoryRateLimited()) {
+          manualResumeRequiredRef.current = true;
+          break;
+        }
         const result = await historyService.getNextPage({
           continuation: cursor,
         });
@@ -832,7 +1008,10 @@ export default function HistoryPage() {
 
       setChartItems(currentItems);
       setChartNextContinuation(cursor);
+      if (cursor) manualResumeRequiredRef.current = true;
     } catch (loadError) {
+      registerRateLimit(loadError);
+      manualResumeRequiredRef.current = true;
       setChartItems(currentItems);
       setChartLoadMoreError(getErrorMessage(loadError));
     } finally {
@@ -873,7 +1052,7 @@ export default function HistoryPage() {
             key={item.value}
             type="button"
             onClick={() => handleRangeChange(item.value)}
-            disabled={tableLoading || tableLoadingMore || chartLoadingMore}
+            disabled={historyRetryWaitSeconds > 0 || tableLoading || tableLoadingMore || chartLoading || chartLoadingMore}
             className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition ${range === item.value ? "border-cyan-500/30 bg-cyan-500/20 text-cyan-300" : "border-transparent text-slate-400 hover:bg-white/5 hover:text-white"}`}
           >
             {item.label}
@@ -883,7 +1062,7 @@ export default function HistoryPage() {
         <button
           type="button"
           onClick={handleReloadHistory}
-          disabled={tableLoading || tableLoadingMore || chartLoadingMore}
+          disabled={historyRetryWaitSeconds > 0 || tableLoading || tableLoadingMore || chartLoadingMore}
           className="rounded-lg bg-white/5 px-3 py-1.5 text-sm font-medium text-slate-300 transition hover:bg-white/10 disabled:cursor-wait disabled:opacity-40"
         >
           Làm mới
@@ -896,7 +1075,7 @@ export default function HistoryPage() {
               <select
                 value={sensorId}
                 onChange={(event) => handleSensorChange(event.target.value)}
-                disabled={tableLoading || chartLoadingMore || tableLoadingMore}
+                disabled={historyRetryWaitSeconds > 0 || tableLoading || chartLoadingMore || tableLoadingMore}
                 className="rounded-lg border border-white/10 bg-[#0f1629] px-2.5 py-2 text-xs text-slate-200 outline-none focus:border-cyan-500/50"
               >
                 <option value="">Tất cả cảm biến</option>
@@ -914,7 +1093,7 @@ export default function HistoryPage() {
                 onChange={(event) =>
                   handleTablePageSizeChange(event.target.value)
                 }
-                disabled={tableLoading || tableLoadingMore}
+                disabled={historyRetryWaitSeconds > 0 || tableLoading || tableLoadingMore}
                 className="rounded-lg border border-white/10 bg-[#0f1629] px-2.5 py-2 text-xs text-slate-200 outline-none focus:border-cyan-500/50"
               >
                 {PAGE_SIZES.map((size) => (
@@ -940,6 +1119,17 @@ export default function HistoryPage() {
         </button>
       </div>
 
+      {historyRetryWaitSeconds > 0 && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-100"
+        >
+          Backend đang giới hạn tần suất đọc. Chờ {historyRetryWaitSeconds} giây
+          theo `Retry-After` rồi bạn có thể chủ động tải lại. History sẽ không tự
+          gửi lại request bị giới hạn.
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
         <div className="flex flex-wrap items-center gap-2">
           <span
@@ -953,6 +1143,9 @@ export default function HistoryPage() {
               · {formatDateTime(chartWindowForDisplay.from)} –{" "}
               {formatDateTime(chartWindowForDisplay.to)}
             </span>
+          )}
+          {lastRefreshedAt && (
+            <span>· Cập nhật lúc {formatDateTime(lastRefreshedAt.toISOString())}</span>
           )}
         </div>
         {source === "backend" ? (
@@ -974,6 +1167,7 @@ export default function HistoryPage() {
           <button
             type="button"
             onClick={handleReloadHistory}
+            disabled={historyRetryWaitSeconds > 0}
             className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-sm text-slate-200 hover:bg-white/15"
           >
             Thử lại
@@ -987,7 +1181,7 @@ export default function HistoryPage() {
             <h2 className="text-sm font-semibold text-white">{chartTitle}</h2>
             <p className="mt-1 text-[11px] text-slate-500">
               {source === "backend"
-                ? `Biểu đồ có cursor riêng, không phụ thuộc phân trang bảng. Tự lấy dữ liệu theo từng trang ${CHART_FETCH_PAGE_SIZE} event rồi rút gọn còn tối đa ${chartSampleCount} mốc thực tế cho ${chartDivisionCount} khoảng chia; khoảng không có event được giữ trống.`
+                ? `Biểu đồ có cursor riêng, độc lập với bảng và quét toàn bộ khoảng thời gian đã chọn. Mỗi request lấy tối đa ${CHART_FETCH_PAGE_SIZE} event, có giãn cách để bảo vệ quota Backend. Dữ liệu được rút gọn thành ${chartSampleCount} mốc thời gian chia đều cho ${chartDivisionCount} khoảng.`
                 : "Biểu đồ sử dụng dữ liệu lịch sử Mock."}
             </p>
             {source === "backend" && loadedChartCoverage && (
@@ -1006,10 +1200,10 @@ export default function HistoryPage() {
             </span>
             {source === "backend" && (
               <span className="text-[10px] text-cyan-200">
-                {chartLoading
-                  ? `Đang quét lịch sử biểu đồ · ${chartPagesLoaded} trang`
+                {chartLoading || chartLoadingMore
+                  ? `Đang quét toàn bộ lịch sử · ${chartPagesLoaded} trang`
                   : chartNextContinuation
-                    ? `Đã quét ${chartPagesLoaded} trang · còn dữ liệu`
+                    ? `Đã quét ${chartPagesLoaded} trang · còn dữ liệu chờ tiếp tục`
                     : `Đã quét hết ${chartPagesLoaded} trang trong khoảng chọn`}
               </span>
             )}
@@ -1017,12 +1211,14 @@ export default function HistoryPage() {
               <button
                 type="button"
                 onClick={handleLoadMoreChart}
-                disabled={chartLoadingMore}
+                disabled={historyRetryWaitSeconds > 0 || chartLoadingMore}
                 className="rounded-lg border border-cyan-400/20 bg-cyan-500/10 px-3 py-2 text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-500/20 disabled:cursor-wait disabled:opacity-50"
               >
-                {chartLoadingMore
-                  ? "Đang tải mốc biểu đồ…"
-                  : "Tải tiếp dữ liệu biểu đồ"}
+                {historyRetryWaitSeconds > 0
+                  ? `Chờ ${historyRetryWaitSeconds}s để tải tiếp`
+                  : chartLoadingMore
+                    ? "Đang tải mốc biểu đồ…"
+                    : "Tiếp tục quét phần lịch sử còn lại"}
               </button>
             )}
           </div>
@@ -1090,10 +1286,11 @@ export default function HistoryPage() {
                       ? (value) => formatChartAxisTime(value, range)
                       : undefined
                   }
-                  tick={{ fill: "#64748b", fontSize: 10 }}
+                  interval={0}
+                  tick={{ fill: "#64748b", fontSize: range === "7d" ? 8 : 10 }}
                   axisLine={false}
                   tickLine={false}
-                  minTickGap={16}
+                  minTickGap={0}
                 />
                 <YAxis
                   tick={{ fill: "#64748b", fontSize: 10 }}
@@ -1101,6 +1298,7 @@ export default function HistoryPage() {
                   tickLine={false}
                 />
                 <Tooltip
+                  content={source === "backend" ? <BackendChartTooltip /> : undefined}
                   labelFormatter={(value) =>
                     source === "backend" ? formatDateTime(Number(value)) : value
                   }
@@ -1198,7 +1396,7 @@ export default function HistoryPage() {
             <button
               type="button"
               onClick={handleLoadMoreTable}
-              disabled={tableLoadingMore}
+              disabled={historyRetryWaitSeconds > 0 || tableLoadingMore}
               className="rounded-lg border border-cyan-400/20 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20 disabled:cursor-wait disabled:opacity-50"
             >
               {tableLoadingMore ? "Đang tải bản ghi…" : "Tải thêm bản ghi"}

@@ -12,15 +12,19 @@ import AdminUsersPage from "./pages/AdminUsersPage";
 import LoginPage from "./pages/LoginPage";
 import { alertService } from "./services/alertService";
 import { authService } from "./services/authService";
+import { connectRealtime } from "./services/realtimeService";
 import {
   isAlertsSuggestionsApiEnabled,
   isDashboardApiEnabled,
   isDeviceCommandsApiEnabled,
   isHistoryApiEnabled,
   isMockApiEnabled,
-  isSettingsApiEnabled,
+  // isSettingsApiEnabled,
   isUsersApiEnabled,
-  isVoiceApiEnabled,
+  // isVoiceApiEnabled,
+  isRealtimeApiEnabled,
+  getAccessToken,
+  apiBaseUrl,
 } from "./api/client";
 
 function getActiveAlertTotal(result) {
@@ -37,8 +41,13 @@ export default function App() {
   const [screen, setScreen] = useState("dashboard");
   const [activeAlertCount, setActiveAlertCount] = useState(0);
   const [currentUser, setCurrentUser] = useState(null);
-  const canManageUsers = !isMockApiEnabled && isUsersApiEnabled && String(currentUser?.role || "").toUpperCase() === "ADMIN";
-  const activeScreen = screen === "users" && !canManageUsers ? "dashboard" : screen;
+  const [realtimeStatus, setRealtimeStatus] = useState("disabled");
+  const canManageUsers =
+    !isMockApiEnabled &&
+    isUsersApiEnabled &&
+    String(currentUser?.role || "").toUpperCase() === "ADMIN";
+  const activeScreen =
+    screen === "users" && !canManageUsers ? "dashboard" : screen;
 
   useEffect(() => {
     if (isMockApiEnabled) return undefined;
@@ -48,6 +57,24 @@ export default function App() {
     return () =>
       window.removeEventListener("michan:auth-expired", handleSessionExpired);
   }, []);
+
+  useEffect(() => {
+    if (isMockApiEnabled || !isRealtimeApiEnabled || !currentUser) {
+      return undefined;
+    }
+
+    const token = getAccessToken();
+    if (!token) {
+      window.dispatchEvent(new CustomEvent("michan:auth-expired"));
+      return undefined;
+    }
+
+    return connectRealtime({
+      token,
+      baseUrl: apiBaseUrl,
+      onStatus: setRealtimeStatus,
+    });
+  }, [currentUser]);
 
   const refreshAlertCount = useCallback(async () => {
     if (!isMockApiEnabled && !isAlertsSuggestionsApiEnabled) {
@@ -67,6 +94,28 @@ export default function App() {
       // Keep the last known count while the Backend is temporarily unavailable.
     }
   }, []);
+
+  useEffect(() => {
+    if (!currentUser || !isRealtimeApiEnabled) return undefined;
+    const handleRealtimeInvalidation = (event) => {
+      const detail = event?.detail || {};
+      if (
+        detail.resyncRequired === true ||
+        detail.types?.includes("alert.updated")
+      ) {
+        void refreshAlertCount();
+      }
+    };
+    window.addEventListener(
+      "michan:realtime-invalidation",
+      handleRealtimeInvalidation,
+    );
+    return () =>
+      window.removeEventListener(
+        "michan:realtime-invalidation",
+        handleRealtimeInvalidation,
+      );
+  }, [currentUser, refreshAlertCount]);
 
   const handleLogout = useCallback(async () => {
     try {
@@ -123,35 +172,44 @@ export default function App() {
     history: <HistoryPage />,
     "cmd-history": <CommandHistoryPage currentUser={currentUser} />,
     settings: <SettingsPage currentUser={currentUser} />,
-    users: <AdminUsersPage currentUser={currentUser} onSessionInvalidated={handleSessionInvalidated} />,
+    users: (
+      <AdminUsersPage
+        currentUser={currentUser}
+        onSessionInvalidated={handleSessionInvalidated}
+      />
+    ),
   };
 
-  const integratedFeatures = [
-    "Auth",
-    ...(isDashboardApiEnabled ? ["Dashboard"] : []),
-    ...(isHistoryApiEnabled ? ["Sensor History"] : []),
-    ...(isDeviceCommandsApiEnabled
-      ? ["Devices & Commands", "Command Log (Admin)"]
-      : []),
-    ...(isSettingsApiEnabled ? ["System Settings"] : []),
-    ...(isAlertsSuggestionsApiEnabled ? ["Alerts & Suggestions"] : []),
-    ...(isVoiceApiEnabled ? ["Voice Assistant"] : []),
-    ...(isUsersApiEnabled ? ["User Management (Admin)"] : []),
-  ];
-  const pendingFeatures = [
-    ...(!isDashboardApiEnabled ? ["Dashboard"] : []),
-    ...(!isHistoryApiEnabled ? ["Sensor History"] : []),
-    ...(!isDeviceCommandsApiEnabled
-      ? ["Devices control", "Command Log"]
-      : []),
-    ...(!isSettingsApiEnabled ? ["Settings"] : []),
-    ...(!isAlertsSuggestionsApiEnabled ? ["Alerts & Suggestions"] : []),
-    ...(!isVoiceApiEnabled ? ["Voice"] : []),
-    ...(!isUsersApiEnabled ? ["User Management"] : []),
-  ];
-  const integrationBanner = isMockApiEnabled
-    ? null
-    : `${integratedFeatures.join(", ")} đang dùng Backend HTTP API v1.0.0. ${pendingFeatures.join(", ")} vẫn dùng Mock hoặc chưa tích hợp.`;
+  // const integratedFeatures = [
+  //   "Auth",
+  //   ...(isDashboardApiEnabled ? ["Dashboard"] : []),
+  //   ...(isHistoryApiEnabled ? ["Sensor History"] : []),
+  //   ...(isDeviceCommandsApiEnabled
+  //     ? ["Devices & Commands", "Command Log (Admin)"]
+  //     : []),
+  //   ...(isSettingsApiEnabled ? ["System Settings"] : []),
+  //   ...(isAlertsSuggestionsApiEnabled ? ["Alerts & Suggestions"] : []),
+  //   ...(isVoiceApiEnabled ? ["Voice Assistant"] : []),
+  //   ...(isUsersApiEnabled ? ["User Management (Admin)"] : []),
+  //   ...(isRealtimeApiEnabled ? ["Realtime WebSocket"] : []),
+  // ];
+  // const pendingFeatures = [
+  //   ...(!isDashboardApiEnabled ? ["Dashboard"] : []),
+  //   ...(!isHistoryApiEnabled ? ["Sensor History"] : []),
+  //   ...(!isDeviceCommandsApiEnabled ? ["Devices control", "Command Log"] : []),
+  //   ...(!isSettingsApiEnabled ? ["Settings"] : []),
+  //   ...(!isAlertsSuggestionsApiEnabled ? ["Alerts & Suggestions"] : []),
+  //   ...(!isVoiceApiEnabled ? ["Voice"] : []),
+  //   ...(!isUsersApiEnabled ? ["User Management"] : []),
+  //   ...(!isRealtimeApiEnabled ? ["Realtime WebSocket"] : []),
+  // ];
+  // const integrationBanner = isMockApiEnabled
+  //   ? null
+  //   : `${integratedFeatures.join(", ")} đang dùng Backend API. ${
+  //       pendingFeatures.length
+  //         ? `${pendingFeatures.join(", ")} vẫn dùng Mock hoặc chưa tích hợp.`
+  //         : "Các module tích hợp đang sử dụng Backend trực tiếp."
+  //     }`;
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#080f1e]">
@@ -180,13 +238,18 @@ export default function App() {
           onAlert={() => setScreen("alerts")}
           currentUser={isMockApiEnabled ? null : currentUser}
           onLogout={isMockApiEnabled ? undefined : handleLogout}
+          realtimeStatus={
+            isMockApiEnabled || !currentUser || !isRealtimeApiEnabled
+              ? "disabled"
+              : realtimeStatus
+          }
         />
         <main className="flex-1 overflow-y-auto">
-          {integrationBanner && (
+          {/* {integrationBanner && (
             <div className="mx-6 mt-5 rounded-xl border border-amber-400/20 bg-amber-400/10 px-4 py-3 text-xs leading-5 text-amber-100">
               {integrationBanner}
             </div>
-          )}
+          )} */}
           {pages[activeScreen]}
         </main>
       </div>

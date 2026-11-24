@@ -31,7 +31,7 @@ export default function Sidebar({
   active,
   onChange,
   alertCount = 0,
-  footerLabel = "Chưa có dữ liệu kết nối",
+  // footerLabel = "Chưa có dữ liệu kết nối",
   showUserManagement = false,
 }) {
   const visibleNavItems = navItems.filter(
@@ -84,12 +84,12 @@ export default function Sidebar({
       </nav>
 
       {/* Connection is not inferred from the fact that the UI/API can be loaded. */}
-      <div className="px-4 py-4 border-t border-white/5">
+      {/* <div className="px-4 py-4 border-t border-white/5">
         <div className="flex items-center gap-2 text-xs text-slate-400">
           <span className="h-2 w-2 rounded-full bg-slate-500"></span>
           <span>{footerLabel}</span>
         </div>
-      </div>
+      </div> */}
     </aside>
   );
 }

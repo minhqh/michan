@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { MicIconLg, SpeakerIcon } from "../components/icons/Icons";
 import { voiceService, canRetryVoiceRequest, getVoiceErrorMessage } from "../services/voiceService";
 import { commandService, createClientRequestId } from "../services/commandService";
+import { useRealtimeInvalidation } from "../hooks/useRealtimeInvalidation";
 import {
   getLocalPreferences,
   LOCAL_PREFERENCES_UPDATED_EVENT,
@@ -424,6 +425,12 @@ export default function VoicePage() {
       if (isMountedRef.current) setCommandRefreshLoading(false);
     }
   }
+
+  useRealtimeInvalidation(["command.updated"], () => {
+    if (result?.kind === "COMMAND" && result.command?.cmd_id) {
+      void refreshCommandStatus();
+    }
+  });
 
   function startListening() {
     const SpeechRecognition = getSpeechRecognition();

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRealtimeInvalidation } from "../hooks/useRealtimeInvalidation";
 import { ApiError, isMockApiEnabled } from "../api/client";
 import { settingsService } from "../services/settingsService";
 import {
@@ -164,6 +165,9 @@ export default function SettingsPage({ currentUser }) {
   const [notice, setNotice] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [hasVersionConflict, setHasVersionConflict] = useState(false);
+  const [externalSettingsChanged, setExternalSettingsChanged] = useState(false);
+  const hasChangesRef = useRef(false);
+  const savingRef = useRef(false);
 
   const isAdmin = isMockApiEnabled || String(currentUser?.role || "").toUpperCase() === "ADMIN";
   const hasChanges = useMemo(() => {
@@ -174,6 +178,20 @@ export default function SettingsPage({ currentUser }) {
       return true;
     }
   }, [savedSettings, draft]);
+
+  useEffect(() => {
+    hasChangesRef.current = hasChanges;
+  }, [hasChanges]);
+
+  useRealtimeInvalidation(["settings.updated"], () => {
+    if (hasChangesRef.current || savingRef.current) {
+      setExternalSettingsChanged(true);
+      return;
+    }
+    setLoading(true);
+    setLoadError("");
+    setReloadKey((value) => value + 1);
+  });
 
   useEffect(() => {
     let isActive = true;
@@ -218,6 +236,7 @@ export default function SettingsPage({ currentUser }) {
     }
     if (!patch) return;
 
+    savingRef.current = true;
     setSaving(true);
     setSaveError("");
     setNotice("");
@@ -226,6 +245,7 @@ export default function SettingsPage({ currentUser }) {
       setSavedSettings(updated);
       setDraft(toDraft(updated));
       setHasVersionConflict(false);
+      setExternalSettingsChanged(false);
       setNotice(
         updated.gateway_sync.status === "PENDING"
           ? "Cấu hình đã được lưu trong Backend. Một số cấu hình đang chờ Gateway xác nhận phiên bản mới."
@@ -237,6 +257,7 @@ export default function SettingsPage({ currentUser }) {
         setHasVersionConflict(true);
       }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -246,6 +267,7 @@ export default function SettingsPage({ currentUser }) {
     setLoadError("");
     setSaveError("");
     setNotice("");
+    setExternalSettingsChanged(false);
     setReloadKey((value) => value + 1);
   }
 
@@ -285,6 +307,16 @@ export default function SettingsPage({ currentUser }) {
         )}
       </div>
 
+      {externalSettingsChanged && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3">
+          <p className="text-sm leading-5 text-amber-100">
+            Cấu hình Backend đã thay đổi ở một phiên khác. Bản nháp hiện tại được giữ nguyên; hãy tải cấu hình mới và xem lại trước khi lưu.
+          </p>
+          <button type="button" onClick={reloadSettings} disabled={loading || saving} className="shrink-0 text-xs text-amber-100 underline disabled:opacity-50">
+            Tải cấu hình mới
+          </button>
+        </div>
+      )}
       {loadError && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3">
           <p className="text-sm text-red-200">{loadError}</p>

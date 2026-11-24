@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRealtimeInvalidation } from "../hooks/useRealtimeInvalidation";
 import {
   ApiError,
   isAlertsSuggestionsApiEnabled,
@@ -60,28 +61,16 @@ const SUGGESTION_STATUS_META = {
   CONFIRMED: { label: "Đã xác nhận", classes: "bg-cyan-500/15 text-cyan-300" },
   DECLINED: { label: "Đã từ chối", classes: "bg-slate-500/20 text-slate-300" },
   EXPIRED: { label: "Đã hết hạn", classes: "bg-orange-500/15 text-orange-300" },
-  AUTO_DISPATCHED: {
-    label: "Tự động gửi",
-    classes: "bg-blue-500/15 text-blue-300",
-  },
+  AUTO_DISPATCHED: { label: "Tự động gửi", classes: "bg-blue-500/15 text-blue-300" },
   SKIPPED: { label: "Đã bỏ qua", classes: "bg-slate-500/20 text-slate-400" },
 };
 
 const COMMAND_STATUS_META = {
   PENDING: { label: "Đang xử lý", classes: "bg-yellow-500/15 text-yellow-300" },
-  SUCCEEDED: {
-    label: "Thực thi thành công",
-    classes: "bg-green-500/15 text-green-300",
-  },
+  SUCCEEDED: { label: "Thực thi thành công", classes: "bg-green-500/15 text-green-300" },
   FAILED: { label: "Thực thi thất bại", classes: "bg-red-500/15 text-red-300" },
-  REJECTED: {
-    label: "Backend từ chối",
-    classes: "bg-orange-500/15 text-orange-300",
-  },
-  UNKNOWN: {
-    label: "Chưa xác định",
-    classes: "bg-slate-500/20 text-slate-300",
-  },
+  REJECTED: { label: "Backend từ chối", classes: "bg-orange-500/15 text-orange-300" },
+  UNKNOWN: { label: "Chưa xác định", classes: "bg-slate-500/20 text-slate-300" },
 };
 
 function formatTimestamp(value) {
@@ -119,14 +108,12 @@ function formatSource(source) {
 
 function getErrorMessage(error, fallback) {
   const message = error instanceof Error ? error.message : fallback;
-  const retryAfter =
-    error instanceof ApiError && error.retryAfter
-      ? ` Có thể thử lại sau ${error.retryAfter} giây.`
-      : "";
-  const requestId =
-    error instanceof ApiError && error.requestId
-      ? ` (request_id: ${error.requestId})`
-      : "";
+  const retryAfter = error instanceof ApiError && error.retryAfter
+    ? ` Có thể thử lại sau ${error.retryAfter} giây.`
+    : "";
+  const requestId = error instanceof ApiError && error.requestId
+    ? ` (request_id: ${error.requestId})`
+    : "";
   return `${message || fallback}${retryAfter}${requestId}`;
 }
 
@@ -140,7 +127,9 @@ function normalizeAlertList(result, requestedStatus, offset) {
     : Array.isArray(result?.data?.alerts)
       ? result.data.alerts
       : null;
-  const items = Array.isArray(result?.items) ? result.items : legacyItems;
+  const items = Array.isArray(result?.items)
+    ? result.items
+    : legacyItems;
 
   if (!Array.isArray(items)) {
     throw new Error("Backend trả về danh sách cảnh báo không đúng định dạng.");
@@ -189,21 +178,18 @@ function normalizeSuggestionList(result, offset) {
 }
 
 function getAlertMeta(alert) {
-  return (
-    ALERT_KIND_META[alert.kind] || {
-      label: alert.legacy_title || "Cảnh báo",
-      description: alert.legacy_message || "Cảnh báo từ dữ liệu mô phỏng.",
-      symbol: "🔔",
-      classes: "border-cyan-500/25 bg-cyan-500/10",
-      badge: "bg-cyan-500/15 text-cyan-300",
-    }
-  );
+  return ALERT_KIND_META[alert.kind] || {
+    label: alert.legacy_title || "Cảnh báo",
+    description: alert.legacy_message || "Cảnh báo từ dữ liệu mô phỏng.",
+    symbol: "🔔",
+    classes: "border-cyan-500/25 bg-cyan-500/10",
+    badge: "bg-cyan-500/15 text-cyan-300",
+  };
 }
 
 function isAlertHiddenByPreferences(alert, notifications) {
   if (alert.kind === "SECURITY" && !notifications.securityEvents) return true;
-  if (alert.kind === "GATEWAY_OFFLINE" && !notifications.deviceOffline)
-    return true;
+  if (alert.kind === "GATEWAY_OFFLINE" && !notifications.deviceOffline) return true;
   return false;
 }
 
@@ -211,13 +197,11 @@ function getSuggestionActions(suggestion) {
   const actions = suggestion?.recommendation?.actions;
   if (Array.isArray(actions) && actions.length > 0) return actions;
   if (suggestion?.device_id || suggestion?.intent) {
-    return [
-      {
-        device_id: suggestion.device_id || "—",
-        intent: suggestion.intent || null,
-        action_key: null,
-      },
-    ];
+    return [{
+      device_id: suggestion.device_id || "—",
+      intent: suggestion.intent || null,
+      action_key: null,
+    }];
   }
   return [];
 }
@@ -227,9 +211,7 @@ function getCommandRows(suggestion) {
     return suggestion.commands;
   }
   if (suggestion?.cmd_id) {
-    return [
-      { device_id: suggestion.device_id || "—", cmd_id: suggestion.cmd_id },
-    ];
+    return [{ device_id: suggestion.device_id || "—", cmd_id: suggestion.cmd_id }];
   }
   return [];
 }
@@ -269,27 +251,14 @@ export default function AlertsPage({ onAlertsChanged }) {
   const [activeSection, setActiveSection] = useState("alerts");
   const [alertStatus, setAlertStatus] = useState("ACTIVE");
   const [alertOffset, setAlertOffset] = useState(0);
-  const [alertList, setAlertList] = useState({
-    items: [],
-    total: 0,
-    limit: PAGE_SIZE,
-    offset: 0,
-    alarm_output: null,
-  });
+  const [alertList, setAlertList] = useState({ items: [], total: 0, limit: PAGE_SIZE, offset: 0, alarm_output: null });
   const [alertsLoading, setAlertsLoading] = useState(true);
   const [alertsError, setAlertsError] = useState("");
 
   const [suggestionStatus, setSuggestionStatus] = useState("PENDING");
   const [suggestionOffset, setSuggestionOffset] = useState(0);
-  const [suggestionList, setSuggestionList] = useState({
-    items: [],
-    total: 0,
-    limit: PAGE_SIZE,
-    offset: 0,
-  });
-  const [suggestionsLoading, setSuggestionsLoading] = useState(
-    isAlertsSuggestionsApiEnabled,
-  );
+  const [suggestionList, setSuggestionList] = useState({ items: [], total: 0, limit: PAGE_SIZE, offset: 0 });
+  const [suggestionsLoading, setSuggestionsLoading] = useState(isAlertsSuggestionsApiEnabled);
   const [suggestionsError, setSuggestionsError] = useState("");
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
@@ -303,16 +272,21 @@ export default function AlertsPage({ onAlertsChanged }) {
   const [trackingBatchId, setTrackingBatchId] = useState(0);
   const trackedCommandsRef = useRef([]);
 
+  useRealtimeInvalidation(["alert.updated", "suggestion.updated"], () => {
+    setAlertsLoading(true);
+    setSuggestionsLoading(isAlertsSuggestionsApiEnabled);
+    setAlertsError("");
+    setSuggestionsError("");
+    setRefreshKey((value) => value + 1);
+  });
+
   useEffect(() => {
     const syncPreferences = (event) => {
       setLocalPreferences(event?.detail || getLocalPreferences());
     };
     window.addEventListener(LOCAL_PREFERENCES_UPDATED_EVENT, syncPreferences);
     return () =>
-      window.removeEventListener(
-        LOCAL_PREFERENCES_UPDATED_EVENT,
-        syncPreferences,
-      );
+      window.removeEventListener(LOCAL_PREFERENCES_UPDATED_EVENT, syncPreferences);
   }, []);
 
   useEffect(() => {
@@ -325,16 +299,8 @@ export default function AlertsPage({ onAlertsChanged }) {
       })
       .catch((error) => {
         if (!isCurrent) return;
-        setAlertsError(
-          getErrorMessage(error, "Không thể tải danh sách cảnh báo."),
-        );
-        setAlertList({
-          items: [],
-          total: 0,
-          limit: PAGE_SIZE,
-          offset: alertOffset,
-          alarm_output: null,
-        });
+        setAlertsError(getErrorMessage(error, "Không thể tải danh sách cảnh báo."));
+        setAlertList({ items: [], total: 0, limit: PAGE_SIZE, offset: alertOffset, alarm_output: null });
       })
       .finally(() => {
         if (isCurrent) setAlertsLoading(false);
@@ -354,26 +320,15 @@ export default function AlertsPage({ onAlertsChanged }) {
     }
 
     suggestionService
-      .getAll({
-        status: suggestionStatus,
-        limit: PAGE_SIZE,
-        offset: suggestionOffset,
-      })
+      .getAll({ status: suggestionStatus, limit: PAGE_SIZE, offset: suggestionOffset })
       .then((result) => {
         if (!isCurrent) return;
         setSuggestionList(normalizeSuggestionList(result, suggestionOffset));
       })
       .catch((error) => {
         if (!isCurrent) return;
-        setSuggestionsError(
-          getErrorMessage(error, "Không thể tải danh sách đề xuất."),
-        );
-        setSuggestionList({
-          items: [],
-          total: 0,
-          limit: PAGE_SIZE,
-          offset: suggestionOffset,
-        });
+        setSuggestionsError(getErrorMessage(error, "Không thể tải danh sách đề xuất."));
+        setSuggestionList({ items: [], total: 0, limit: PAGE_SIZE, offset: suggestionOffset });
       })
       .finally(() => {
         if (isCurrent) setSuggestionsLoading(false);
@@ -389,12 +344,7 @@ export default function AlertsPage({ onAlertsChanged }) {
   }, [trackedCommands]);
 
   useEffect(() => {
-    if (
-      !trackingBatchId ||
-      !trackedCommandsRef.current.some(
-        (item) => item.executed_status === "PENDING",
-      )
-    ) {
+    if (!trackingBatchId || !trackedCommandsRef.current.some((item) => item.executed_status === "PENDING")) {
       return undefined;
     }
     if (!isDeviceCommandsApiEnabled) return undefined;
@@ -418,15 +368,10 @@ export default function AlertsPage({ onAlertsChanged }) {
               tracking_error: null,
             };
           } catch (error) {
-            const stopPolling =
-              error instanceof ApiError &&
-              [401, 403, 404, 422, 429].includes(error.status);
+            const stopPolling = error instanceof ApiError && [401, 403, 404, 422, 429].includes(error.status);
             return {
               ...item,
-              tracking_error: getErrorMessage(
-                error,
-                "Chưa đọc được kết quả command.",
-              ),
+              tracking_error: getErrorMessage(error, "Chưa đọc được kết quả command."),
               tracking_stopped: stopPolling,
             };
           }
@@ -437,9 +382,7 @@ export default function AlertsPage({ onAlertsChanged }) {
       trackedCommandsRef.current = results;
       setTrackedCommands(results);
 
-      const hasPending = results.some(
-        (item) => item.executed_status === "PENDING",
-      );
+      const hasPending = results.some((item) => item.executed_status === "PENDING");
       const hasPollablePending = results.some(
         (item) => item.executed_status === "PENDING" && !item.tracking_stopped,
       );
@@ -458,23 +401,17 @@ export default function AlertsPage({ onAlertsChanged }) {
   }, [trackingBatchId]);
 
   const visibleAlerts = useMemo(
-    () =>
-      alertList.items.filter(
-        (alert) =>
-          !isAlertHiddenByPreferences(alert, localPreferences.notifications),
-      ),
+    () => alertList.items.filter((alert) => !isAlertHiddenByPreferences(alert, localPreferences.notifications)),
     [alertList.items, localPreferences.notifications],
   );
   const hiddenAlertCount = alertList.items.length - visibleAlerts.length;
   const visibleSuggestions = useMemo(
-    () =>
-      localPreferences.notifications.aiRecommendations
-        ? suggestionList.items
-        : suggestionList.items.filter((item) => item.source !== "RECOMMENDER"),
+    () => localPreferences.notifications.aiRecommendations
+      ? suggestionList.items
+      : suggestionList.items.filter((item) => item.source !== "RECOMMENDER"),
     [suggestionList.items, localPreferences.notifications.aiRecommendations],
   );
-  const hiddenSuggestionCount =
-    suggestionList.items.length - visibleSuggestions.length;
+  const hiddenSuggestionCount = suggestionList.items.length - visibleSuggestions.length;
 
   function reloadAll() {
     setAlertsLoading(true);
@@ -516,9 +453,7 @@ export default function AlertsPage({ onAlertsChanged }) {
     setTrackingTimedOut(false);
 
     try {
-      const result = await suggestionService.decide(suggestion.suggestion_id, {
-        decision,
-      });
+      const result = await suggestionService.decide(suggestion.suggestion_id, { decision });
       const commandRows = decision === "CONFIRM" ? getCommandRows(result) : [];
       const initialCommands = commandRows.map((command) => ({
         device_id: command.device_id || "—",
@@ -531,8 +466,7 @@ export default function AlertsPage({ onAlertsChanged }) {
       setTrackedCommands(initialCommands);
       setDecisionOutcome({
         suggestionId: result?.suggestion_id || suggestion.suggestion_id,
-        status:
-          result?.status || (decision === "CONFIRM" ? "CONFIRMED" : "DECLINED"),
+        status: result?.status || (decision === "CONFIRM" ? "CONFIRMED" : "DECLINED"),
         commands: initialCommands,
       });
       if (initialCommands.length > 0 && !isDeviceCommandsApiEnabled) {
@@ -547,9 +481,7 @@ export default function AlertsPage({ onAlertsChanged }) {
       setRefreshKey((current) => current + 1);
       onAlertsChanged?.();
     } catch (error) {
-      setActionError(
-        getErrorMessage(error, "Không thể gửi quyết định cho đề xuất."),
-      );
+      setActionError(getErrorMessage(error, "Không thể gửi quyết định cho đề xuất."));
       if (error instanceof ApiError && [404, 409].includes(error.status)) {
         // The suggestion may have expired or changed on the Backend. Reload; never replay the decision automatically.
         setRefreshKey((current) => current + 1);
@@ -559,18 +491,14 @@ export default function AlertsPage({ onAlertsChanged }) {
     }
   }
 
-  const currentLoading =
-    activeSection === "alerts" ? alertsLoading : suggestionsLoading;
-  const currentTotal =
-    activeSection === "alerts" ? alertList.total : suggestionList.total;
+  const currentLoading = activeSection === "alerts" ? alertsLoading : suggestionsLoading;
+  const currentTotal = activeSection === "alerts" ? alertList.total : suggestionList.total;
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-white">
-            Cảnh báo & đề xuất
-          </h2>
+          <h2 className="text-base font-semibold text-white">Cảnh báo & đề xuất</h2>
           <p className="mt-1 text-xs text-slate-500">
             {currentLoading
               ? "Đang tải dữ liệu Backend…"
@@ -593,34 +521,24 @@ export default function AlertsPage({ onAlertsChanged }) {
           onClick={() => setActiveSection("alerts")}
           className={`rounded-lg px-4 py-2 text-sm font-medium transition ${activeSection === "alerts" ? "border border-cyan-500/30 bg-cyan-500/15 text-cyan-300" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}
         >
-          Cảnh báo{" "}
-          <span className="ml-1 text-xs opacity-70">({alertList.total})</span>
+          Cảnh báo <span className="ml-1 text-xs opacity-70">({alertList.total})</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveSection("suggestions")}
           className={`rounded-lg px-4 py-2 text-sm font-medium transition ${activeSection === "suggestions" ? "border border-cyan-500/30 bg-cyan-500/15 text-cyan-300" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}
         >
-          Đề xuất{" "}
-          <span className="ml-1 text-xs opacity-70">
-            ({suggestionList.total})
-          </span>
+          Đề xuất <span className="ml-1 text-xs opacity-70">({suggestionList.total})</span>
         </button>
       </div>
 
       {notice && (
-        <div
-          role="status"
-          className="rounded-xl border border-green-500/25 bg-green-500/10 px-4 py-3 text-sm text-green-200"
-        >
+        <div role="status" className="rounded-xl border border-green-500/25 bg-green-500/10 px-4 py-3 text-sm text-green-200">
           {notice}
         </div>
       )}
       {actionError && (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
-        >
+        <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
           {actionError}
         </div>
       )}
@@ -643,24 +561,17 @@ export default function AlertsPage({ onAlertsChanged }) {
 
           {!isAlertsSuggestionsApiEnabled && !isMockApiEnabled && (
             <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm text-amber-200">
-              Alerts API chưa được bật. Đặt
-              VITE_ALERTS_SUGGESTIONS_API_ENABLED=true trong .env.local rồi khởi
-              động lại Vite.
+              Alerts API chưa được bật. Đặt VITE_ALERTS_SUGGESTIONS_API_ENABLED=true trong .env.local rồi khởi động lại Vite.
             </div>
           )}
 
           {hiddenAlertCount > 0 && (
             <p className="text-xs text-slate-500">
-              {hiddenAlertCount} cảnh báo trong trang hiện tại đang được ẩn theo
-              tùy chọn cá nhân. Các bản ghi vẫn được lưu ở Backend; việc ẩn
-              không tắt quy tắc an ninh hoặc alarm.
+              {hiddenAlertCount} cảnh báo trong trang hiện tại đang được ẩn theo tùy chọn cá nhân. Các bản ghi vẫn được lưu ở Backend; việc ẩn không tắt quy tắc an ninh hoặc alarm.
             </p>
           )}
           <p className="text-xs text-slate-500">
-            Tùy chọn “Cảnh báo nhiệt độ” (
-            {localPreferences.notifications.temperatureAlerts ? "bật" : "tắt"})
-            chưa thể lọc một loại Alert riêng: contract hiện chỉ có SENSOR_FAULT
-            chung, không có kind TEMPERATURE.
+            Tùy chọn “Cảnh báo nhiệt độ” ({localPreferences.notifications.temperatureAlerts ? "bật" : "tắt"}) chưa thể lọc một loại Alert riêng: contract hiện chỉ có SENSOR_FAULT chung, không có kind TEMPERATURE.
           </p>
 
           {alertsLoading ? (
@@ -668,10 +579,7 @@ export default function AlertsPage({ onAlertsChanged }) {
               Đang tải danh sách cảnh báo…
             </div>
           ) : alertsError ? (
-            <div
-              role="alert"
-              className="rounded-2xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-200"
-            >
+            <div role="alert" className="rounded-2xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-200">
               {alertsError}
             </div>
           ) : (
@@ -679,38 +587,18 @@ export default function AlertsPage({ onAlertsChanged }) {
               {alertList.alarm_output && (
                 <div className="rounded-xl border border-white/10 bg-[#111b32] p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-white">
-                      Trạng thái yêu cầu đầu ra alarm
-                    </h3>
+                    <h3 className="text-sm font-semibold text-white">Trạng thái yêu cầu đầu ra alarm</h3>
                     <span className="rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-slate-200">
                       {alertList.alarm_output.delivery_status}
                     </span>
                   </div>
                   <div className="mt-3 grid gap-2 text-xs text-slate-400 sm:grid-cols-3">
-                    <p>
-                      Desired:{" "}
-                      <strong className="text-slate-200">
-                        {alertList.alarm_output.desired}
-                      </strong>
-                    </p>
-                    <p>
-                      Version:{" "}
-                      <strong className="text-slate-200">
-                        {alertList.alarm_output.version}
-                      </strong>
-                    </p>
-                    <p>
-                      Delivered version:{" "}
-                      <strong className="text-slate-200">
-                        {alertList.alarm_output.delivered_version}
-                      </strong>
-                    </p>
+                    <p>Desired: <strong className="text-slate-200">{alertList.alarm_output.desired}</strong></p>
+                    <p>Version: <strong className="text-slate-200">{alertList.alarm_output.version}</strong></p>
+                    <p>Delivered version: <strong className="text-slate-200">{alertList.alarm_output.delivered_version}</strong></p>
                   </div>
                   <p className="mt-3 text-[11px] text-amber-200/80">
-                    hardware_verified:{" "}
-                    {String(alertList.alarm_output.hardware_verified)}.
-                    Receipt/desired state không chứng minh phần cứng đã phát âm
-                    thanh thực tế.
+                    hardware_verified: {String(alertList.alarm_output.hardware_verified)}. Receipt/desired state không chứng minh phần cứng đã phát âm thanh thực tế.
                   </p>
                 </div>
               )}
@@ -718,13 +606,9 @@ export default function AlertsPage({ onAlertsChanged }) {
               {visibleAlerts.length === 0 ? (
                 <div className="rounded-2xl border border-white/5 bg-[#162040] py-12 text-center">
                   <p className="text-sm font-medium text-slate-300">
-                    {alertList.items.length > 0
-                      ? "Không có cảnh báo hiển thị theo tùy chọn hiện tại"
-                      : "Không có cảnh báo trong trạng thái này"}
+                    {alertList.items.length > 0 ? "Không có cảnh báo hiển thị theo tùy chọn hiện tại" : "Không có cảnh báo trong trạng thái này"}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Trạng thái và vòng đời cảnh báo được quản lý bởi Backend.
-                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Trạng thái và vòng đời cảnh báo được quản lý bởi Backend.</p>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -732,46 +616,25 @@ export default function AlertsPage({ onAlertsChanged }) {
                     const meta = getAlertMeta(alert);
                     const resolved = alert.status === "RESOLVED";
                     return (
-                      <article
-                        key={alert.alert_id}
-                        className={`rounded-2xl border p-5 ${meta.classes} ${resolved ? "opacity-75" : ""}`}
-                      >
+                      <article key={alert.alert_id} className={`rounded-2xl border p-5 ${meta.classes} ${resolved ? "opacity-75" : ""}`}>
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="flex min-w-0 items-start gap-3">
-                            <span className="text-xl" aria-hidden="true">
-                              {meta.symbol}
-                            </span>
+                            <span className="text-xl" aria-hidden="true">{meta.symbol}</span>
                             <div className="min-w-0">
                               <div className="mb-1 flex flex-wrap items-center gap-2">
-                                <h3 className="text-sm font-semibold text-white">
-                                  {meta.label}
-                                </h3>
-                                <span
-                                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.badge}`}
-                                >
-                                  {alert.kind}
-                                </span>
+                                <h3 className="text-sm font-semibold text-white">{meta.label}</h3>
+                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.badge}`}>{alert.kind}</span>
                                 <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-slate-200">
-                                  {resolved
-                                    ? "Đã giải quyết"
-                                    : "Đang hoạt động"}
+                                  {resolved ? "Đã giải quyết" : "Đang hoạt động"}
                                 </span>
                               </div>
                               <p className="text-sm leading-relaxed text-slate-300">
-                                {alert.legacy_message ||
-                                  `${meta.description} Nguồn: ${alert.source_id || "—"}.`}
+                                {alert.legacy_message || `${meta.description} Nguồn: ${alert.source_id || "—"}.`}
                               </p>
                               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500">
                                 <span>Source: {alert.source_id || "—"}</span>
-                                <span>
-                                  Tạo lúc: {formatTimestamp(alert.created_at)}
-                                </span>
-                                {resolved && (
-                                  <span>
-                                    Giải quyết lúc:{" "}
-                                    {formatTimestamp(alert.resolved_at)}
-                                  </span>
-                                )}
+                                <span>Tạo lúc: {formatTimestamp(alert.created_at)}</span>
+                                {resolved && <span>Giải quyết lúc: {formatTimestamp(alert.resolved_at)}</span>}
                                 <span>Version: {alert.version}</span>
                               </div>
                             </div>
@@ -809,9 +672,7 @@ export default function AlertsPage({ onAlertsChanged }) {
                 key={option.value}
                 type="button"
                 onClick={() => changeSuggestionStatus(option.value)}
-                disabled={
-                  suggestionsLoading && suggestionStatus === option.value
-                }
+                disabled={suggestionsLoading && suggestionStatus === option.value}
                 className={`rounded-lg px-3 py-1.5 text-xs transition ${suggestionStatus === option.value ? "bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-500/30" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}
               >
                 {option.label}
@@ -821,17 +682,13 @@ export default function AlertsPage({ onAlertsChanged }) {
 
           {hiddenSuggestionCount > 0 && (
             <p className="text-xs text-slate-500">
-              {hiddenSuggestionCount} đề xuất RECOMMENDER trong trang hiện tại
-              đang được ẩn theo tùy chọn cá nhân. Các đề xuất TEMP_RULE vẫn hiển
-              thị.
+              {hiddenSuggestionCount} đề xuất RECOMMENDER trong trang hiện tại đang được ẩn theo tùy chọn cá nhân. Các đề xuất TEMP_RULE vẫn hiển thị.
             </p>
           )}
 
           {!isAlertsSuggestionsApiEnabled && !isMockApiEnabled && (
             <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm text-amber-200">
-              Suggestions API chưa được bật. Đặt
-              VITE_ALERTS_SUGGESTIONS_API_ENABLED=true trong .env.local rồi khởi
-              động lại Vite.
+              Suggestions API chưa được bật. Đặt VITE_ALERTS_SUGGESTIONS_API_ENABLED=true trong .env.local rồi khởi động lại Vite.
             </div>
           )}
 
@@ -840,47 +697,34 @@ export default function AlertsPage({ onAlertsChanged }) {
               Đang tải danh sách đề xuất…
             </div>
           ) : suggestionsError ? (
-            <div
-              role="alert"
-              className="rounded-2xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-200"
-            >
+            <div role="alert" className="rounded-2xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-200">
               {suggestionsError}
             </div>
           ) : visibleSuggestions.length === 0 ? (
             <div className="rounded-2xl border border-white/5 bg-[#162040] py-12 text-center">
               <p className="text-sm font-medium text-slate-300">
-                {suggestionList.items.length > 0
-                  ? "Không có đề xuất hiển thị theo tùy chọn hiện tại"
-                  : "Không có đề xuất trong trạng thái này"}
+                {suggestionList.items.length > 0 ? "Không có đề xuất hiển thị theo tùy chọn hiện tại" : "Không có đề xuất trong trạng thái này"}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Backend chỉ trả các đề xuất thực sự đã ghi nhận; Frontend không
-                tự tạo suggestion giả.
+                Backend chỉ trả các đề xuất thực sự đã ghi nhận; Frontend không tự tạo suggestion giả.
               </p>
             </div>
           ) : (
             <div className="space-y-3">
               {visibleSuggestions.map((suggestion) => {
-                const statusMeta =
-                  SUGGESTION_STATUS_META[suggestion.status] ||
-                  SUGGESTION_STATUS_META.SKIPPED;
+                const statusMeta = SUGGESTION_STATUS_META[suggestion.status] || SUGGESTION_STATUS_META.SKIPPED;
                 const recommendation = suggestion.recommendation;
                 const actions = getSuggestionActions(suggestion);
                 const busy = busySuggestionId === suggestion.suggestion_id;
                 return (
-                  <article
-                    key={suggestion.suggestion_id}
-                    className="rounded-2xl border border-white/10 bg-[#121d34] p-5"
-                  >
+                  <article key={suggestion.suggestion_id} className="rounded-2xl border border-white/10 bg-[#121d34] p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="mb-2 flex flex-wrap items-center gap-2">
                           <span className="rounded-full bg-cyan-500/15 px-2.5 py-1 text-[10px] font-semibold text-cyan-300">
                             {formatSource(suggestion.source)}
                           </span>
-                          <span
-                            className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusMeta.classes}`}
-                          >
+                          <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusMeta.classes}`}>
                             {statusMeta.label}
                           </span>
                           {recommendation?.type && (
@@ -898,45 +742,27 @@ export default function AlertsPage({ onAlertsChanged }) {
                         </h3>
                       </div>
                       {suggestion.status === "PENDING" && (
-                        <span className="rounded-full bg-yellow-500/10 px-2.5 py-1 text-[10px] text-yellow-300">
-                          Chờ quyết định
-                        </span>
+                        <span className="rounded-full bg-yellow-500/10 px-2.5 py-1 text-[10px] text-yellow-300">Chờ quyết định</span>
                       )}
                     </div>
 
                     {suggestion.reason && (
-                      <p className="mt-3 text-sm leading-relaxed text-slate-300">
-                        {suggestion.reason}
-                      </p>
+                      <p className="mt-3 text-sm leading-relaxed text-slate-300">{suggestion.reason}</p>
                     )}
                     {!suggestion.reason && recommendation?.reason && (
-                      <p className="mt-3 text-sm leading-relaxed text-slate-300">
-                        {recommendation.reason}
-                      </p>
+                      <p className="mt-3 text-sm leading-relaxed text-slate-300">{recommendation.reason}</p>
                     )}
 
                     {actions.length > 0 && (
                       <div className="mt-4 rounded-xl border border-white/5 bg-black/10 p-3">
                         <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                          {actions.length > 1
-                            ? `${actions.length} hành động trong nhóm`
-                            : "Hành động đề xuất"}
+                          {actions.length > 1 ? `${actions.length} hành động trong nhóm` : "Hành động đề xuất"}
                         </p>
                         <div className="space-y-2">
                           {actions.map((action, index) => (
-                            <div
-                              key={
-                                action.action_key ||
-                                `${action.device_id}-${action.intent}-${index}`
-                              }
-                              className="flex flex-wrap items-center justify-between gap-2 text-sm"
-                            >
-                              <span className="text-slate-200">
-                                {formatIntent(action.intent)}
-                              </span>
-                              <span className="font-mono text-[11px] text-slate-500">
-                                {action.device_id}
-                              </span>
+                            <div key={action.action_key || `${action.device_id}-${action.intent}-${index}`} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                              <span className="text-slate-200">{formatIntent(action.intent)}</span>
+                              <span className="font-mono text-[11px] text-slate-500">{action.device_id}</span>
                             </div>
                           ))}
                         </div>
@@ -945,28 +771,16 @@ export default function AlertsPage({ onAlertsChanged }) {
 
                     {recommendation?.schedule && (
                       <div className="mt-3 text-xs text-slate-400">
-                        Lịch gợi ý:{" "}
-                        <strong className="text-slate-200">
-                          {recommendation.schedule.suggested_time}
-                        </strong>
-                        <span className="ml-2">
-                          ({recommendation.schedule.day_scope})
-                        </span>
+                        Lịch gợi ý: <strong className="text-slate-200">{recommendation.schedule.suggested_time}</strong>
+                        <span className="ml-2">({recommendation.schedule.day_scope})</span>
                       </div>
                     )}
 
                     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-slate-500">
-                      <span>
-                        Tạo lúc: {formatTimestamp(suggestion.created_at)}
-                      </span>
-                      <span>
-                        Hết hạn: {formatTimestamp(suggestion.expires_at)}
-                      </span>
+                      <span>Tạo lúc: {formatTimestamp(suggestion.created_at)}</span>
+                      <span>Hết hạn: {formatTimestamp(suggestion.expires_at)}</span>
                       {Number.isFinite(recommendation?.score) && (
-                        <span>
-                          Điểm: {recommendation.score.toFixed(2)} (
-                          {recommendation.score_metric || "score"})
-                        </span>
+                        <span>Điểm: {recommendation.score.toFixed(2)} ({recommendation.score_metric || "score"})</span>
                       )}
                       {Number.isInteger(recommendation?.support_count) && (
                         <span>Support: {recommendation.support_count}</span>
@@ -977,9 +791,7 @@ export default function AlertsPage({ onAlertsChanged }) {
                       <div className="mt-4 flex flex-wrap gap-2">
                         <button
                           type="button"
-                          onClick={() =>
-                            decideSuggestion(suggestion, "CONFIRM")
-                          }
+                          onClick={() => decideSuggestion(suggestion, "CONFIRM")}
                           disabled={busySuggestionId !== null}
                           className="rounded-lg border border-green-500/25 bg-green-500/15 px-4 py-2 text-sm font-medium text-green-200 transition hover:bg-green-500/25 disabled:cursor-not-allowed disabled:opacity-40"
                         >
@@ -987,9 +799,7 @@ export default function AlertsPage({ onAlertsChanged }) {
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
-                            decideSuggestion(suggestion, "DECLINE")
-                          }
+                          onClick={() => decideSuggestion(suggestion, "DECLINE")}
                           disabled={busySuggestionId !== null}
                           className="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
                         >
@@ -1006,78 +816,43 @@ export default function AlertsPage({ onAlertsChanged }) {
           {decisionOutcome && (
             <div className="space-y-3 rounded-2xl border border-cyan-500/20 bg-cyan-500/5 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-white">
-                  Kết quả quyết định suggestion
-                </h3>
+                <h3 className="text-sm font-semibold text-white">Kết quả quyết định suggestion</h3>
                 <span className="rounded-full bg-cyan-500/15 px-2.5 py-1 text-[10px] font-semibold text-cyan-200">
                   {decisionOutcome.status}
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
-                Suggestion ID: {decisionOutcome.suggestionId}
-              </p>
+              <p className="text-xs text-slate-400">Suggestion ID: {decisionOutcome.suggestionId}</p>
               {trackedCommands.length === 0 ? (
-                <p className="text-xs text-slate-400">
-                  Response không có command ID để theo dõi. Trạng thái
-                  suggestion không được xem là bằng chứng thiết bị đã thực thi.
-                </p>
+                <p className="text-xs text-slate-400">Response không có command ID để theo dõi. Trạng thái suggestion không được xem là bằng chứng thiết bị đã thực thi.</p>
               ) : (
                 <div className="space-y-2">
                   {trackedCommands.map((command) => {
-                    const meta =
-                      COMMAND_STATUS_META[command.executed_status] ||
-                      COMMAND_STATUS_META.PENDING;
+                    const meta = COMMAND_STATUS_META[command.executed_status] || COMMAND_STATUS_META.PENDING;
                     return (
-                      <div
-                        key={command.cmd_id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/5 bg-black/10 px-3 py-2"
-                      >
+                      <div key={command.cmd_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/5 bg-black/10 px-3 py-2">
                         <div className="min-w-0">
-                          <p className="text-xs font-medium text-slate-200">
-                            {command.device_id}
-                          </p>
-                          <p className="truncate font-mono text-[10px] text-slate-500">
-                            {command.cmd_id}
-                          </p>
-                          {command.error_code && (
-                            <p className="mt-1 text-[10px] text-red-300">
-                              {command.error_code}
-                            </p>
-                          )}
-                          {command.tracking_error && (
-                            <p className="mt-1 text-[10px] text-amber-300">
-                              {command.tracking_error}
-                            </p>
-                          )}
+                          <p className="text-xs font-medium text-slate-200">{command.device_id}</p>
+                          <p className="truncate font-mono text-[10px] text-slate-500">{command.cmd_id}</p>
+                          {command.error_code && <p className="mt-1 text-[10px] text-red-300">{command.error_code}</p>}
+                          {command.tracking_error && <p className="mt-1 text-[10px] text-amber-300">{command.tracking_error}</p>}
                         </div>
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${meta.classes}`}
-                        >
-                          {meta.label}
-                        </span>
+                        <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${meta.classes}`}>{meta.label}</span>
                       </div>
                     );
                   })}
                 </div>
               )}
-              {trackingTimedOut &&
-                trackedCommands.some(
-                  (command) => command.executed_status === "PENDING",
-                ) && (
-                  <p className="text-xs text-amber-200/80">
-                    {!isDeviceCommandsApiEnabled
-                      ? "Command Detail API chưa bật (VITE_COMMANDS_API_ENABLED). Backend đã ghi nhận quyết định, nhưng giao diện chưa thể đọc kết quả command."
-                      : trackedCommands.some(
-                            (command) => command.tracking_stopped,
-                          )
-                        ? "Backend không cho phép đọc một hoặc nhiều command hoặc yêu cầu bị giới hạn. Kết quả vẫn chưa xác định; không gửi lại hành động."
-                        : "Đã hết lượt tự động theo dõi. Command vẫn ở trạng thái chưa có kết quả cuối; không gửi lại hành động. Tải lại trạng thái sau hoặc kiểm tra Devices."}
-                  </p>
-                )}
+              {trackingTimedOut && trackedCommands.some((command) => command.executed_status === "PENDING") && (
+                <p className="text-xs text-amber-200/80">
+                  {!isDeviceCommandsApiEnabled
+                    ? "Command Detail API chưa bật (VITE_COMMANDS_API_ENABLED). Backend đã ghi nhận quyết định, nhưng giao diện chưa thể đọc kết quả command."
+                    : trackedCommands.some((command) => command.tracking_stopped)
+                      ? "Backend không cho phép đọc một hoặc nhiều command hoặc yêu cầu bị giới hạn. Kết quả vẫn chưa xác định; không gửi lại hành động."
+                      : "Đã hết lượt tự động theo dõi. Command vẫn ở trạng thái chưa có kết quả cuối; không gửi lại hành động. Tải lại trạng thái sau hoặc kiểm tra Devices."}
+                </p>
+              )}
               <p className="text-[11px] text-slate-500">
-                CONFIRMED chỉ là Backend tiếp nhận quyết định. Chỉ trạng thái
-                command mới phản ánh kết quả thực thi; UNKNOWN không được xem là
-                thành công hay thất bại.
+                CONFIRMED chỉ là Backend tiếp nhận quyết định. Chỉ trạng thái command mới phản ánh kết quả thực thi; UNKNOWN không được xem là thành công hay thất bại.
               </p>
             </div>
           )}
@@ -1103,8 +878,7 @@ export default function AlertsPage({ onAlertsChanged }) {
 
       {!isAlertsSuggestionsApiEnabled && isMockApiEnabled && (
         <p className="text-[11px] text-slate-500">
-          Đang dùng dữ liệu mô phỏng. Mock hiện chỉ có Alerts mẫu; Suggestions
-          chỉ xuất hiện khi bật Backend API.
+          Đang dùng dữ liệu mô phỏng. Mock hiện chỉ có Alerts mẫu; Suggestions chỉ xuất hiện khi bật Backend API.
         </p>
       )}
     </div>

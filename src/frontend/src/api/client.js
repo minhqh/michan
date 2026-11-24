@@ -13,6 +13,7 @@ const ALERTS_SUGGESTIONS_API_ENABLED =
   import.meta.env.VITE_ALERTS_SUGGESTIONS_API_ENABLED === "true";
 const VOICE_API_ENABLED = import.meta.env.VITE_VOICE_API_ENABLED === "true";
 const USERS_API_ENABLED = import.meta.env.VITE_USERS_API_ENABLED === "true";
+const REALTIME_API_ENABLED = import.meta.env.VITE_REALTIME_API_ENABLED === "true";
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
 ).replace(/\/$/, "");
@@ -372,3 +373,4 @@ export const apiBaseUrl = API_BASE_URL;
 export const isVoiceApiEnabled = !USE_MOCK_API && VOICE_API_ENABLED;
 
 export const isUsersApiEnabled = !USE_MOCK_API && USERS_API_ENABLED;
+export const isRealtimeApiEnabled = !USE_MOCK_API && REALTIME_API_ENABLED;

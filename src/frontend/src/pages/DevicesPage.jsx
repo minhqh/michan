@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FanIconLg, DoorIconLg } from "../components/icons/Icons";
 import { isDeviceCommandsApiEnabled } from "../api/client";
+import { useRealtimeInvalidation } from "../hooks/useRealtimeInvalidation";
 import { deviceService } from "../services/deviceService";
 import {
   commandService,
@@ -291,6 +292,14 @@ function BackendDevicesPage() {
   const gatewayById = useMemo(
     () => Object.fromEntries(gateways.map((gateway) => [gateway.gateway_id, gateway])),
     [gateways],
+  );
+
+  useRealtimeInvalidation(
+    ["device.updated", "gateway.connection_changed", "command.updated"],
+    () => {
+      setRefreshing(true);
+      setRefreshKey((value) => value + 1);
+    },
   );
 
   useEffect(() => {

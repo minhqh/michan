@@ -11,6 +11,7 @@ export const API_ENDPOINTS = {
     history: "/api/sensors/history",
     logs: "/api/sensors/logs",
     backendLogs: "/api/v1/sensor-logs",
+    backendChart: "/api/v1/sensor-history/chart",
   },
   devices: {
     list: "/api/devices",

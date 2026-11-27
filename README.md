@@ -1,31 +1,36 @@
-# Trợ lý ảo Mi-chan - Hệ thống Nhà thông minh (Smart Home)
+# Trợ lý ảo Mi-chan — Hệ thống Nhà thông minh (Smart Home)
 
-![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)
-![Status](https://img.shields.io/badge/status-Active-success.svg)
-![Course](https://img.shields.io/badge/course-Đồ_án_Đa_ngành-orange.svg)
+![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)
+![Course](https://img.shields.io/badge/course-Đồ_án_Đa_ngành_CO3107-orange.svg)
+![License](https://img.shields.io/badge/license-MIT-green.svg)
 
-**Mi-chan** là dự án hệ thống nhà thông minh tích hợp trợ lý ảo điều khiển bằng giọng nói tiếng Việt. Dự án kết hợp toàn diện giữa nền tảng Phần cứng (IoT/Edge), Trạm trung chuyển (Gateway), Đám mây (Cloud/Backend), Giao diện người dùng (Web Frontend) và Trí tuệ nhân tạo (Xử lý ngôn ngữ tự nhiên - NLP).
-
----
-
-## Tính năng nổi bật
-
-- **Điều khiển bằng giọng nói tiếng Việt:** Tích hợp Web Speech API và mô hình AI (NLP) nhận diện ý định (Intent Classification) với độ chính xác >90%.
-- **Tự động hóa (Rule Engine):** Tự động điều khiển thiết bị dựa trên điều kiện môi trường (VD: Nhiệt độ > 32°C tự động gợi ý/bật quạt).
-- **Hệ thống an ninh cơ bản:** Cảnh báo chống trộm theo thời gian thực khi phát hiện mở cửa trái phép.
-- **Giám sát thời gian thực:** Web Dashboard hiển thị trạng thái thiết bị và biểu đồ cảm biến (Nhiệt độ, Độ ẩm, Ánh sáng).
-- **Cơ chế xử lý ngoại lệ (Edge Cases):** Hỗ trợ chế độ Offline Mode (Mất kết nối Internet vẫn chạy theo rule phần cứng), chống spam request, và bỏ qua dữ liệu nhiễu từ cảm biến.
+**Mi-chan** là hệ thống nhà thông minh tích hợp trợ lý ảo điều khiển bằng giọng nói tiếng Việt và gợi ý tự động hóa theo thói quen, được xây dựng cho môn Đồ án Đa ngành (Trường Đại học Bách Khoa — ĐHQG TP.HCM). Hệ thống kết hợp đầy đủ 4 phân hệ độc lập: **Phần cứng & IoT Gateway**, **Backend Orchestrator**, **Core AI (NLP & Recommender)** và **Web Dashboard**.
 
 ---
 
-## Kiến trúc hệ thống
+## Tính năng chính
 
-Hệ thống được chia làm 4 lớp chính:
+- **Giám sát môi trường thời gian thực:** Thu thập dữ liệu nhiệt độ, độ ẩm (`dht-01`), ánh sáng (`ldr-01`) và trạng thái cửa (`reed-01`), hiển thị biểu đồ lịch sử (`GET /api/v1/sensor-history/chart`) và bảng log cảm biến phân trang cursor.
+- **Điều khiển thiết bị có xác nhận phần cứng:** Điều khiển Quạt PWM (`fan-01`), Chốt cửa Servo SG90 (`servo-01`) và Đèn LED RGB (`led-01`); trạng thái chỉ cập nhật khi có bằng chứng thực thi gốc (`MICROBIT_ACK`) từ mạch/mô phỏng.
+- **Trợ lý ảo giọng nói tiếng Việt:** Thu âm qua Web Speech API, phân loại 8 ý định tiếng Việt bằng mô hình NLP (Underthesea + TF-IDF + Logistic Regression / Calibrated Linear SVM) kèm phản hồi giọng nói (Text-to-Speech) và cơ chế fallback khi AI ngoại tuyến.
+- **Tự động hóa, gợi ý thói quen & an ninh:** Hỗ trợ chế độ `Suggest` / `Auto` theo ngưỡng nhiệt độ, cơ chế khóa ghi đè thủ công (`Manual Override`), gợi ý lịch/kịch bản từ lịch sử lệnh (`POST /recommend`), cảnh báo mở cửa khi bật chế độ Vắng nhà (`Away Mode`) và phân xử ưu tiên LED/còi báo động (`LedArbiter`).
+- **Bền vững biên & chế độ mô phỏng HIL:** Gateway lưu sổ cái SQLite WAL (`ledger.db`), đệm dữ liệu cảm biến khi mất mạng để phát lại (`is_replay: true`), đồng thời tích hợp sẵn bộ giả lập mạch `VirtualYoloBit` (`--simulate`) để chạy đủ 4 phân hệ không cần cắm mạch vật lý.
 
-1. **Lớp Thiết bị (Edge/Hardware Layer):** Mạch Microbit V2, Cảm biến (DHT11, Cửa từ, LDR), Cơ cấu chấp hành (Quạt, RC Servo, Đèn LED).
-2. **Lớp Trạm trung chuyển (IoT Gateway):** Script Python giao tiếp Serial với Microbit và đóng vai trò MQTT Client giao tiếp với Cloud.
-3. **Lớp Đám mây (Cloud/Server Layer):** Sử dụng Adafruit IO làm MQTT Broker. Backend xử lý logic nghiệp vụ và lưu trữ dữ liệu (MySQL/MongoDB).
-4. **Lớp Giao diện (Application Layer):** Web Dashboard tương tác trực tiếp với người dùng và thu âm lệnh giọng nói.
+---
+
+## Kiến trúc hệ thống (4 lớp)
+
+```text
+Web Browser (React + Vite)
+   │  HTTP REST (20 APIs /api/v1/*) & WebSocket (/api/v1/events)
+   ▼
+Backend Orchestrator (FastAPI, Python 3.14, SQLite / PostgreSQL)
+   ├── HTTP POST /nlp & /recommend ──► Core-AI Service (FastAPI, Python 3.12)
+   └── WebSocket (michan.gateway.v3) ──► IoT Gateway (Python, SQLite WAL)
+                                              │  Serial UART (JSON + CRC-8-CCITT)
+                                              ▼
+                                         Yolo:Bit + Yolo:Home Kit (hoặc VirtualYoloBit)
+```
 
 ---
 
@@ -33,48 +38,55 @@ Hệ thống được chia làm 4 lớp chính:
 
 ```text
 michan/
-├── docs/                 # Chứa tài liệu đặc tả (SRS), Use-Case, Sequence Diagram, Kịch bản test.
-├── latex/                # Chứa mã nguồn LaTeX dùng để biên dịch quyển báo cáo cuối kỳ.
-├── scripts/
+├── docs/                 # Tài liệu đặc tả, bàn giao tích hợp (FE/HW/AI) và bằng chứng kiểm thử
+├── latex/                # Mã nguồn LaTeX biên dịch quyển báo cáo cuối kỳ
+├── scripts/              # Script tự động cài đặt (setup.py), chạy local (run_local.py) và xuất code
 ├── src/
-|   ├── backend/          # Chứa source code API Server, giao tiếp DB và xử lý MQTT (Node.js/Python).
-|   ├── frontend/         # Chứa source code Web Dashboard, tích hợp Web Speech API & Chart.
-|   ├── core-ai/          # Chứa Dataset, mã nguồn tiền xử lý NLP, Model training và AI API.
-|   └── hardware/         # Chứa code Makecode/Python cho Microbit và Python Gateway script.
-├── .gitignore            # Cấu hình bỏ qua các file không cần thiết khi push lên Git.
-├── CONTRIBUTE.md         # Hướng dẫn quy trình làm việc nhóm, commit code và review chéo.
-└── README.md             # Tài liệu tổng quan dự án (File này).
+│   ├── backend/          # FastAPI API Server, Rule Engine, Auth/RBAC, WebSocket v3 & Alembic migrations
+│   ├── core-ai/          # Dịch vụ AI độc lập (NLP Intent Classifier + Automation Recommender)
+│   ├── frontend/         # React + Vite + Tailwind + Recharts Web Dashboard & Web Speech API
+│   └── hardware/         # Firmware MicroPython cho Yolo:Bit, Python Gateway v3 & bộ giả lập HIL
+├── CONTRIBUTING.md       # Quy ước nhánh, commit message và quy trình Pull Request
+├── LICENSE               # Giấy phép sử dụng (MIT)
+└── README.md             # Tài liệu tổng quan dự án
 ```
 
-## Công nghệ sử dụng (Tech Stack)
+---
 
-- IoT & Hardware: Microbit V2, Python/Makecode, MQTT (Adafruit IO), Giao thức UART.
+## Cài đặt & Khởi chạy nhanh (Local)
 
-- Backend: Node.js (Express) / Python (FastAPI), MySQL / MongoDB.
+Dự án yêu cầu **3 môi trường Python tách biệt** (do ràng buộc phiên bản Python và `websockets`) cùng **Node.js 22.x**, toàn bộ đã được tự động hóa bằng `uv` và `npm`.
 
-- Frontend: HTML/CSS/JS (Hoặc ReactJS/VueJS), Chart.js/Echarts, Web Speech API, Text-to-Speech.
+👉 **Xem hướng dẫn cài đặt môi trường, cấu hình `.env.local` và chạy đồng thời cả 4 phân hệ tại: [`scripts/README.md`](scripts/README.md).**
 
-- AI / NLP: Python, Underthesea (Tách từ), TF-IDF, Logistic Regression / SVM / FFNN.
+Lệnh chạy nhanh sau khi đã cài đặt `uv` và Node.js:
 
-## Hướng dẫn đóng góp (Contributing)
+```powershell
+uv run scripts/setup.py
+uv run scripts/run_local.py
+```
 
-Dự án này áp dụng mô hình Agile/Cross-functional. Các thành viên trong nhóm bắt buộc phải làm việc chéo (pair-programming) để hiểu rõ luồng hệ thống.
-Vui lòng đọc kỹ file CONTRIBUTE.md để biết thêm về:
+---
 
-Chuẩn đặt tên biến, tên API.
+## Tài liệu kỹ thuật liên quan
 
-Quy định viết commit message.
+- Quy trình làm việc nhóm & commit: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Tổng quan Backend & hợp đồng HTTP 1.1.0: [`docs/BACKEND_OVERVIEW.md`](docs/BACKEND_OVERVIEW.md), [`src/backend/contracts/frontend-api-guide.md`](src/backend/contracts/frontend-api-guide.md)
+- Tích hợp Backend ↔ Core-AI: [`docs/BACKEND_AI_INTEGRATION.md`](docs/BACKEND_AI_INTEGRATION.md), [`src/core-ai/michan-ai/README.md`](src/core-ai/michan-ai/README.md)
+- Kiến trúc & Tích hợp Phần cứng / Gateway v3: [`docs/HARDWARE_ARCHITECTURE_SPEC.md`](docs/HARDWARE_ARCHITECTURE_SPEC.md), [`docs/BACKEND_HW_INTEGRATION.md`](docs/BACKEND_HW_INTEGRATION.md)
 
-Quy trình tạo Pull Request (PR) và Code Review.
+---
 
-## Nhóm phát triển
+## Nhóm phát triển (Lớp L01 — HK261)
 
-- [Tên thành viên 1] - BA, QA & Scrum Master
+- **GVHD:** ThS. Mai Xuân Toàn
+- **Thành viên:**
+  - Hồ Quang Minh (`2412047`)
+  - Võ Hoài Nam (`2412204`)
+  - Trịnh Xuân Minh (`2412130`)
+  - Nguyễn Trần Trung Kiên (`2411759`)
+  - Phạm Phùng Đăng Khoa (`2433156`)
 
-- [Tên thành viên 2] - Kỹ sư Phần cứng & Edge
+## Giấy phép
 
-- [Tên thành viên 3] - Kỹ sư Backend & IoT Gateway
-
-- [Tên thành viên 4] - Kỹ sư Frontend (UI/UX)
-
-- [Tên thành viên 5] - Kỹ sư Trí tuệ Nhân tạo (AI/NLP)
+Dự án được phát hành theo giấy phép **MIT** — xem chi tiết tại file [`LICENSE`](LICENSE).

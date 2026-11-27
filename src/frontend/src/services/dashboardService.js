@@ -11,13 +11,22 @@ function unwrapMockResult(result, label) {
 }
 
 export const dashboardService = {
-  async getSnapshot() {
+  async getSnapshot({ signal } = {}) {
     if (isDashboardApiEnabled) {
       const [gatewaysResponse, devicesResponse, sensorsResponse] =
         await Promise.all([
-          apiClient.get(API_ENDPOINTS.dashboard.gateways),
-          apiClient.get(API_ENDPOINTS.dashboard.devices),
-          apiClient.get(API_ENDPOINTS.dashboard.latestSensors),
+          apiClient.request(API_ENDPOINTS.dashboard.gateways, {
+            method: "GET",
+            signal,
+          }),
+          apiClient.request(API_ENDPOINTS.dashboard.devices, {
+            method: "GET",
+            signal,
+          }),
+          apiClient.request(API_ENDPOINTS.dashboard.latestSensors, {
+            method: "GET",
+            signal,
+          }),
         ]);
 
       if (

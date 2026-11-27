@@ -180,36 +180,43 @@ export default function DashboardPage() {
   );
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
 
-    dashboardService
-      .getSnapshot()
-      .then((result) => {
-        if (!active) return;
-        setSnapshot(result);
-        setError("");
-      })
-      .catch((loadError) => {
-        if (!active) return;
-        setError({
-          message:
-            loadError instanceof Error
-              ? loadError.message
-              : "Không thể tải dữ liệu Dashboard.",
-          status: loadError?.status || null,
-          code: loadError?.code || null,
-          requestId: loadError?.requestId || null,
-          retryAfter: loadError?.retryAfter || null,
+    // Deferring by one task avoids issuing a duplicate development request
+    // during React StrictMode's immediate setup/cleanup check.
+    const loadTimer = window.setTimeout(() => {
+      dashboardService
+        .getSnapshot({ signal: controller.signal })
+        .then((result) => {
+          if (!active) return;
+          setSnapshot(result);
+          setError("");
+        })
+        .catch((loadError) => {
+          if (!active || loadError?.code === "REQUEST_ABORTED") return;
+          setError({
+            message:
+              loadError instanceof Error
+                ? loadError.message
+                : "Không thể tải dữ liệu Dashboard.",
+            status: loadError?.status || null,
+            code: loadError?.code || null,
+            requestId: loadError?.requestId || null,
+            retryAfter: loadError?.retryAfter || null,
+          });
+        })
+        .finally(() => {
+          if (!active) return;
+          setLoading(false);
+          setRefreshing(false);
         });
-      })
-      .finally(() => {
-        if (!active) return;
-        setLoading(false);
-        setRefreshing(false);
-      });
+    }, 0);
 
     return () => {
       active = false;
+      window.clearTimeout(loadTimer);
+      controller.abort();
     };
   }, [refreshKey]);
 
@@ -444,7 +451,7 @@ export default function DashboardPage() {
             )}
           </section>
 
-          {isMock ? (
+          {/* {isMock ? (
             <section className="rounded-2xl border border-white/5 bg-[#162040] p-5">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-white">
@@ -550,7 +557,7 @@ export default function DashboardPage() {
                 snapshot Backend.
               </p>
             </section>
-          )}
+          )} */}
         </>
       )}
     </div>

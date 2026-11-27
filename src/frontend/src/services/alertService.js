@@ -1,5 +1,9 @@
 import { API_ENDPOINTS } from "../api/endpoints";
-import { apiClient } from "../api/client";
+import {
+  apiClient,
+  isAlertsSuggestionsApiEnabled,
+  isMockApiEnabled,
+} from "../api/client";
 
 const DEFAULT_LIMIT = 20;
 
@@ -10,14 +14,25 @@ function toLegacyMockStatus(status) {
 }
 
 export const alertService = {
-  getAlerts({ status = "ACTIVE", limit = DEFAULT_LIMIT, offset = 0 } = {}) {
+  getAlerts({
+    status = "ACTIVE",
+    limit = DEFAULT_LIMIT,
+    offset = 0,
+    signal,
+  } = {}) {
     const query = new URLSearchParams({
       status,
       limit: String(limit),
       offset: String(offset),
     });
+    const path = `${API_ENDPOINTS.alerts}?${query.toString()}`;
+
+    if (!isMockApiEnabled && isAlertsSuggestionsApiEnabled) {
+      return apiClient.request(path, { method: "GET", signal });
+    }
+
     return apiClient.get(
-      `${API_ENDPOINTS.alerts}?${query.toString()}`,
+      path,
       "getAlerts",
       { status: toLegacyMockStatus(status) },
     );

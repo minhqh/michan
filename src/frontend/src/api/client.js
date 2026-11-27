@@ -25,6 +25,8 @@ const API_TIMEOUT_MS = Math.max(
 // Backend sessions are opaque Bearer tokens. Keep them in page memory only:
 // a refresh intentionally requires the user to sign in again.
 let accessToken = null;
+// Shared in-tab cooldown for automatic and manual GET reads after a 429.
+let getRateLimitedUntil = 0;
 
 const AUTH_ROUTES = new Map([
   ["/api/v1/auth/login", new Set(["POST"])],
@@ -37,7 +39,10 @@ const DASHBOARD_GET_ROUTES = new Set([
   "/api/v1/devices",
   "/api/v1/sensors/latest",
 ]);
-const HISTORY_GET_ROUTES = new Set(["/api/v1/sensor-logs"]);
+const HISTORY_GET_ROUTES = new Set([
+  "/api/v1/sensor-logs",
+  "/api/v1/sensor-history/chart",
+]);
 const COMMAND_POST_ROUTES = new Set(["/api/v1/commands"]);
 const COMMAND_LOG_GET_ROUTES = new Set(["/api/v1/command-logs"]);
 const SETTINGS_ROUTE = "/api/v1/system-settings";
@@ -55,6 +60,15 @@ const COMMAND_ID_PATTERN =
 
 function routePath(path) {
   return String(path).split("?", 1)[0];
+}
+
+function retryAfterToMilliseconds(value) {
+  if (value === null || value === undefined || value === "") return 1000;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const timestamp = Date.parse(String(value));
+  if (Number.isFinite(timestamp)) return Math.max(0, timestamp - Date.now());
+  return 1000;
 }
 
 function isEnabledBackendRoute(method, path) {
@@ -219,6 +233,18 @@ async function requestHttp(path, options = {}) {
     );
   }
 
+  if (method === "GET" && Date.now() < getRateLimitedUntil) {
+    const remainingSeconds = Math.ceil((getRateLimitedUntil - Date.now()) / 1000);
+    throw new ApiError(
+      "Backend đang tạm giới hạn yêu cầu đọc. Hãy chờ hết thời gian Retry-After trước khi tải lại.",
+      {
+        status: 429,
+        code: "RATE_LIMITED",
+        retryAfter: String(remainingSeconds),
+      },
+    );
+  }
+
   const controller = new AbortController();
   let timedOut = false;
   const timeoutId = setTimeout(() => {
@@ -266,6 +292,16 @@ async function requestHttp(path, options = {}) {
         notifySessionExpired();
       }
 
+      const retryAfter =
+        response.headers.get("Retry-After") || responseBody?.retry_after || null;
+      if (response.status === 429 && method === "GET") {
+        const cooldownMs = retryAfterToMilliseconds(retryAfter);
+        getRateLimitedUntil = Math.max(
+          getRateLimitedUntil,
+          Date.now() + cooldownMs,
+        );
+      }
+
       const contentType = response.headers.get("Content-Type");
       throw new ApiError(
         responseBody?.detail ||
@@ -278,7 +314,7 @@ async function requestHttp(path, options = {}) {
           detail: responseBody?.detail || null,
           requestId: responseBody?.request_id || null,
           errors: responseBody?.errors || [],
-          retryAfter: response.headers.get("Retry-After"),
+          retryAfter,
           contentType,
           body: responseBody,
           type: responseBody?.type || null,

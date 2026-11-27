@@ -203,6 +203,7 @@ exports/
 *.txt
 !exports/.gitkeep
 !src/hardware/requirements.txt
+!src/core-ai/michan-ai/requirements.txt
 
 # =========================
 # LATEX BUILD ARTIFACTS

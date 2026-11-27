@@ -5,7 +5,7 @@ Thay vì liệt kê rời rạc lý thuyết công cụ, chương này trình b�
 \section{Thiết bị phần cứng}
 
 \subsection{Nền tảng vi điều khiển trung tâm: Yolo:Bit và Yolo:Home Kit}
-Ở giai đoạn khảo sát ban đầu, nhóm cân nhắc hai nền tảng giáo dục phổ biến là BBC micro:bit V2 và mạch \textbf{Yolo:Bit} (hệ sinh thái OhStem, xây dựng trên vi điều khiển ESP32 hỗ trợ MicroPython) đi kèm bộ mở rộng \textbf{Yolo:Home Kit}. Nhóm lựa chọn \textbf{Yolo:Bit + Yolo:Home Kit} vì ba lý do thực tiễn: (i) tài nguyên bộ nhớ RAM/Flash của ESP32 đủ rộng để chạy firmware MicroPython theo kiến trúc hướng đối tượng tách lớp HAL và đóng gói JSON kèm kiểm lỗi CRC-8; (ii) hệ thống cổng cắm chuẩn trên Shield mở rộng (I2C, PWM, ADC, Digital) giảm thiểu rủi ro lỏng dây hoặc đấu nhầm nguồn so với cắm dây rời trên breadboard; và (iii) tích hợp sẵn loa Buzzer trên mạch phục vụ trực tiếp bài toán báo động an ninh.
+Ở giai đoạn khảo sát ban đầu, nhóm cân nhắc hai nền tảng giáo dục phổ biến là BBC micro:bit V2 và mạch \textbf{Yolo:Bit} (hệ sinh thái OhStem, xây dựng trên vi điều khiển ESP32 hỗ trợ MicroPython) đi kèm bộ mở rộng \textbf{Yolo:Home Kit}. Nhóm lựa chọn \textbf{Yolo:Bit + Yolo:Home Kit} \cite{ohstem_yolohome, micropython_docs} vì ba lý do thực tiễn: (i) tài nguyên bộ nhớ RAM/Flash của ESP32 đủ rộng để chạy firmware MicroPython theo kiến trúc hướng đối tượng tách lớp HAL và đóng gói JSON kèm kiểm lỗi CRC-8; (ii) hệ thống cổng cắm chuẩn trên Shield mở rộng (I2C, PWM, ADC, Digital) giảm thiểu rủi ro lỏng dây hoặc đấu nhầm nguồn so với cắm dây rời trên breadboard; và (iii) tích hợp sẵn loa Buzzer trên mạch phục vụ trực tiếp bài toán báo động an ninh.
 
 \subsection{Đặc tả thiết bị Đầu vào (Input) và Đầu ra (Output)}
 Bảng~\ref{tab:hardware-catalog} tổng hợp toàn bộ 8 ngoại vi phần cứng được kết nối trên Yolo:Home Kit cùng cấu hình điện, chân GPIO và định danh logic ánh xạ lên Gateway (\texttt{gateway-01}).
@@ -86,7 +86,7 @@ Giữa mạch Yolo:Bit và máy chạy Gateway sử dụng đường truyền n�
 Trong đó, phần thân \texttt{<JSON\_COMPACT>} là đối tượng JSON đã loại bỏ khoảng trắng thừa (không chấp nhận \texttt{NaN}/\texttt{Infinity}); hai ký tự thập lục phân sau dấu \texttt{*} là mã kiểm lỗi \textbf{CRC-8-CCITT} sử dụng đa thức sinh $x^8 + x^2 + x + 1$ (\texttt{0x07}, giá trị khởi tạo \texttt{0x00}, không đảo bit, kiểm chuẩn \texttt{crc8\_ccitt("123456789") == 0xF4}). Cơ chế này cho phép mở rộng trường dữ liệu linh hoạt (như gắn kèm \texttt{cmd\_id} UUID và trạng thái từng cảm biến) đồng thời loại bỏ triệt để gói tin bị cắt mảnh hoặc sai bit.
 
 \subsection{Giao thức WebSocket và Lý do thay thế MQTT/Adafruit IO}
-Ở giai đoạn thiết kế ý tưởng ban đầu, nhóm dự kiến dùng giao thức MQTT thông qua dịch vụ công cộng Adafruit IO làm trung gian. Tuy nhiên, khi thiết kế sâu các ràng buộc độ tin cậy cho hệ thống (xác nhận thực thi bằng bằng chứng phần cứng, kiểm soát thứ tự lệnh theo thiết bị, ghi đè thủ công và phân xử ưu tiên đèn LED), nhóm đã chuyển sang kiến trúc kết nối trực tiếp hai chiều qua \textbf{WebSocket} tại endpoint \texttt{/ws/v1/gateway} với subprotocol tường minh \texttt{michan.gateway.v3} (\texttt{schema\_version: 3}). Bảng~\ref{tab:protocol-compare} đối chiếu hai phương án này.
+Ở giai đoạn thiết kế ý tưởng ban đầu, nhóm dự kiến dùng giao thức MQTT thông qua dịch vụ công cộng Adafruit IO làm trung gian. Tuy nhiên, khi thiết kế sâu các ràng buộc độ tin cậy cho hệ thống (xác nhận thực thi bằng bằng chứng phần cứng, kiểm soát thứ tự lệnh theo thiết bị, ghi đè thủ công và phân xử ưu tiên đèn LED), nhóm đã chuyển sang kiến trúc kết nối trực tiếp hai chiều qua \textbf{WebSocket}\cite{dariu_iot_python, rfc6455_websocket} tại endpoint \texttt{/ws/v1/gateway} với subprotocol tường minh \texttt{michan.gateway.v3} (\texttt{schema\_version: 3}). Bảng~\ref{tab:protocol-compare} đối chiếu hai phương án này.
 
 \begin{table}[H]
     \centering
@@ -109,12 +109,12 @@ Trong đó, phần thân \texttt{<JSON\_COMPACT>} là đối tượng JSON đã 
 \end{table}
 
 \subsection{Cơ sở dữ liệu bền vững tại biên: SQLite chế độ WAL}
-Tại lớp IoT Gateway, nhóm sử dụng \textbf{SQLite} tích hợp sẵn trong Python kết hợp chế độ ghi nhật ký \textbf{Write-Ahead Logging (WAL)} và cờ đồng bộ nguyên tử \texttt{PRAGMA synchronous = FULL} cho tệp \texttt{ledger.db}. Lựa chọn này giải quyết bài toán mất điện hoặc khởi động lại đột ngột của Gateway mà không cần cài đặt thêm dịch vụ CSDL nặng tại biên: mọi bản ghi cấu hình (\texttt{settings\_state}), sổ cái lệnh chỉ thêm (\texttt{command\_ledger}), khóa thủ công (\texttt{device\_control\_state}) và bộ đệm cảm biến (\texttt{telemetry\_buffer}) đều được lưu bền vững trước khi phát xác nhận ra ngoài.
+Tại lớp IoT Gateway, nhóm sử dụng \textbf{SQLite} tích hợp sẵn trong Python kết hợp chế độ ghi nhật ký \textbf{Write-Ahead Logging (WAL)} \cite{sqlite_wal} và cờ đồng bộ nguyên tử \texttt{PRAGMA synchronous = FULL} cho tệp \texttt{ledger.db}. Lựa chọn này giải quyết bài toán mất điện hoặc khởi động lại đột ngột của Gateway mà không cần cài đặt thêm dịch vụ CSDL nặng tại biên: mọi bản ghi cấu hình (\texttt{settings\_state}), sổ cái lệnh chỉ thêm (\texttt{command\_ledger}), khóa thủ công (\texttt{device\_control\_state}) và bộ đệm cảm biến (\texttt{telemetry\_buffer}) đều được lưu bền vững trước khi phát xác nhận ra ngoài.
 
 \section{Nền tảng Backend \& Cơ sở dữ liệu}
 
 \subsection{Khung làm việc Backend: Python FastAPI}
-Máy chủ Backend đóng vai trò bộ điều phối trung tâm (\textit{Orchestrator}), đồng thời phục vụ REST API cho Frontend, hai kênh WebSocket (\texttt{/ws/v1/gateway} cho phần cứng và \texttt{/api/v1/events} cho thông báo làm mới giao diện) và giao tiếp HTTP tới dịch vụ Core AI. Nhóm lựa chọn \textbf{Python FastAPI} (chạy trên ASGI/Uvicorn với cấu hình 1 tiến trình/1 worker phù hợp phạm vi một hộ gia đình -- một Gateway) thay cho Node.js/Express dựa trên các tiêu chí tại Bảng~\ref{tab:backend-compare}.
+Máy chủ Backend đóng vai trò bộ điều phối trung tâm (\textit{Orchestrator}), đồng thời phục vụ REST API cho Frontend, hai kênh WebSocket (\texttt{/ws/v1/gateway} cho phần cứng và \texttt{/api/v1/events} cho thông báo làm mới giao diện) và giao tiếp HTTP tới dịch vụ Core AI. Nhóm lựa chọn \textbf{Python FastAPI} \cite{fastapi_docs} (chạy trên ASGI/Uvicorn với cấu hình 1 tiến trình/1 worker phù hợp phạm vi một hộ gia đình -- một Gateway) thay cho Node.js/Express dựa trên các tiêu chí tại Bảng~\ref{tab:backend-compare}.
 
 \begin{table}[H]
     \centering
@@ -145,7 +145,7 @@ Chức năng cốt lõi của trợ lý ảo Mi-chan là chuyển đổi câu n�
 \subsection{Chuỗi xử lý (Pipeline) và Lập luận lựa chọn mô hình Học máy}
 Thay vì sử dụng các mô hình ngôn ngữ lớn (LLM qua API trả phí) hoặc mô hình học sâu nặng như PhoBERT đòi hỏi GPU và có độ trễ cao, nhóm lựa chọn pipeline Học máy cổ điển gồm:
 \begin{enumerate}
-    \item \textbf{Chuẩn hóa và Tách từ tiếng Việt (\texttt{Underthesea}):} Chuẩn hóa bảng mã Unicode, chuyển chữ thường, lọc dấu câu và thực hiện tách từ (\textit{Word Segmentation}) bằng thư viện \texttt{Underthesea} nhằm giữ nguyên ngữ nghĩa các từ ghép tiếng Việt (ví dụ: \textit{``bật quạt''}, \textit{``nhiệt\_độ''}, \textit{``mở cửa''}).
+    \item \textbf{Chuẩn hóa và Tách từ tiếng Việt (\texttt{Underthesea})\cite{underthesea, pedregosa2011scikit}:} Chuẩn hóa bảng mã Unicode, chuyển chữ thường, lọc dấu câu và thực hiện tách từ (\textit{Word Segmentation}) bằng thư viện \texttt{Underthesea} nhằm giữ nguyên ngữ nghĩa các từ ghép tiếng Việt (ví dụ: \textit{``bật quạt''}, \textit{``nhiệt\_độ''}, \textit{``mở cửa''}).
     \item \textbf{Trích xuất đặc trưng (\texttt{TF-IDF}):} Sử dụng \texttt{TfidfVectorizer} của thư viện \texttt{scikit-learn} để biểu diễn câu văn thành vector số học theo trọng số tần suất từ -- tần suất nghịch tài liệu, làm nổi bật các từ khóa hành động và tên thiết bị.
     \item \textbf{Mô hình phân lớp có hiệu chỉnh xác suất:} Huấn luyện và đối sánh thực nghiệm hai thuật toán chủ lực là \textbf{Logistic Regression} và \textbf{Linear SVM kết hợp hiệu chỉnh xác suất (\texttt{CalibratedClassifierCV})}. Việc hiệu chỉnh xác suất trên Linear SVM đặc biệt quan trọng để mô hình trả ra điểm tin cậy (\textit{confidence score}) có ý nghĩa xác suất chuẩn hóa, phục vụ trực tiếp cho ngưỡng từ chối $0.6$ đối với các câu ngoài miền (\texttt{UNKNOWN}).
 \end{enumerate}
@@ -175,7 +175,7 @@ Bảng~\ref{tab:ai-compare} phân tích sự phù hợp của hướng tiếp c�
 \section{Công nghệ Frontend}
 
 \subsection{Kiến trúc ứng dụng SPA với React và Phân tầng dịch vụ}
-Ứng dụng Web Dashboard được phát triển theo mô hình ứng dụng trang đơn (SPA -- Single Page Application) sử dụng \textbf{React} kết hợp hệ thống kiểu dáng CSS hiện đại và thư viện vẽ biểu đồ thời gian thực. Mã nguồn Frontend được tổ chức chặt chẽ theo kiến trúc phân tầng \texttt{pages $\rightarrow$ services $\rightarrow$ apiClient}:
+Ứng dụng Web Dashboard được phát triển theo mô hình ứng dụng trang đơn (SPA -- Single Page Application) sử dụng \textbf{React} \cite{react_docs} kết hợp hệ thống kiểu dáng CSS hiện đại và thư viện vẽ biểu đồ thời gian thực. Mã nguồn Frontend được tổ chức chặt chẽ theo kiến trúc phân tầng \texttt{pages $\rightarrow$ services $\rightarrow$ apiClient}:
 \begin{itemize}
     \item Tách biệt hoàn toàn giao diện hiển thị khỏi cơ chế gọi mạng, cho phép bật/tắt linh hoạt giữa \textbf{Mock API} (phục vụ phát triển và kiểm thử giao diện độc lập ngay từ giai đoạn đầu) và \textbf{HTTP/WebSocket API thật} kết nối Backend mà không phải sửa mã nguồn trang React.
     \item Kết hợp giao tiếp \textbf{HTTP REST} (gửi lệnh điều khiển, truy vấn lịch sử, cập nhật cấu hình) với kênh \textbf{WebSocket Invalidation} (\texttt{/api/v1/events}) để cập nhật trạng thái thiết bị, cảm biến và cảnh báo theo thời gian thực ngay khi có thay đổi từ phần cứng.
@@ -184,7 +184,7 @@ Bảng~\ref{tab:ai-compare} phân tích sự phù hợp của hướng tiếp c�
 \subsection{Tích hợp giọng nói hai chiều: Web Speech API và Text-to-Speech}
 Để người dùng có thể ra lệnh bằng giọng nói tiếng Việt trực tiếp trên trình duyệt mà không cần cài đặt ứng dụng bổ trợ hay gửi tệp âm thanh dung lượng lớn qua mạng, Frontend khai thác hai chuẩn giao diện lập trình tích hợp sẵn của trình duyệt:
 \begin{itemize}
-    \item \textbf{SpeechRecognition (Web Speech API):} Thu âm giọng nói tiếng Việt từ micro thiết bị, chuyển đổi trực tiếp sang chuỗi văn bản ngay phía client để gửi về Backend, kết hợp kỹ thuật \textit{Debounce/Throttle} khóa nút thu âm trong lúc đang xử lý nhằm ngăn chặn spam yêu cầu.
+    \item \textbf{SpeechRecognition (Web Speech API)\cite{w3c_webspeech}:} Thu âm giọng nói tiếng Việt từ micro thiết bị, chuyển đổi trực tiếp sang chuỗi văn bản ngay phía client để gửi về Backend, kết hợp kỹ thuật \textit{Debounce/Throttle} khóa nút thu âm trong lúc đang xử lý nhằm ngăn chặn spam yêu cầu.
     \item \textbf{SpeechSynthesis (Text-to-Speech):} Đọc to thông điệp phản hồi tự nhiên bằng tiếng Việt sau khi Backend trả về kết quả thực thi hoặc thông báo trạng thái môi trường, hoàn thiện trải nghiệm trợ lý ảo hai chiều.
 \end{itemize}
 

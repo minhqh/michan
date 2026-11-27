@@ -8,7 +8,7 @@ Trong xu hướng phát triển của Internet vạn vật (IoT) và Trí tuệ 
 Xuất phát từ bài toán trên, nhóm thực hiện đề tài \textbf{``Trợ lý ảo Mi-chan -- Hệ thống Nhà thông minh''} trong khuôn khổ môn học Đồ án Đa ngành (CO3087). Dự án hướng tới xây dựng một hệ thống khép kín từ phần cứng biên đến ứng dụng Web, cho phép giám sát thông số môi trường theo thời gian thực, điều khiển thiết bị bằng cả giao diện trực quan lẫn giọng nói tiếng Việt tự nhiên, đồng thời đảm bảo độ tin cậy vận hành thông qua cơ chế xác nhận thực thi tại phần cứng và vận hành dự phòng khi mất kết nối mạng.
 
 \subsection{Mục tiêu và Phạm vi hệ thống}
-Hệ thống Mi-chan được xây dựng theo kiến trúc phân tầng gồm 4 thành phần chính (minh họa tại Hình~\ref{figures:arch-overview}):
+Hệ thống Mi-chan được xây dựng theo kiến trúc phân tầng gồm 4 thành phần chính (minh họa tại Hình~\ref{fig:arch-overview}):
 \begin{itemize}
     \item \textbf{Thiết bị thực tế -- Lớp Biên (Real Device / Edge):} Mạch điều khiển trung tâm Yolo:Bit kết hợp bộ thiết bị Yolo:Home Kit thu thập dữ liệu cảm biến (nhiệt độ, độ ẩm, ánh sáng, trạng thái cửa) và trực tiếp điều khiển các cơ cấu chấp hành (quạt, chốt cửa servo, đèn LED RGB, màn hình LCD 16x2 và loa buzzer), đồng thời hỗ trợ tương tác vật lý hai chiều với người dùng.
     \item \textbf{Trạm trung chuyển cục bộ (Hardware Gateway / Local):} Dịch vụ Python chạy tại máy trạm/Raspberry Pi, đóng vai trò cầu nối giữa giao tiếp Serial UART với mạch phần cứng và kênh WebSocket thời gian thực với máy chủ Backend, tích hợp cơ sở dữ liệu biên SQLite lưu vết bền vững.
@@ -106,3 +106,41 @@ Hệ thống Mi-chan phục vụ và tương tác với 3 nhóm tác nhân chín
     \item \textbf{Quản trị viên (Admin):} Kế thừa toàn bộ quyền của Người dùng gia đình, đồng thời có quyền quản trị tài khoản người dùng, theo dõi nhật ký hệ thống toàn cục và cấu hình các tham số vận hành cốt lõi (ngưỡng nhiệt độ, chế độ \texttt{Suggest/Auto}, chế độ Vắng nhà \texttt{Away Mode}).
     \item \textbf{Hệ thống cốt lõi và Thiết bị IoT (Core System \& Hardware Gateway):} Tác nhân tự động chịu trách nhiệm thu thập liên tục dữ liệu từ cảm biến biên, chạy luật kiểm tra vượt ngưỡng và an ninh, phát cảnh báo/gợi ý và thực thi cơ chế dự phòng khi mất kết nối mạng.
 \end{enumerate}
+
+
+\section{Phân công công việc và Tổ chức nhóm}
+
+Dự án được triển khai theo mô hình liên ngành (\textit{cross-functional}), phân chia rõ trách nhiệm theo từng phân hệ cốt lõi nhưng vẫn phối hợp chéo trong khâu thống nhất hợp đồng giao tiếp (OpenAPI, WebSocket v3, REST AI) và kiểm thử tích hợp. Bảng~\ref{tab:work-distribution} trình bày chi tiết vai trò, nhiệm vụ và sản phẩm bàn giao của 5 thành viên trong nhóm.
+
+{\renewcommand{\arraystretch}{1.25}
+\begin{xltabular}{\textwidth}{|L{3.1cm}|L{2.5cm}|Y|c|}
+    \caption{Bảng phân công công việc chi tiết của nhóm phát triển Mi-chan}
+    \label{tab:work-distribution} \\
+    \hline
+    \textbf{Thành viên} & \textbf{Vai trò} & \textbf{Nhiệm vụ và Sản phẩm bàn giao chính} & \textbf{Tỷ lệ} \\
+    \hline
+    \endfirsthead
+    \multicolumn{4}{c}{\textit{(Tiếp theo Bảng~\ref{tab:work-distribution})}} \\
+    \hline
+    \textbf{Thành viên} & \textbf{Vai trò} & \textbf{Nhiệm vụ và Sản phẩm bàn giao chính} & \textbf{Tỷ lệ} \\
+    \hline
+    \endhead
+    \hline
+    \endfoot
+
+    Hồ Quang Minh \newline (2412047) & Nhóm trưởng, QA \& Report &
+    Điều phối kế hoạch tuần, tổ chức họp định kỳ và ghi nhận biên bản họp; rà soát mã nguồn (Code Review), thiết kế kịch bản kiểm thử tích hợp và tổng hợp hoàn thiện quyển báo cáo cuối kỳ. & 20\% \\
+    \hline
+    Nguyễn Trần Trung Kiên \newline (2411759) & Phần cứng, Firmware \& Gateway &
+    Hiện thực firmware MicroPython trên Yolo:Bit (lớp HAL, cảm biến DHT20/LDR/siêu âm, cơ cấu chấp hành, LCD 16x2); phát triển Python IoT Gateway v3 (\texttt{ledger.db} SQLite WAL, \texttt{LedArbiter}), bộ giả lập HIL và phối hợp Backend chốt hợp đồng ghi nhận log/bằng chứng. & 20\% \\
+    \hline
+    Trịnh Xuân Minh \newline (2412130) & Backend \& Database &
+    Xây dựng máy chủ điều phối FastAPI (\texttt{michan\_backend}): định danh \& phân quyền (Identity/RBAC), thiết kế CSDL quan hệ cùng Alembic migrations, chuẩn hóa đặc tả OpenAPI 1.1.0, xây dựng Rule Engine, Chart API, WebSocket và bàn giao tài liệu tích hợp cho các phân hệ. & 20\% \\
+    \hline
+    Phạm Phùng Đăng Khoa \newline (2433156) & Frontend (UI/UX Web) &
+    Thiết kế giao diện mẫu trên Figma; hiện thực Web Dashboard bằng React + Vite + Tailwind + Recharts với chế độ chạy độc lập (Mock API) và tích hợp đầy đủ 20 API thật, WebSocket thời gian thực cùng Web Speech API (STT/TTS). & 20\% \\
+    \hline
+    Võ Hoài Nam \newline (2412204) & AI Engineer (NLP \& Recommender) &
+    Thu thập và làm sạch tập dữ liệu 1.000 câu lệnh tiếng Việt; lựa chọn, huấn luyện và đánh giá hai mô hình phân loại ý định (Logistic Regression, Calibrated Linear SVM); phát triển pipeline Recommender 6 bước (\texttt{POST /recommend}) và tích hợp HTTP với Backend. & 20\% \\
+    \hline
+\end{xltabular}}

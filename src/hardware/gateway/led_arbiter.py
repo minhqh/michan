@@ -79,7 +79,11 @@ class LedArbiter:
 
     def bind_sync(self, sync_id):
         """Restart the report sequence for a new ``control.sync`` (seq = 1)."""
-        self.storage.bind_led_sync(sync_id)
+        # Pass the in-RAM overlay so a restore() that changed security/disconnect
+        # is reflected in the revision decision made by bind_led_sync itself.
+        self.storage.bind_led_sync(
+            sync_id, state=self.state, reasons=self.reasons
+        )
         snapshot = self.storage.advance_led_report(
             self.state, self.reasons, bump_revision=False
         )

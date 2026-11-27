@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Sidebar from "./components/layout/Sidebar";
 import Header from "./components/layout/Header";
 import DashboardPage from "./pages/DashboardPage";
@@ -42,6 +42,7 @@ export default function App() {
   const [activeAlertCount, setActiveAlertCount] = useState(0);
   const [currentUser, setCurrentUser] = useState(null);
   const [realtimeStatus, setRealtimeStatus] = useState("disabled");
+  const alertCountControllerRef = useRef(null);
   const canManageUsers =
     !isMockApiEnabled &&
     isUsersApiEnabled &&
@@ -82,39 +83,60 @@ export default function App() {
       return;
     }
 
+    // Only the newest alert-count read is useful. Cancel an older read before
+    // starting another one when realtime invalidations arrive close together.
+    alertCountControllerRef.current?.abort();
+    const controller = new AbortController();
+    alertCountControllerRef.current = controller;
+
     try {
       const result = await alertService.getAlerts({
         status: "ACTIVE",
         limit: 1,
         offset: 0,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       const total = getActiveAlertTotal(result);
       if (total !== null) setActiveAlertCount(total);
-    } catch {
+    } catch (error) {
+      if (error?.code === "REQUEST_ABORTED") return;
       // Keep the last known count while the Backend is temporarily unavailable.
+    } finally {
+      if (alertCountControllerRef.current === controller) {
+        alertCountControllerRef.current = null;
+      }
     }
   }, []);
 
   useEffect(() => {
     if (!currentUser || !isRealtimeApiEnabled) return undefined;
+    let refreshTimer = null;
     const handleRealtimeInvalidation = (event) => {
       const detail = event?.detail || {};
       if (
         detail.resyncRequired === true ||
         detail.types?.includes("alert.updated")
       ) {
-        void refreshAlertCount();
+        // Coalesce bursts of alert events into one count request.
+        if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+        refreshTimer = window.setTimeout(() => {
+          refreshTimer = null;
+          void refreshAlertCount();
+        }, 300);
       }
     };
     window.addEventListener(
       "michan:realtime-invalidation",
       handleRealtimeInvalidation,
     );
-    return () =>
+    return () => {
       window.removeEventListener(
         "michan:realtime-invalidation",
         handleRealtimeInvalidation,
       );
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+    };
   }, [currentUser, refreshAlertCount]);
 
   const handleLogout = useCallback(async () => {
@@ -143,22 +165,18 @@ export default function App() {
       return undefined;
     }
 
-    let isCurrent = true;
-    alertService
-      .getAlerts({ status: "ACTIVE", limit: 1, offset: 0 })
-      .then((result) => {
-        if (!isCurrent) return;
-        const total = getActiveAlertTotal(result);
-        if (total !== null) setActiveAlertCount(total);
-      })
-      .catch(() => {
-        // Keep the last known count if alerts are temporarily unavailable.
-      });
+    // Defer the first read by one task. React StrictMode's development-only
+    // setup/cleanup pass cancels this timer before it can reach the Backend.
+    const timer = window.setTimeout(() => {
+      void refreshAlertCount();
+    }, 0);
 
     return () => {
-      isCurrent = false;
+      window.clearTimeout(timer);
+      alertCountControllerRef.current?.abort();
+      alertCountControllerRef.current = null;
     };
-  }, [screen, currentUser]);
+  }, [currentUser, refreshAlertCount]);
 
   if (!isMockApiEnabled && !currentUser) {
     return <LoginPage onAuthenticated={setCurrentUser} />;

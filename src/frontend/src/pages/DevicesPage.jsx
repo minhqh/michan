@@ -82,6 +82,21 @@ function getCommandErrorText(error) {
   return details.length ? `${friendly} (${details.join(" · ")})` : friendly;
 }
 
+function getRetryDelayMs(error, fallbackMs = 5000) {
+  const retryAfter = error?.retryAfter;
+  if (retryAfter !== null && retryAfter !== undefined && retryAfter !== "") {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      return Math.max(fallbackMs, seconds * 1000);
+    }
+    const retryAt = Date.parse(String(retryAfter));
+    if (Number.isFinite(retryAt)) {
+      return Math.max(fallbackMs, retryAt - Date.now());
+    }
+  }
+  return fallbackMs;
+}
+
 function mergeCommand(current, incoming) {
   if (!incoming) return current;
   if (!current || current.cmd_id !== incoming.cmd_id) return incoming;
@@ -306,27 +321,31 @@ function BackendDevicesPage() {
     const controller = new AbortController();
     let active = true;
 
-    deviceService
-      .getBackendSnapshot({ signal: controller.signal })
-      .then((snapshot) => {
-        if (!active) return;
-        setDevices(snapshot.devices);
-        setGateways(snapshot.gateways);
-        setSafetyNow(Date.now());
-        setLoadError("");
-      })
-      .catch((error) => {
-        if (!active || error?.code === "REQUEST_ABORTED") return;
-        setLoadError(getCommandErrorText(error));
-      })
-      .finally(() => {
-        if (!active) return;
-        setLoading(false);
-        setRefreshing(false);
-      });
+    // Let StrictMode's immediate development cleanup cancel before issuing GETs.
+    const loadTimer = window.setTimeout(() => {
+      deviceService
+        .getBackendSnapshot({ signal: controller.signal })
+        .then((snapshot) => {
+          if (!active) return;
+          setDevices(snapshot.devices);
+          setGateways(snapshot.gateways);
+          setSafetyNow(Date.now());
+          setLoadError("");
+        })
+        .catch((error) => {
+          if (!active || error?.code === "REQUEST_ABORTED") return;
+          setLoadError(getCommandErrorText(error));
+        })
+        .finally(() => {
+          if (!active) return;
+          setLoading(false);
+          setRefreshing(false);
+        });
+    }, 0);
 
     return () => {
       active = false;
+      window.clearTimeout(loadTimer);
       controller.abort();
     };
   }, [refreshKey]);
@@ -497,7 +516,7 @@ function BackendDevicesPage() {
             setPollBlockedByDevice((current) => ({ ...current, [deviceId]: true }));
             continuePolling = false;
           } else {
-            nextDelay = 5000;
+            nextDelay = getRetryDelayMs(error, 5000);
           }
         }
 

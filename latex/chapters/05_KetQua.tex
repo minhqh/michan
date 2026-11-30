@@ -181,15 +181,51 @@ Trước khi nghiệm thu trên mô hình nhà vật lý gắn bộ Yolo:Home Ki
 \end{figure}
 
 \subsection{Giao diện Web Dashboard hoàn thiện}
-Hình~\ref{fig:finished-ui} minh họa các màn hình chính của ứng dụng Web Dashboard React~\cite{react_docs} khi vận hành thực tế kết nối đầy đủ Backend, Core AI và Gateway (giám sát cảm biến, điều khiển thiết bị, trợ lý giọng nói tiếng Việt~\cite{w3c_webspeech}, gợi ý tự động hóa và tra cứu lịch sử).
+Các Hình~\ref{fig:ui-login-dashboard} đến Hình~\ref{fig:ui-admin-settings} minh họa đầy đủ 9 màn hình của ứng dụng Web Dashboard React~\cite{react_docs} khi vận hành thực tế kết nối đồng bộ với Backend, Core AI và Gateway (từ xác thực đăng nhập, giám sát cảm biến, điều khiển thiết bị, trợ lý giọng nói tiếng Việt~\cite{w3c_webspeech}, quản lý cảnh báo/gợi ý, tra cứu lịch sử -- nhật ký lệnh đến quản trị tài khoản và cấu hình hệ thống).
 
 \begin{figure}[H]
     \centering
-    \fbox{\parbox{0.92\textwidth}{\centering\vspace{1.2cm}
-        \textbf{[Chèn Hình 5.4: Ảnh chụp thực tế các màn hình Web Dashboard (Dashboard, Voice, Alerts, History)]}\\[4pt]
-        \small\textit{Lưu ảnh chụp trình duyệt khi chạy thật vào \texttt{figures/ui/finished\_dashboard.png}}
-    \vspace{1.2cm}}}
-    % \includegraphics[width=0.95\textwidth]{figures/ui/finished_dashboard.png}
-    \caption{Giao diện hoàn thiện của ứng dụng Web Dashboard Mi-chan}
-    \label{fig:finished-ui}
+    {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/login_page.png}}}\\[4pt]
+    {\small (a) Màn hình Đăng nhập (\texttt{LoginPage})}\\[10pt]
+    {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/dashboard_page.png}}}\\[4pt]
+    {\small (b) Màn hình Tổng quan thời gian thực (\texttt{DashboardPage})}
+    \caption{Giao diện Đăng nhập và Tổng quan cảm biến thời gian thực}
+    \label{fig:ui-login-dashboard}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/device_page.png}}}\\[4pt]
+    {\small (a) Màn hình Điều khiển thiết bị (\texttt{DevicesPage})}\\[10pt]
+    {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/voice_page.png}}}\\[4pt]
+    {\small (b) Màn hình Trợ lý giọng nói tiếng Việt (\texttt{VoicePage})}
+    \caption{Giao diện Điều khiển thiết bị thủ công và Trợ lý giọng nói Mi-chan}
+    \label{fig:ui-device-voice}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.88\textwidth, height=0.45\textheight, keepaspectratio]{figures/ui/alert_page.png}}}
+    \caption{Giao diện Cảnh báo an ninh và Gợi ý tự động hóa (\texttt{AlertsPage})}
+    \label{fig:ui-alert}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/history_page.png}}}\\[4pt]
+    {\small (a) Màn hình Biểu đồ và Lịch sử cảm biến (\texttt{HistoryPage})}\\[10pt]
+    {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/command_log_page.png}}}\\[4pt]
+    {\small (b) Màn hình Nhật ký lệnh điều khiển (\texttt{CommandHistoryPage})}
+    \caption{Giao diện Lịch sử cảm biến và Nhật ký lệnh điều khiển}
+    \label{fig:ui-history-logs}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/user_management.png}}}\\[4pt]
+    {\small (a) Màn hình Quản trị tài khoản (\texttt{AdminUsersPage})}\\[10pt]
+    {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/setting_page.png}}}\\[4pt]
+    {\small (b) Màn hình Cài đặt tham số hệ thống (\texttt{SettingsPage})}
+    \caption{Giao diện Quản trị tài khoản và Cài đặt hệ thống dành cho Quản trị viên}
+    \label{fig:ui-admin-settings}
 \end{figure}

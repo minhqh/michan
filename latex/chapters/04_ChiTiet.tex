@@ -24,6 +24,15 @@ Lớp điều phối \texttt{GatewayService} (\texttt{service.py}) kết nối b
     \item \textbf{Phân xử lớp phủ đèn LED (\texttt{led\_arbiter.py}):} Tổng hợp độc lập hai lý do cảnh báo \texttt{SECURITY} và \texttt{DISCONNECT}. Mỗi khi trạng thái hoặc tập lý do thay đổi, \texttt{source\_revision} tăng đúng 1 đơn vị; mỗi lần gửi làm tươi (chu kỳ $4.0\text{ s}$, nhỏ hơn cửa sổ hết hạn $8.0\text{ s}$ của Backend), \texttt{report\_sequence} tăng lên trong khi giữ nguyên \texttt{source\_revision}; mỗi lần đồng bộ \texttt{control.sync} mới cho \texttt{led-01} sẽ đặt lại \texttt{report\_sequence = 1}.
 \end{itemize}
 
+Cấu trúc các khung bản tin trao đổi giữa Gateway và Backend theo chuẩn \texttt{michan.gateway.v3} được minh họa tại Hình~\ref{fig:gateway-schemas}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth, height=0.72\textheight, keepaspectratio]{figures/gateway-schemas.png}
+    \caption{Lược đồ các khung bản tin giao tiếp WebSocket \texttt{michan.gateway.v3} tại IoT Gateway}
+    \label{fig:gateway-schemas}
+\end{figure}
+
 \section{Phân hệ Backend Orchestrator}
 
 Phân hệ Backend nằm tại \texttt{src/backend/michan\_backend/}, xây dựng trên nền tảng FastAPI~\cite{fastapi_docs}, phục vụ \textbf{20 thao tác HTTP REST} theo hợp đồng OpenAPI 1.1.0, kênh WebSocket thiết bị \texttt{/ws/v1/gateway} và kênh thông báo giao diện \texttt{/api/v1/events}. Toàn bộ ứng dụng được ghép nối trong \texttt{main.py} thành 11 module chuyên biệt: \texttt{identity}, \texttt{system\_settings}, \texttt{dashboard}, \texttt{gateway}, \texttt{commands}, \texttt{events}, \texttt{voice}, \texttt{automation}, \texttt{alerts}, \texttt{recommender} và \texttt{common}.
@@ -35,6 +44,15 @@ Phân hệ Backend nằm tại \texttt{src/backend/michan\_backend/}, xây dựn
     \item \textbf{Đồng bộ cấu hình an toàn (\texttt{system\_settings/}):} Lưu nhiệt độ theo bội số nguyên $0.1^\circ\text{C}$ (\texttt{temperature\_tenths}) để tránh sai số dấu phẩy động, áp dụng khóa lạc quan (OCC) với \texttt{expected\_version} ngăn ghi đè cấu hình cũ, và đối khớp biên nhận đồng bộ với Gateway thông qua \texttt{config\_version}.
 \end{itemize}
 
+Phạm vi quyền hạn và cơ chế phân quyền giữa vai trò Quản trị viên (\texttt{ADMIN}) và Người dùng gia đình (\texttt{HOME\_USER}) được trình bày tại Hình~\ref{fig:admin-role}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth, height=0.68\textheight, keepaspectratio]{figures/admin_role.png}
+    \caption{Phân quyền và phạm vi thao tác của vai trò Quản trị viên trong hệ thống Mi-chan}
+    \label{fig:admin-role}
+\end{figure}
+
 \subsection{Vòng đời lệnh, Biểu đồ cảm biến, Giọng nói và Lập lịch Recommender}
 \begin{itemize}
     \item \textbf{Điều khiển lệnh tập trung (\texttt{commands/}):} Mọi nguồn phát lệnh (\texttt{UI\_BUTTON}, \texttt{VOICE}, \texttt{TEMP\_RULE}, \texttt{RECOMMENDER}, \texttt{SUGGESTION\_CONFIRM}) đều đi qua một cửa duy nhất \texttt{CommandService} với sức chứa đồng thời giới hạn (\texttt{BoundedSemaphore(8)}), chia sẻ chung \textit{active slot} và thời hạn khóa thủ công \texttt{manual\_override\_until} (mặc định 30 phút) cho từng thiết bị. Trạng thái lệnh chỉ chuyển sang \texttt{SUCCEEDED} hoặc \texttt{FAILED} khi nhận được \texttt{command.evidence} hợp lệ từ phần cứng; nếu quá hạn chờ ACK, lệnh chuyển sang \texttt{UNKNOWN} và được \texttt{recovery.py} chủ động gửi \texttt{command.query} để đối soát.
@@ -42,6 +60,15 @@ Phân hệ Backend nằm tại \texttt{src/backend/michan\_backend/}, xây dựn
     \item \textbf{Điều phối giọng nói và Lập lịch gợi ý (\texttt{voice/}, \texttt{recommender/}):} \texttt{VoiceService} tách hai giao dịch CSDL để gọi HTTP \texttt{POST /nlp} ngoài giao dịch (timeout tối đa $2\text{ s}$), kèm bảng đối khớp 7 cụm lệnh tiếng Việt dự phòng khi AI ngoại tuyến. \texttt{RecommenderScheduler} định kỳ mỗi $300\text{ s}$ đẩy lịch sử lệnh \texttt{SUCCEEDED} trong cửa sổ 14 ngày sang \texttt{POST /recommend}, lưu bền vững các luật lịch tương lai (\texttt{TIME\_AUTOMATION}) và kịch bản nhóm (\texttt{ACTION\_SCENARIO}) vào bảng di trú \texttt{0005\_recommender}; mọi đề xuất mở/đóng cửa hoặc kịch bản nhiều thiết bị đều yêu cầu người dùng xác nhận qua \texttt{POST /api/v1/suggestions/\{id\}/decision}.
     \item \textbf{Tự động hóa, Cảnh báo và Realtime (\texttt{automation/}, \texttt{alerts/}, \texttt{events/}):} \texttt{AutomationService} xử lý đồng bộ việc lưu đo đạc, kiểm tra ngưỡng nhiệt độ và sinh cảnh báo (\texttt{SECURITY}, \texttt{SENSOR\_FAULT}, \texttt{GATEWAY\_OFFLINE}), bỏ qua gói gửi bù (\texttt{is\_replay: true}) khỏi luật thời gian thực. Kênh WebSocket \texttt{/api/v1/events} chỉ gửi tín hiệu báo loại tài nguyên đã thay đổi (\textit{invalidation}) để Frontend tự làm mới snapshot HTTP.
 \end{itemize}
+
+Toàn bộ luồng điều phối từ khi tiếp nhận câu lệnh giọng nói, gọi dịch vụ NLP, thực thi lệnh phần cứng đến khi phản hồi lại giao diện được minh họa chi tiết tại Hình~\ref{fig:voice-flow}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth, height=0.72\textheight, keepaspectratio]{figures/voice-flow.png}
+    \caption{Luồng điều phối xử lý lệnh giọng nói và tích hợp dịch vụ AI/NLP trong hệ thống}
+    \label{fig:voice-flow}
+\end{figure}
 
 \section{Phân hệ Trí tuệ nhân tạo}
 

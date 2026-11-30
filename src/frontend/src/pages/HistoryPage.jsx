@@ -690,8 +690,6 @@ export default function HistoryPage() {
     return waitSeconds;
   }, []);
 
-  const isHistoryRateLimited = () => Date.now() < rateLimitUntilRef.current;
-
   useEffect(() => {
     if (historyRetryWaitSeconds <= 0) return undefined;
     const timer = window.setTimeout(() => {
@@ -705,13 +703,9 @@ export default function HistoryPage() {
   useEffect(() => {
     const generation = tableGenerationRef.current + 1;
     tableGenerationRef.current = generation;
-    tableControllersRef.current.forEach((controller) => controller.abort());
-    tableControllersRef.current.clear();
-    setTableLoadingMore(false);
-
+    const controllers = tableControllersRef.current;
     const controller = new AbortController();
-    tableControllersRef.current.add(controller);
-    setTableLoading(true);
+    controllers.add(controller);
 
     historyService
       .getFirstPage({
@@ -750,7 +744,7 @@ export default function HistoryPage() {
         setTableError(getErrorMessage(loadError));
       })
       .finally(() => {
-        tableControllersRef.current.delete(controller);
+        controllers.delete(controller);
         if (
           !controller.signal.aborted &&
           generation === tableGenerationRef.current
@@ -760,17 +754,14 @@ export default function HistoryPage() {
       });
 
     return () => {
-      tableControllersRef.current.forEach((activeController) =>
-        activeController.abort(),
-      );
-      tableControllersRef.current.clear();
+      controllers.forEach((activeController) => activeController.abort());
+      controllers.clear();
     };
   }, [
     range,
     tablePageSize,
     tableRefreshKey,
-    rangeWindow.from,
-    rangeWindow.to,
+    rangeWindow,
     registerRateLimit,
   ]);
 
@@ -783,9 +774,6 @@ export default function HistoryPage() {
     const controller = new AbortController();
     const chartWindow = getHistoryWindow(range);
     chartInFlightRef.current = true;
-    setChartLoading(true);
-    setDhtChartError("");
-    setLdrChartError("");
 
     const loadCharts = async () => {
       let dhtSucceeded = false;
@@ -865,6 +853,7 @@ export default function HistoryPage() {
       if (Date.now() < rateLimitUntilRef.current) return;
       if (manualResumeRequiredRef.current || chartAutoRefreshPausedRef.current)
         return;
+      setChartLoading(true);
       setChartRefreshKey((current) => current + 1);
     }, HISTORY_AUTO_REFRESH_INTERVAL_MS);
     return () => window.clearInterval(timer);
@@ -886,13 +875,14 @@ export default function HistoryPage() {
   );
 
   const handleRangeChange = (nextRange) => {
-    if (isHistoryRateLimited() || nextRange === range) return;
+    if (historyRetryWaitSeconds > 0 || nextRange === range) return;
     const nextWindow = getHistoryWindow(nextRange);
     manualResumeRequiredRef.current = false;
     chartAutoRefreshPausedRef.current = false;
     setRange(nextRange);
     setRangeWindow(nextWindow);
     setTableLoading(true);
+    setTableLoadingMore(false);
     setTableItems([]);
     setTableMockChart([]);
     setTableQuery(null);
@@ -907,7 +897,7 @@ export default function HistoryPage() {
   };
 
   const handleTablePageSizeChange = (nextPageSize) => {
-    if (isHistoryRateLimited()) return;
+    if (historyRetryWaitSeconds > 0) return;
     const parsed = Number.parseInt(nextPageSize, 10);
     if (
       !Number.isInteger(parsed) ||
@@ -919,6 +909,7 @@ export default function HistoryPage() {
     }
     setTablePageSize(parsed);
     setTableLoading(true);
+    setTableLoadingMore(false);
     setTableItems([]);
     setTableQuery(null);
     setTableNextContinuation(null);
@@ -927,11 +918,12 @@ export default function HistoryPage() {
   };
 
   const handleReloadHistory = () => {
-    if (isHistoryRateLimited()) return;
+    if (historyRetryWaitSeconds > 0) return;
     manualResumeRequiredRef.current = false;
     chartAutoRefreshPausedRef.current = false;
     setRangeWindow(getHistoryWindow(range));
     setTableLoading(true);
+    setTableLoadingMore(false);
     setTableError("");
     setTableLoadMoreError("");
     setChartLoading(isHistoryApiEnabled);
@@ -942,7 +934,11 @@ export default function HistoryPage() {
   };
 
   const handleLoadMoreTable = async () => {
-    if (isHistoryRateLimited() || !tableNextContinuation || tableLoadingMore)
+    if (
+      historyRetryWaitSeconds > 0 ||
+      !tableNextContinuation ||
+      tableLoadingMore
+    )
       return;
     const generation = tableGenerationRef.current;
     const controller = new AbortController();

@@ -11,16 +11,6 @@ import EnvCard from "../components/common/EnvCard";
 import DeviceBadge from "../components/common/DeviceBadge";
 import { dashboardService } from "../services/dashboardService";
 import { useRealtimeInvalidation } from "../hooks/useRealtimeInvalidation";
-import {
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-} from "recharts";
 
 const GATEWAY_STATUS = {
   ONLINE: {
@@ -450,114 +440,6 @@ export default function DashboardPage() {
               </div>
             )}
           </section>
-
-          {/* {isMock ? (
-            <section className="rounded-2xl border border-white/5 bg-[#162040] p-5">
-              <div className="mb-4 flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-white">
-                  Environmental Monitoring
-                </h3>
-                <span className="rounded bg-white/5 px-2 py-1 text-[10px] text-cyan-200">
-                  MOCK · Today
-                </span>
-              </div>
-              {(snapshot.mockHistory || []).length === 0 ? (
-                <p className="flex h-[220px] items-center justify-center text-sm text-slate-400">
-                  Chưa có dữ liệu mô phỏng.
-                </p>
-              ) : (
-                <ResponsiveContainer width="100%" height={220}>
-                  <AreaChart
-                    data={snapshot.mockHistory}
-                    margin={{ top: 0, right: 0, left: -20, bottom: 0 }}
-                  >
-                    <defs>
-                      <linearGradient id="tempGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop
-                          offset="5%"
-                          stopColor="#f97316"
-                          stopOpacity={0.3}
-                        />
-                        <stop
-                          offset="95%"
-                          stopColor="#f97316"
-                          stopOpacity={0}
-                        />
-                      </linearGradient>
-                      <linearGradient id="humGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop
-                          offset="5%"
-                          stopColor="#22d3ee"
-                          stopOpacity={0.3}
-                        />
-                        <stop
-                          offset="95%"
-                          stopColor="#22d3ee"
-                          stopOpacity={0}
-                        />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke="rgba(255,255,255,0.05)"
-                    />
-                    <XAxis
-                      dataKey="time"
-                      tick={{ fill: "#64748b", fontSize: 10 }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      tick={{ fill: "#64748b", fontSize: 10 }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        background: "#0f1629",
-                        border: "1px solid rgba(255,255,255,0.1)",
-                        borderRadius: 10,
-                        fontSize: 12,
-                      }}
-                    />
-                    <Legend
-                      iconType="circle"
-                      wrapperStyle={{ fontSize: 11, color: "#94a3b8" }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="temp"
-                      name="Temp °C"
-                      stroke="#f97316"
-                      fill="url(#tempGrad)"
-                      strokeWidth={2}
-                      dot={false}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="hum"
-                      name="Humidity %"
-                      stroke="#22d3ee"
-                      fill="url(#humGrad)"
-                      strokeWidth={2}
-                      dot={false}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              )}
-            </section>
-          ) : (
-            <section className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] p-4">
-              <h3 className="text-sm font-semibold text-slate-200">
-                Lịch sử đo và biểu đồ
-              </h3>
-              <p className="mt-1 text-xs leading-5 text-slate-500">
-                Phần lịch sử cảm biến Backend sẽ được tích hợp ở Giai đoạn 3
-                bằng API sensor-logs. Dashboard không trộn biểu đồ Mock với
-                snapshot Backend.
-              </p>
-            </section>
-          )} */}
         </>
       )}
     </div>

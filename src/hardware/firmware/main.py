@@ -1,12 +1,18 @@
 """Entry point executed on the Yolo:Bit after flashing the ``firmware`` files.
 
 Copy ``config.py``, ``serial_protocol.py``, ``hal_base.py``, ``hal_yolobit.py``,
-``controller.py`` and ``main.py`` to the board, then reset it.  The firmware
+``timing.py``, ``controller.py`` and ``main.py`` to the board, then reset it.  The firmware
 speaks newline-delimited JSON+CRC8 over the REPL/UART at 115200 baud.
 """
 
 import sys
-import time
+
+try:  # MicroPython / CPython package import compatibility
+    from .controller import FirmwareController
+    from .timing import make_clock
+except ImportError:  # pragma: no cover
+    from controller import FirmwareController
+    from timing import make_clock
 
 
 def _build_hal():
@@ -37,21 +43,20 @@ def _open_transport():
 
 
 def main():  # pragma: no cover - runs on hardware
-    from controller import FirmwareController
-
     hal = _build_hal()
-    controller = FirmwareController(hal, strict_crc=True, clock=time.monotonic)
+    clock = make_clock()
+    controller = FirmwareController(hal, strict_crc=True, clock=clock)
     uart = _open_transport()
     readline = uart.readline if uart is not None else sys.stdin.readline
     write = uart.write if uart is not None else sys.stdout.write
-    last_tick = time.monotonic()
+    last_tick = clock()
 
     while True:
         line = readline()
         if line:
             for response in controller.handle_line(line):
                 write(response)
-        now = time.monotonic()
+        now = clock()
         if now - last_tick >= 0.05:
             last_tick = now
             for frame in controller.tick(now):

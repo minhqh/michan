@@ -502,9 +502,10 @@ Khi có bộ **Yolo:Home Kit + Mạch Yolo:Bit**:
    Sử dụng công cụ `mpremote` (hoặc Thonny IDE chọn interpreter `MicroPython (ESP32)` trên cổng `/dev/ttyUSB0` hoặc `/dev/ttyACM0`) để chép các file trong `src/hardware/firmware/` lên thư mục gốc của Yolo:Bit:
    ```bash
    cd src/hardware/firmware
-   mpremote connect /dev/ttyUSB0 cp config.py serial_protocol.py hal_base.py hal_yolobit.py controller.py main.py :
+   mpremote connect /dev/ttyUSB0 cp config.py serial_protocol.py hal_base.py hal_yolobit.py timing.py controller.py main.py :
    mpremote connect /dev/ttyUSB0 reset
    ```
+   Nếu gặp lỗi thiếu `monotonic`, nạp lại `main.py`, `controller.py` và file mới `timing.py`, rồi reset mạch. Firmware dùng `ticks_ms()`/`ticks_diff()` trên MicroPython để tính thời gian và xử lý bộ đếm quay vòng; simulator trên CPython tiếp tục dùng `time.monotonic()`.
 3. **Khởi chạy IoT Gateway kết nối với cổng Serial thật:**
    ```bash
    cd src/hardware

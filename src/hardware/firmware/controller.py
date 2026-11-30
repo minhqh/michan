@@ -4,15 +4,15 @@ This module contains no MicroPython-only import: the exact same controller is
 executed by ``simulator.virtual_yolobit`` in the automated tests.
 """
 
-import time
-
 try:  # MicroPython / CPython package import compatibility
     from .serial_protocol import encode_frame, decode_frame
     from .hal_base import HALError
+    from .timing import make_clock
     from . import config
 except ImportError:  # pragma: no cover
     from serial_protocol import encode_frame, decode_frame
     from hal_base import HALError
+    from timing import make_clock
     import config
 
 
@@ -38,7 +38,7 @@ class FirmwareController:
         self.sample_period = (
             config.SENSOR_SAMPLE_PERIOD_S if sample_period is None else sample_period
         )
-        self._clock = clock or time.monotonic
+        self._clock = clock if clock is not None else make_clock()
 
         # Sensors.
         self.temperature = config.SENSOR_ERROR

@@ -152,7 +152,7 @@ Hệ thống Mi-chan được tách thành 4 lớp độc lập về trách nhi�
 \begin{enumerate}
     \item \textbf{Lớp Thiết bị vật lý (Edge Layer -- \texttt{src/hardware/firmware/}):} Chạy trên mạch Yolo:Bit (ESP32/MicroPython), giao tiếp trực tiếp với các cảm biến và cơ cấu chấp hành qua lớp trừu tượng HAL, đóng gói bản tin UART+CRC-8-CCITT và vận hành luật dự phòng Offline.
     \item \textbf{Lớp Trạm trung chuyển (Gateway Layer -- \texttt{src/hardware/gateway/}):} Dịch vụ Python chạy cục bộ trên máy trạm/Raspberry Pi, thực hiện cầu nối giữa Serial UART và WebSocket \texttt{michan.gateway.v3}, quản lý sổ cái bền vững SQLite WAL (\texttt{ledger.db}) và phân xử lớp phủ cảnh báo đèn LED.
-    \item \textbf{Lớp Dịch vụ Đám mây (Cloud Layer -- \texttt{src/backend/} \& \texttt{src/core-ai/}):} Gồm máy chủ điều phối \texttt{michan\_backend} (FastAPI, 1 tiến trình/1 worker, 19 thao tác HTTP, 2 kênh WebSocket \texttt{/ws/v1/gateway} và \texttt{/api/v1/events}) giao tiếp HTTP với microservice độc lập \texttt{michan-ai} (\texttt{/nlp}, \texttt{/health}) và cơ sở dữ liệu quan hệ trung tâm.
+    \item \textbf{Lớp Dịch vụ Đám mây (Cloud Layer -- \texttt{src/backend/} \& \texttt{src/core-ai/}):} Gồm máy chủ điều phối \texttt{michan\_backend} (FastAPI, 1 tiến trình/1 worker, 20 thao tác HTTP, 2 kênh WebSocket \texttt{/ws/v1/gateway} và \texttt{/api/v1/events}) giao tiếp HTTP với microservice độc lập \texttt{michan-ai} (\texttt{/nlp}, \texttt{/recommend}, \texttt{/health}) và cơ sở dữ liệu quan hệ trung tâm.
     \item \textbf{Lớp Ứng dụng (Application Layer -- \texttt{src/frontend/}):} Ứng dụng React SPA giao tiếp hoàn toàn qua tầng dịch vụ (\texttt{pages $\rightarrow$ services $\rightarrow$ apiClient}), không kết nối trực tiếp xuống phần cứng hay CSDL.
 \end{enumerate}
 
@@ -206,7 +206,7 @@ Hình~\ref{fig:deployment-view} thể hiện cách bố trí các nút triển k
 Hệ thống Mi-chan duy trì hai tầng lưu trữ dữ liệu bền vững phục vụ hai mục tiêu bổ trợ nhau: cơ sở dữ liệu quan hệ trung tâm tại Backend và sổ cái SQLite WAL tại biên Gateway.
 
 \subsection{Cơ sở dữ liệu trung tâm (Backend Relational Database)}
-Lược đồ CSDL Backend được quản lý theo phiên bản thông qua các tệp di trú Alembic (\texttt{0001} đến \texttt{0004\_core\_flows}) và kiểm tra tương thích tường minh khi khởi động. Các nhóm thực thể chính gồm:
+Lược đồ CSDL Backend được quản lý theo phiên bản thông qua các tệp di trú Alembic (\texttt{0001} đến \texttt{0005\_recommender}) và kiểm tra tương thích tường minh khi khởi động. Các nhóm thực thể chính gồm:
 \begin{itemize}
     \item \textbf{Định danh \& Cấu hình:} \texttt{users}, \texttt{auth\_sessions} (quản lý tài khoản \texttt{ADMIN}/\texttt{HOME\_USER} và phiên đăng nhập) và nhóm bảng \texttt{system\_settings} (lưu ngưỡng nhiệt độ theo số nguyên phần mười \texttt{temperature\_tenths}, chế độ \texttt{Suggest/Auto}, \texttt{away\_mode} và phiên bản đồng bộ Gateway).
     \item \textbf{Danh mục \& Quan trắc (\texttt{dashboard}):} \texttt{dashboard\_catalog}, \texttt{dashboard\_gateways}, \texttt{dashboard\_devices}, \texttt{dashboard\_sensors}, \texttt{quantity\_definitions}, \texttt{sensor\_events}, \texttt{sensor\_event\_quantities}, \texttt{sensor\_quantity\_current} và \texttt{device\_confirmed\_observations}. Thiết kế tách rõ độ mới dữ liệu (\textit{freshness}), trạng thái kết nối Gateway và trạng thái xác nhận của thiết bị chấp hành.
@@ -258,12 +258,14 @@ Lược đồ CSDL Backend được quản lý theo phiên bản thông qua các
 
 Giao diện Web Dashboard được thiết kế theo phong cách hiện đại với thanh điều hướng bên trái (\textit{Sidebar}), thanh tiêu đề (\textit{Header}) tích hợp biểu tượng cảnh báo nhanh và vùng nội dung chính hiển thị 7 màn hình chức năng hoạt động:
 \begin{enumerate}
+    \item \textbf{Đăng nhập (\texttt{LoginPage}):} Hiển thị các thẻ đăng nhập tài khoản đã đăng ký từ trước
     \item \textbf{Tổng quan (\texttt{DashboardPage}):} Hiển thị các thẻ thông số môi trường tức thời (Nhiệt độ, Độ ẩm, Ánh sáng, Trạng thái cửa), huy hiệu trạng thái thiết bị (\texttt{DeviceBadge}) và biểu đồ vùng (\texttt{AreaChart}) theo dõi biến thiên môi trường.
     \item \textbf{Điều khiển thiết bị (\texttt{DevicesPage}):} Công tắc bật/tắt thủ công cho quạt, chốt cửa servo và đèn LED kèm phản hồi trạng thái thực thi.
     \item \textbf{Trợ lý giọng nói (\texttt{VoicePage}):} Nút thu âm micro (có hiệu ứng đang nghe và khóa chống spam), hiển thị văn bản nhận diện, nhãn ý định AI, điểm tin cậy và phản hồi âm thanh TTS.
     \item \textbf{Cảnh báo \& Gợi ý (\texttt{AlertsPage}):} Danh sách cảnh báo an ninh/lỗi cảm biến kèm nút xác nhận và danh sách gợi ý tự động hóa (Xác nhận / Từ chối).
     \item \textbf{Lịch sử cảm biến (\texttt{HistoryPage}):} Bộ lọc theo khoảng thời gian, đồ thị lịch sử và bảng dữ liệu chi tiết.
     \item \textbf{Nhật ký lệnh (\texttt{CommandHistoryPage}):} Tra cứu lệnh theo nguồn phát, ý định, thiết bị, trạng thái (\textit{Thành công, Thất bại, Không xác định, Đang xử lý}) và tìm kiếm văn bản.
+    \item \textbf{Quản trị tài khoản (\texttt{AdminUsersPage}):} Điều chỉnh tài khoản đang đăng nhập.
     \item \textbf{Cài đặt hệ thống (\texttt{SettingsPage}):} Điều chỉnh ngưỡng nhiệt độ, chuyển đổi chế độ \texttt{Suggest}/\texttt{Auto} và bật/tắt chế độ Vắng nhà.
 \end{enumerate}
 

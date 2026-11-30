@@ -2,58 +2,70 @@
 
 \section{Tổng kết kết quả đạt được}
 
-Qua quá trình phân tích, thiết kế, hiện thực và kiểm thử theo quy trình phát triển liên ngành, nhóm đã xây dựng được nền tảng hoàn chỉnh cho hệ thống \textbf{Nhà thông minh và Trợ lý ảo Mi-chan} đáp ứng các mục tiêu cốt lõi của môn học Đồ án Đa ngành (CO3087):
+Qua quá trình phân tích, thiết kế, hiện thực và kiểm thử theo quy trình phát triển liên ngành, nhóm đã xây dựng và kết nối hoàn chỉnh hệ thống \textbf{Nhà thông minh và Trợ lý ảo Mi-chan} đáp ứng các mục tiêu cốt lõi của môn học Đồ án Đa ngành:
 \begin{itemize}
-    \item \textbf{Hoàn thiện kiến trúc IoT 4 lớp có độ tin cậy cao:} Kết nối xuyên suốt từ lớp phần cứng biên (Yolo:Bit + Yolo:Home Kit với lớp trừu tượng HAL và giao thức UART JSON+CRC-8-CCITT), trạm trung chuyển cục bộ (Python Gateway v3 kết hợp sổ cái bền vững SQLite WAL và bộ phân xử \texttt{LedArbiter}), máy chủ điều phối FastAPI đến ứng dụng Web Dashboard React.
+    \item \textbf{Hoàn thiện kiến trúc IoT 4 lớp có độ tin cậy cao:} Kết nối xuyên suốt từ lớp phần cứng biên (Yolo:Bit + Yolo:Home Kit với lớp trừu tượng HAL và giao thức UART JSON+CRC-8-CCITT)~\cite{ohstem_yolohome, micropython_docs}, trạm trung chuyển cục bộ (Python Gateway v3 kết hợp sổ cái bền vững SQLite WAL và bộ phân xử \texttt{LedArbiter})~\cite{dariu_iot_python, sqlite_wal}, máy chủ điều phối FastAPI~\cite{fastapi_docs} đến ứng dụng Web Dashboard React~\cite{react_docs}.
     \item \textbf{Đáp ứng trọn vẹn 5 Module môn học và các trường hợp biên:} Thu thập 3 kênh cảm biến đầu vào (\texttt{dht-01}, \texttt{ldr-01}, \texttt{reed-01}), kiểm tra vượt ngưỡng nhiệt độ và an ninh \texttt{Away Mode}, điều khiển 5 ngoại vi đầu ra có xác nhận bằng chứng phần cứng, lưu vết lịch sử hai tầng (CSDL Backend và \texttt{ledger.db} biên), xử lý ghi đè thủ công (\texttt{Manual Override}) và tự vận hành dự phòng khi mất mạng (\textit{Offline Auto}).
-    \item \textbf{Xây dựng và đánh giá bài bản phân hệ AI/NLP tiếng Việt:} Tự thu thập và chuẩn hóa tập dữ liệu 1.000 câu lệnh cho 8 ý định, xây dựng pipeline Underthesea + TF-IDF (1--3 grams) đối sánh Logistic Regression và Linear SVM hiệu chỉnh xác suất, đóng gói thành microservice FastAPI độc lập kèm cơ chế fallback tại Backend.
-    \item \textbf{Kiểm chứng chất lượng bằng kiểm thử tự động:} Hoàn thành 55/55 bài test tự động cho phân hệ Phần cứng \& Gateway (bao gồm mô phỏng HIL qua PTY), 227 bài test SQLite và 31 bài test PostgreSQL PASS tại checkpoint Backend, tạo nền tảng vững chắc cho bước nghiệm thu tích hợp toàn trình.
+    \item \textbf{Xây dựng và tích hợp đầy đủ phân hệ AI/NLP tiếng Việt và Gợi ý thói quen:} Tự thu thập tập dữ liệu 1.000 câu lệnh cho 8 ý định, xây dựng pipeline Underthesea + TF-IDF (1--3 grams) đối sánh Logistic Regression và Linear SVM hiệu chỉnh xác suất~\cite{underthesea, pedregosa2011scikit}, đồng thời triển khai thành công dịch vụ gợi ý tự động hóa 6 bước (\texttt{POST /recommend}) sử dụng thuật toán khai phá mẫu thời gian và luật kết hợp Apriori~\cite{agrawal1994apriori} kết nối trực tiếp với Backend.
+    \item \textbf{Kiểm chứng chất lượng và tự động hóa vận hành:} Vượt qua bộ kiểm thử tự động trên cả 3 tầng (Phần cứng/Gateway với mô phỏng HIL, Backend trên cả SQLite/PostgreSQL kèm benchmark Chart API, và 98/98 kiểm thử tự động phía Core AI), đồng thời đóng gói kịch bản cài đặt và khởi chạy đồng thời toàn hệ thống bằng \texttt{uv} và \texttt{npm}.
 \end{itemize}
 
 \section{Mức độ đóng góp thực tiễn}
 
 \subsection{Giá trị ứng dụng và kinh nghiệm kỹ thuật}
-Về mặt ứng dụng, Mi-chan minh họa một hướng tiếp cận thực tế cho nhà thông minh chi phí thấp: thay vì phụ thuộc hoàn toàn vào các nền tảng đám mây đóng hoặc mô hình AI nặng tốn chi phí vận hành, hệ thống ưu tiên xử lý gọn nhẹ trên CPU cục bộ, giao tiếp chuẩn hóa hai chiều qua WebSocket và bảo toàn khả năng vận hành an toàn tại biên khi mất Internet. Về mặt học thuật, dự án giúp các thành viên rèn luyện trọn vẹn quy trình Kỹ nghệ phần mềm, Thiết kế cơ sở dữ liệu, Lập trình nhúng IoT và Học máy ứng dụng trong một sản phẩm thống nhất.
+Về mặt ứng dụng, Mi-chan minh họa hướng tiếp cận thực tế cho nhà thông minh chi phí thấp: thay vì phụ thuộc nền tảng đám mây đóng hoặc mô hình AI nặng tốn chi phí API, hệ thống ưu tiên xử lý gọn nhẹ trên CPU cục bộ, giao tiếp chuẩn hóa hai chiều qua WebSocket~\cite{rfc6455_websocket} và bảo toàn khả năng vận hành an toàn tại biên khi mất Internet. Về mặt học thuật, dự án giúp các thành viên rèn luyện trọn vẹn quy trình Kỹ nghệ phần mềm, Thiết kế cơ sở dữ liệu, Lập trình nhúng IoT và Học máy ứng dụng trong một sản phẩm thống nhất.
 
 \subsection{Tự đánh giá đóng góp của các thành viên (Self-evaluation)}
-Bảng~\ref{tab:self-eval} tổng kết mức độ hoàn thành công việc và đóng góp thực tế của từng thành viên trong nhóm (cập nhật đúng theo phân công thực tế của nhóm trước khi nộp bản cuối).
+Bảng~\ref{tab:self-eval} tổng kết mức độ hoàn thành công việc và đóng góp thực tế của 5 thành viên trong suốt học kỳ.
 
-\begin{table}[H]
-    \centering
+{\renewcommand{\arraystretch}{1.22}
+\begin{xltabular}{\textwidth}{|L{3.1cm}|L{2.5cm}|Y|c|}
     \caption{Tự đánh giá đóng góp thực tế của 5 thành viên trong dự án Mi-chan}
-    \label{tab:self-eval}
-    \renewcommand{\arraystretch}{1.22}
-    \begin{tabularx}{\textwidth}{|L{3.2cm}|L{2.5cm}|Y|c|}
-        \hline
-        \textbf{Thành viên} & \textbf{Vai trò} & \textbf{Đóng góp thực tế nổi bật} & \textbf{Hoàn thành} \\
-        \hline
-        Hồ Quang Minh \newline (2412047) & \texttt{[Điền vai trò]} & \texttt{[Tóm tắt module/hạng mục đã trực tiếp hoàn thành]} & 100\% \\
-        \hline
-        Võ Hoài Nam \newline (2412204) & \texttt{[Điền vai trò]} & \texttt{[Tóm tắt module/hạng mục đã trực tiếp hoàn thành]} & 100\% \\
-        \hline
-        Trịnh Xuân Minh \newline (2412130) & \texttt{[Điền vai trò]} & \texttt{[Tóm tắt module/hạng mục đã trực tiếp hoàn thành]} & 100\% \\
-        \hline
-        Nguyễn Trần Trung Kiên \newline (2411759) & \texttt{[Điền vai trò]} & \texttt{[Tóm tắt module/hạng mục đã trực tiếp hoàn thành]} & 100\% \\
-        \hline
-        Phạm Phùng Đăng Khoa \newline (2433156) & Tech Lead, BA/QA \& Report & Quản trị kiến trúc tích hợp và hợp đồng giữa 4 phân hệ; xây dựng SRS, bộ sơ đồ thiết kế, kịch bản kiểm thử và tổng hợp hoàn thiện báo cáo cuối kỳ. & 100\% \\
-        \hline
-    \end{tabularx}
-\end{table}
+    \label{tab:self-eval} \\
+    \hline
+    \textbf{Thành viên} & \textbf{Vai trò} & \textbf{Đóng góp thực tế nổi bật} & \textbf{Hoàn thành} \\
+    \hline
+    \endfirsthead
+    \multicolumn{4}{c}{\textit{(Tiếp theo Bảng~\ref{tab:self-eval})}} \\
+    \hline
+    \textbf{Thành viên} & \textbf{Vai trò} & \textbf{Đóng góp thực tế nổi bật} & \textbf{Hoàn thành} \\
+    \hline
+    \endhead
+    \hline
+    \endfoot
+
+    Hồ Quang Minh \newline (2412047) & Nhóm trưởng, QA \& Report &
+    Điều phối tiến độ nhóm, tổ chức các buổi họp tuần và lập biên bản theo dõi; thực hiện rà soát mã nguồn (Code Review), kiểm thử luồng tích hợp giữa các phân hệ và tổng hợp hoàn thiện quyển báo cáo cuối kỳ. & 100\% \\
+    \hline
+    Võ Hoài Nam \newline (2412204) & AI Engineer &
+    Thu thập và tiền xử lý bộ dữ liệu 1.000 câu lệnh tiếng Việt; huấn luyện, hiệu chỉnh xác suất và đánh giá mô hình NLP (Logistic Regression, Linear SVM); xây dựng hoàn chỉnh pipeline Recommender (\texttt{POST /recommend}) cùng 98 bài kiểm thử tự động và kết nối thành công với Backend. & 100\% \\
+    \hline
+    Trịnh Xuân Minh \newline (2412130) & Backend Engineer &
+    Thiết kế và hiện thực máy chủ FastAPI (Identity/RBAC, 20 HTTP operations chuẩn OpenAPI 1.1.0, Chart API, WebSocket \texttt{/ws/v1/gateway} và \texttt{/api/v1/events}, lịch chạy Recommender); quản trị lược đồ CSDL Alembic (SQLite/PostgreSQL) và biên soạn tài liệu bàn giao hợp đồng cho các thành viên. & 100\% \\
+    \hline
+    Nguyễn Trần Trung Kiên \newline (2411759) & Hardware \& IoT Gateway &
+    Hiện thực firmware MicroPython cho Yolo:Bit (lớp HAL, cảm biến, cơ cấu chấp hành, lọc hysteresis/debounce, LCD 16x2); phát triển Python IoT Gateway v3 (\texttt{ledger.db} SQLite WAL, \texttt{LedArbiter}), bộ giả lập HIL (\texttt{--simulate}) và phối hợp Backend chuẩn hóa hợp đồng bằng chứng thực thi. & 100\% \\
+    \hline
+    Phạm Phùng Đăng Khoa \newline (2433156) & Frontend Engineer &
+    Thiết kế giao diện UI/UX trên Figma; hiện thực Web Dashboard React/Vite/Tailwind/Recharts chạy được cả ở chế độ tự host Mock API lẫn tích hợp trực tiếp 20 API Backend thật, WebSocket thời gian thực và tương tác giọng nói hai chiều Web Speech API (STT/TTS)~\cite{w3c_webspeech}. & 100\% \\
+    \hline
+\end{xltabular}}
 
 \section{Hạn chế hiện tại \& Định hướng phát triển}
 
 \subsection{Các hạn chế còn tồn đọng}
-Bên cạnh các kết quả đạt được, nhóm nhìn nhận thẳng thắn một số giới hạn kỹ thuật hiện tại của hệ thống:
+Bên cạnh các kết quả đã đạt được, nhóm nhìn nhận thẳng thắn một số giới hạn kỹ thuật hiện tại của hệ thống:
 \begin{itemize}
-    \item \textbf{Phạm vi ngữ nghĩa của mô hình NLP:} Bộ phân loại hiện tại dự đoán một ý định đơn cho mỗi yêu cầu từ tập 1.000 câu; chưa hỗ trợ tách thực thể nhiều phòng/nhiều thiết bị cùng loại (NER/Slot Filling), chưa xử lý tốt các câu lệnh ghép (ví dụ \textit{``bật quạt và mở cửa''}) hoặc câu phủ định/điều kiện phức tạp, đồng thời chất lượng đầu vào giọng nói vẫn chịu ảnh hưởng bởi tiếng ồn môi trường và giọng địa phương trên Web Speech API.
-    \item \textbf{Phạm vi tích hợp và nghiệm thu thực địa:} Một số hạng mục nâng cao đã thiết kế trong tài liệu đặc tả như hệ thống gợi ý thói quen định kỳ 5 phút/lần (\textit{Recommender}), API truy vấn lịch sử chuyên biệt cho AI và màn hình quản trị hệ thống (\texttt{SystemPage.jsx}) hiện đang được tạm hoãn để ưu tiên ổn định luồng lõi. Ngoài ra, việc đồng bộ hóa hoàn toàn hợp đồng HTTP giữa Frontend (đang hỗ trợ Mock API) với 19 endpoint Backend cũng như các bài kiểm thử sức chịu tải/mất điện kéo dài trên phần cứng vật lý cần tiếp tục hoàn thiện trước khi triển khai dài hạn.
+    \item \textbf{Phạm vi ngữ nghĩa của mô hình NLP:} Bộ phân loại hiện dự đoán một ý định đơn cho mỗi yêu cầu từ tập 1.000 câu; chưa hỗ trợ tách thực thể nhiều phòng/nhiều thiết bị cùng loại (NER/Slot Filling), chưa xử lý toàn diện các câu lệnh ghép (ví dụ \textit{``bật quạt và mở cửa''}) hoặc câu phủ định ngắn, đồng thời chất lượng đầu vào giọng nói vẫn chịu ảnh hưởng bởi tiếng ồn môi trường qua Web Speech API.
+    \item \textbf{Một số giới hạn ở ranh giới phần cứng -- Gateway:} Các kịch bản nâng cao phát hiện trong quá trình kiểm thử tích hợp mô phỏng như truyền thời điểm thực thi gốc từ firmware (\texttt{applied\_at}), đồng bộ hóa sự kiện tự động chạy khi mất mạng (\texttt{OFFLINE\_RULE}), truyền cờ lỗi cảm biến cửa qua Serial và xử lý đụng độ phiên bản LED sau \textit{control resync} (\texttt{HW-04}) cần tiếp tục được hoàn thiện và nghiệm thu dài hạn trên mạch vật lý.
+    \item \textbf{Phạm vi triển khai vận hành:} Màn hình chẩn đoán nút hệ thống (\texttt{SystemPage.jsx}) đang được tạm ẩn khỏi điều hướng chính do chưa có API chẩn đoán phần cứng chuyên biệt; các bài kiểm thử chịu tải dài ngày và mất điện đột ngột trên flash vật lý cần bổ sung khi triển khai thực tế.
 \end{itemize}
 
 \subsection{Định hướng phát triển trong tương lai}
 Nhờ kiến trúc tách lớp mở, hệ thống Mi-chan có thể được nâng cấp theo 4 hướng chính:
 \begin{enumerate}
-    \item \textbf{Hoàn thiện hệ gợi ý học thói quen (Behavioral Recommender):} Triển khai dịch vụ phân tích lịch sử cảm biến và nhật ký lệnh theo khung giờ/luật kết hợp hoặc chuỗi thời gian để chủ động đề xuất kịch bản vận hành phù hợp thói quen sinh hoạt của từng gia đình.
-    \item \textbf{Nâng cấp hiểu ngôn ngữ tự nhiên (NLU đa thực thể):} Bổ sung nhận diện thực thể (tên phòng, mức tốc độ quạt, hẹn giờ) và mở rộng hỗ trợ câu lệnh ghép; nghiên cứu tinh chỉnh các mô hình tiếng Việt nhỏ gọn chạy cục bộ khi mở rộng tập dữ liệu.
+    \item \textbf{Hoàn thiện nghiệm thu phần cứng thực địa và giao thức mở rộng:} Xử lý dứt điểm các giới hạn biên giữa Gateway và firmware (đồng bộ sự kiện \texttt{OFFLINE\_RULE}, ràng buộc hạn lệnh tại firmware, nút nhấn vật lý \texttt{HW\_BUTTON}) và chạy thử nghiệm ổn định dài ngày trên mô hình nhà thật.
+    \item \textbf{Nâng cấp hiểu ngôn ngữ tự nhiên (NLU đa thực thể):} Bổ sung nhận diện thực thể (tên phòng, tốc độ quạt, hẹn giờ), mở rộng tập dữ liệu câu phủ định và hỗ trợ câu lệnh ghép nhiều thiết bị.
     \item \textbf{Tích hợp Thị giác máy tính (Camera AI) cho an ninh:} Kết nối mô-đun nhận diện khuôn mặt để phân biệt thành viên gia đình và người lạ khi cảm biến cửa kích hoạt trong chế độ Vắng nhà, đính kèm ảnh chụp trực tiếp vào cảnh báo trên Web Dashboard.
     \item \textbf{Mở rộng ứng dụng di động và đánh thức không chạm (Wake-word):} Đóng gói giao diện thành ứng dụng di động đa nền tảng kèm tính năng nhận diện từ khóa đánh thức (\textit{``Mi-chan ơi''}) mà không cần thao tác bấm nút micro trên màn hình.
 \end{enumerate}

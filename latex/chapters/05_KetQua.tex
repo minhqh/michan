@@ -1,6 +1,6 @@
 \chapter{Kiểm thử, Thực nghiệm \& Sản phẩm hoàn thiện}
 
-Để đảm bảo hệ thống đáp ứng đầy đủ tiêu chí đánh giá 5 Module, các trường hợp biên và tính năng đặc trưng AI, nhóm triển khai chiến lược kiểm thử đa tầng gồm: kiểm thử đơn vị (Unit Test), kiểm thử tích hợp có giả lập phần cứng (HIL -- \textit{Hardware-in-the-Loop}), đánh giá định lượng mô hình Học máy và kiểm thử kịch bản toàn trình.
+Để đảm bảo hệ thống đáp ứng đầy đủ tiêu chí đánh giá 5 Module, các trường hợp biên và tính năng đặc trưng AI, nhóm triển khai chiến lược kiểm thử đa tầng gồm: kiểm thử đơn vị (Unit Test), kiểm thử tích hợp có giả lập phần cứng (HIL -- \textit{Hardware-in-the-Loop}), đánh giá định lượng mô hình Học máy, đo hiệu năng truy vấn cơ sở dữ liệu và kiểm thử kịch bản toàn trình.
 
 \section{Kịch bản thử nghiệm 5 Module}
 
@@ -36,15 +36,15 @@ Bảng~\ref{tab:test-scenarios-5m} tổng hợp bộ kịch bản kiểm thử t
     \hline
     TC-M3 \newline (Module 3) & Điều khiển thiết bị đầu ra có ACK &
     Gửi lệnh bật quạt (\texttt{fan-01}), mở cửa (\texttt{servo-01}), bật đèn (\texttt{led-01}) từ Backend qua Gateway. &
-    Quạt xuất PWM 80\%, Servo quay $90^\circ$, LED sáng trắng ấm, LCD 16x2 cập nhật; trả \texttt{MICROBIT\_ACK} xác nhận \texttt{SUCCEEDED}. \\
+    Quạt xuất PWM 80\%, Servo quay $90^\circ$, LED sáng trắng ấm, LCD 16x2 cập nhật; trả \texttt{MICROBIT\_ACK} (\texttt{APPLIED}) xác nhận \texttt{SUCCEEDED}. \\
     \hline
     TC-M4 \newline (Module 4) & Ghi nhận lịch sử \& Bền vững biên &
     Thực hiện chuỗi lệnh thủ công/giọng nói; ngắt kết nối WebSocket khi có dữ liệu cảm biến mới rồi nối lại. &
     CSDL lưu đủ nhật ký lệnh kèm bằng chứng; Gateway đệm dữ liệu vào SQLite WAL và phát lại (\texttt{is\_replay: true}) khi online. \\
     \hline
     TC-M5 \newline (Module 5) & Vận hành Web Dashboard &
-    Mở 7 màn hình trên trình duyệt Chrome/Edge, bấm điều khiển thiết bị, lọc lịch sử lệnh và thử ra lệnh bằng giọng nói. &
-    Giao diện cập nhật trạng thái chính xác, hiển thị biểu đồ Recharts, nhận dạng tiếng Việt qua Web Speech API và phản hồi TTS. \\
+    Đăng nhập trên trình duyệt Chrome/Edge, bấm điều khiển thiết bị, xem biểu đồ Chart API, lọc nhật ký lệnh và ra lệnh bằng giọng nói. &
+    Giao diện cập nhật trạng thái qua WebSocket \texttt{/api/v1/events}, hiển thị biểu đồ Recharts, nhận dạng tiếng Việt qua Web Speech API và phản hồi TTS. \\
     \hline
     TC-EDGE \newline (Biên) & Xung đột lệnh, Quá hạn \& Độ tin cậy thấp &
     (1) Người dùng tắt quạt rồi nhiệt độ tăng $> 32^\circ\text{C}$; (2) Gửi lệnh quá \texttt{execute\_before}; (3) Nói câu ngoài miền (\textit{``Hôm nay ăn gì?''}). &
@@ -52,15 +52,14 @@ Bảng~\ref{tab:test-scenarios-5m} tổng hợp bộ kịch bản kiểm thử t
     \hline
 \end{xltabular}}
 
-\section{Kết quả kiểm thử mã nguồn}
+\section{Kết quả kiểm thử mã nguồn và Hiệu năng}
 
-\subsection{Kiểm thử tự động Phần cứng \& IoT Gateway (HIL)}
-Nhóm xây dựng hệ thống giả lập phần cứng \texttt{src/hardware/simulator/} chạy song song \texttt{VirtualYoloBit} (dùng đúng \texttt{FirmwareController} + \texttt{MockHAL}), đường truyền nối tiếp ảo qua Linux Pseudo-Terminal (\texttt{/dev/pts/*}), \texttt{GatewayService} thật kết nối SQLite WAL và \texttt{MockBackendV3}. Bộ kiểm thử tự động chạy bằng \texttt{pytest} đạt \textbf{55/55 test cases PASS} (thời gian chạy $2.95\text{ s}$), phân bổ chi tiết tại Bảng~\ref{tab:test-summary}.
-
-\subsection{Kiểm thử tự động Backend và Dịch vụ AI}
+\subsection{Tổng hợp kiểm thử tự động theo phân hệ}
+Toàn bộ 3 phân hệ phía máy chủ, AI và phần cứng đều được kiểm chứng bằng bộ kiểm thử tự động \texttt{pytest} (tổng hợp tại Bảng~\ref{tab:test-summary}):
 \begin{itemize}
-    \item \textbf{Phân hệ Backend (\texttt{src/backend/}):} Tại mốc đối chiếu tích hợp ngày 15/11/2026, bộ kiểm thử chọn lọc theo hợp đồng và luồng lõi đạt \textbf{227/227 bài test PASS trên SQLite} và \textbf{31/31 bài test PASS trên PostgreSQL} (không có lỗi \textit{fail/error/skip}), đồng thời xác nhận 17 bản tin JSON mẫu hợp lệ theo lược đồ \texttt{gateway-wire-v3.schema.json} và chạy thành công kịch bản \texttt{core\_demo} với 3 lệnh Serial/3 ACK gốc.
-    \item \textbf{Phân hệ Core AI (\texttt{src/core-ai/michan-ai/}):} Bộ kiểm thử \texttt{tests/test\_api.py} và \texttt{tests/test\_classifier.py} kiểm tra việc nạp cả hai artifact (\texttt{logistic\_regression.joblib}, \texttt{svm.joblib}), tính đúng đắn của hợp đồng JSON \texttt{/nlp}, xác thực Bearer token, từ chối đầu vào không hợp lệ (HTTP \texttt{422}), độ trễ phản hồi và nhóm câu lệnh đại diện cho cả 8 nhãn (bao gồm câu hỏi trạng thái và câu ngoài miền \texttt{UNKNOWN}).
+    \item \textbf{Phần cứng \& IoT Gateway (\texttt{src/hardware/}):} Hệ thống giả lập HIL chạy song song \texttt{VirtualYoloBit} (dùng đúng \texttt{FirmwareController} + \texttt{MockHAL}), đường truyền Serial ảo, \texttt{GatewayService} kết nối SQLite WAL~\cite{sqlite_wal} và \texttt{MockBackendV3} đạt \textbf{58/58 test cases PASS}.
+    \item \textbf{Backend Core (\texttt{src/backend/}):} Bộ kiểm thử hợp đồng OpenAPI 1.1.0 (20 HTTP operations), vòng đời lệnh, Chart API, phân trang cursor và tích hợp WebSocket \texttt{michan.gateway.v3}~\cite{rfc6455_websocket} đạt \textbf{167/167 PASS} trên bộ hồi quy chọn lọc SQLite và \textbf{80/80 PASS} trên PostgreSQL thật (kế thừa nền kiểm chứng tích hợp lõi 227 SQLite / 31 PostgreSQL trước đó).
+    \item \textbf{Core AI (\texttt{src/core-ai/michan-ai/}):} Vượt qua \textbf{98/98 test cases PASS}, bao phủ cả hai mô-đun NLP Intent Classifier (31 test phân lớp + 5 test API \texttt{/nlp}) và Automation Recommender (57 test pipeline/dữ liệu mô phỏng + 5 test API \texttt{/recommend}).
 \end{itemize}
 
 \begin{table}[H]
@@ -72,19 +71,36 @@ Nhóm xây dựng hệ thống giả lập phần cứng \texttt{src/hardware/si
         \hline
         \textbf{Phân hệ} & \textbf{Nhóm kiểm thử} & \textbf{Kết quả} & \textbf{Phạm vi đã kiểm chứng} \\
         \hline
-        Phần cứng \& Gateway & \texttt{test\_serial\_protocol.py} & 10/10 PASS & CRC-8-CCITT, đóng gói/giải mã JSON, chống nhiễu và tràn bộ đệm UART. \\
+        Phần cứng \& Gateway & Bộ kiểm thử \texttt{src/hardware/tests/} (5 tệp) & 58/58 PASS & CRC-8-CCITT, firmware PWM/Servo/NeoPixel/LCD/Offline Auto, SQLite WAL \texttt{ledger.db}, \texttt{LedArbiter} và E2E v3 qua Serial ảo. \\
         \hline
-        Phần cứng \& Gateway & \texttt{test\_firmware\_controller.py} & 16/16 PASS & PWM quạt/servo, NeoPixel, hysteresis/debounce siêu âm, lỗi DHT \texttt{-999}, LCD 16x2, Offline Auto. \\
+        Backend Core & Hồi quy chọn lọc (SQLite / PostgreSQL) & 167 / 80 PASS & OpenAPI 1.1.0 (20 operations), Chart API, cursor v2, vòng đời lệnh/evidence, Manual Override, Alerts và Abuse Control. \\
         \hline
-        Phần cứng \& Gateway & \texttt{test\_gateway\_storage.py} & 11/11 PASS & Cố định \texttt{ledger\_id}, hợp nhất đơn điệu qua restart, \texttt{command\_ledger}, \texttt{telemetry\_buffer}. \\
+        Core AI (NLP) & \texttt{test\_classifier.py}, \texttt{test\_api.py} & 36/36 PASS & Nạp hai artifact, schema \texttt{/nlp}, xác thực Bearer, kiểm định đầu vào (HTTP 422), độ trễ và phân loại 8 nhãn. \\
         \hline
-        Phần cứng \& Gateway & \texttt{test\_led\_arbiter.py} & 9/9 PASS & Chuyển trạng thái \texttt{SECURITY}/\texttt{DISCONNECT}, bảo toàn \texttt{source\_revision}, tăng \texttt{report\_sequence}. \\
+        Core AI (Recommender) & 6 tệp lõi + \texttt{test\_api\_recommend.py} & 62/62 PASS & Tiền xử lý múi giờ, 6 bộ dữ liệu mô phỏng, Apriori~\cite{agrawal1994apriori}, lọc xung đột, chống feedback loop và contract \texttt{/recommend}. \\
         \hline
-        Phần cứng \& Gateway & \texttt{test\_e2e\_v3\_integration.py} & 9/9 PASS & Handshake v3, Command/ACK qua PTY, Refusal quá hạn, Serial Timeout, Replay và Reconnect. \\
+    \end{tabularx}
+\end{table}
+
+\subsection{Đánh giá hiệu năng truy vấn Biểu đồ cảm biến (Chart API)}
+Để tránh trình duyệt phải tải hàng chục nghìn bản ghi thô khi xem biểu đồ 24 giờ hoặc 7 ngày, Backend cung cấp endpoint \texttt{GET /api/v1/sensor-history/chart} tổng hợp theo $N \in \{11, 13, 15\}$ khung thời gian (\textit{bucket}) trực tiếp trong SQL. Bảng~\ref{tab:chart-benchmark} ghi nhận kết quả thực đo trên cơ sở dữ liệu PostgreSQL 18.4 với tập dữ liệu tổng hợp 60.480 sự kiện (80.640 đại lượng trong 7 ngày, chu kỳ 30 giây): Chart API cho tốc độ xử lý tầng dịch vụ nhanh hơn từ \textbf{8,6 đến 37,6 lần} và giảm dung lượng truyền tải JSON hơn \textbf{99,7\%} so với việc đọc toàn bộ trang nhật ký thô.
+
+\begin{table}[H]
+    \centering
+    \caption{So sánh hiệu năng dịch vụ giữa Chart API và đọc toàn bộ Sensor Logs trên PostgreSQL 18.4}
+    \label{tab:chart-benchmark}
+    \renewcommand{\arraystretch}{1.22}
+    \begin{tabularx}{\textwidth}{|>{\bfseries}L{2.9cm}|c|r|r|r|r|}
         \hline
-        Backend Core & Bộ kiểm thử chọn lọc (SQLite / PostgreSQL) & 227 / 31 PASS & Contract v3, vòng đời lệnh, đối soát \texttt{evidence}, \texttt{Manual Override}, Automation, Alerts và Abuse Control. \\
+        \textbf{Cảm biến / Khoảng} & \textbf{Số điểm} & \textbf{Chart (ms)} & \textbf{Toàn bộ Logs (ms)} & \textbf{Chart JSON (B)} & \textbf{Logs JSON (B)} \\
         \hline
-        Core AI (NLP) & \texttt{test\_api.py}, \texttt{test\_classifier.py} & \texttt{[Điền số PASS]} & Nạp model, schema \texttt{/nlp}, xác thực Bearer, kiểm định đầu vào và phân loại 8 nhãn. \\
+        DHT11 / 24 giờ & 13 & 224,0 & 1.919,9 & 4.031 & 1.567.610 \\
+        \hline
+        DHT11 / 7 ngày & 15 & 1.247,0 & 13.881,9 & 4.441 & 10.976.338 \\
+        \hline
+        LDR / 24 giờ & 13 & 134,9 & 1.793,9 & 1.887 & 1.521.456 \\
+        \hline
+        LDR / 7 ngày & 15 & 344,4 & 12.964,8 & 2.062 & 10.653.409 \\
         \hline
     \end{tabularx}
 \end{table}
@@ -92,14 +108,14 @@ Nhóm xây dựng hệ thống giả lập phần cứng \texttt{src/hardware/si
 \section{Đánh giá mô hình AI}
 
 \subsection{Thiết lập thực nghiệm và Chỉ số đánh giá}
-Mô hình phân loại ý định được đánh giá định lượng bằng tập lệnh \texttt{src/classifier/evaluate.py} trên tập kiểm thử tách riêng 20\% (200 câu, phân tầng đều 25 câu cho mỗi lớp trong 8 nhãn, \texttt{random\_state = 42}). Ngoài các chỉ số phân lớp chuẩn (\textbf{Accuracy}, \textbf{Macro Precision}, \textbf{Macro Recall}, \textbf{Macro F1-score}), nhóm đo thêm hai chỉ số an toàn đặc thù cho bài toán nhà thông minh tại ngưỡng tin cậy $\tau = 0.6$:
+Mô hình phân loại ý định được đánh giá định lượng trên tập kiểm thử tách riêng 20\% (200 câu, phân tầng đều 25 câu cho mỗi lớp trong 8 nhãn, \texttt{random\_state = 42}) bằng thư viện \texttt{scikit-learn}~\cite{pedregosa2011scikit} và bộ tách từ \texttt{Underthesea}~\cite{underthesea}. Ngoài các chỉ số phân lớp chuẩn (\textbf{Accuracy}, \textbf{Macro F1-score}), nhóm đo thêm hai chỉ số an toàn đặc thù cho bài toán nhà thông minh tại ngưỡng tin cậy $\tau = 0.6$:
 \begin{enumerate}
     \item \textbf{Tỷ lệ đoán đúng dưới ngưỡng (\textit{Low-confidence Correct}):} Số câu mô hình đoán đúng nhãn nhưng có $\texttt{confidence} < 0.6$ (Backend sẽ từ chối thực thi, ảnh hưởng độ tiện lợi).
     \item \textbf{Số ca dương tính giả nguy hiểm (\textit{Unsafe False Positive}):} Số câu thuộc nhãn thực tế \texttt{UNKNOWN} nhưng bị dự đoán nhầm thành một lệnh điều khiển thiết bị với $\texttt{confidence} \ge 0.6$ (gây kích hoạt thiết bị ngoài ý muốn).
 \end{enumerate}
 
 \subsection{So sánh kết quả Logistic Regression và Calibrated Linear SVM}
-Bảng~\ref{tab:ai-eval-metrics} đối chiếu hiệu năng giữa hai mô hình huấn luyện trên cùng bộ đặc trưng TF-IDF (1--3 grams, sublinear TF).
+Bảng~\ref{tab:ai-eval-metrics} và Hình~\ref{fig:ai-model-compare} đối chiếu hiệu năng giữa hai mô hình huấn luyện trên cùng bộ đặc trưng TF-IDF (1--3 grams, sublinear TF); Hình~\ref{fig:ai-confusion-matrix} trình bày ma trận nhầm lẫn chi tiết trên 8 lớp ý định.
 
 \begin{table}[H]
     \centering
@@ -110,40 +126,53 @@ Bảng~\ref{tab:ai-eval-metrics} đối chiếu hiệu năng giữa hai mô hìn
         \hline
         \textbf{Mô hình} & \textbf{Accuracy} & \textbf{Macro F1} & \textbf{Đúng nhưng conf $< 0.6$} & \textbf{Unsafe FP (UNKNOWN $\ge 0.6$)} & \textbf{Độ trễ TB (ms)} \\
         \hline
-        Logistic Regression & \texttt{[Điền \%]} & \texttt{[Điền]} & \texttt{[Điền mẫu]} & \texttt{[Điền mẫu]} & \texttt{[Điền ms]} \\
+        Logistic Regression & 92,50\% & 0,9245 & 45 mẫu & 0 mẫu & 4,91 \\
         \hline
-        Linear SVM (Calibrated) & \texttt{[Điền \%]} & \texttt{[Điền]} & \texttt{[Điền mẫu]} & \texttt{[Điền mẫu]} & \texttt{[Điền ms]} \\
+        Linear SVM (Calibrated) & 92,50\% & 0,9245 & 10 mẫu & 2 mẫu & 12,09 \\
         \hline
     \end{tabularx}
 \end{table}
 
 \begin{figure}[H]
     \centering
-    \fbox{\parbox{0.92\textwidth}{\centering\vspace{1.2cm}
-        \textbf{[Chèn Hình 5.1: Ma trận nhầm lẫn (Confusion Matrix) và Biểu đồ so sánh hai mô hình AI]}\\[4pt]
-        \small\textit{Chạy \texttt{python -m src.classifier.evaluate} và chép ảnh từ \texttt{src/core-ai/michan-ai/reports/} vào \texttt{figures/ai/}}
-    \vspace{1.2cm}}}
-    % \includegraphics[width=0.92\textwidth]{figures/ai/confusion_matrix.png}
-    \caption{Ma trận nhầm lẫn (Confusion Matrix) của mô hình phân loại ý định trên tập kiểm thử}
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/ai/confusion_matrix_logistic_regression.png}
+        \small (a) Logistic Regression
+    \end{minipage}\hfill
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/ai/confusion_matrix_svm.png}
+        \small (b) Calibrated Linear SVM
+    \end{minipage}
+    \caption{Ma trận nhầm lẫn (Confusion Matrix) của hai mô hình phân loại ý định trên tập kiểm thử 200 mẫu}
     \label{fig:ai-confusion-matrix}
 \end{figure}
 
-\subsection{Phân tích sai số và hành vi an toàn}
-Dựa trên danh sách các mẫu dự đoán sai xuất từ \texttt{evaluate.py}, nhóm rút ra các nhận xét thực nghiệm quan trọng:
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/ai/model_comparison.png}
+    \caption{Biểu đồ so sánh các chỉ số đánh giá giữa Logistic Regression và Calibrated Linear SVM}
+    \label{fig:ai-model-compare}
+\end{figure}
+
+\subsection{Phân tích sai số và cơ sở lựa chọn mô hình mặc định}
+Từ kết quả thực nghiệm tại Bảng~\ref{tab:ai-eval-metrics}, nhóm rút ra ba nhận xét quan trọng:
 \begin{itemize}
-    \item Các câu lệnh trực tiếp có động từ và đối tượng rõ ràng đạt độ chính xác và điểm tin cậy cao nhờ đặc trưng TF-IDF 1--3 grams giữ được cụm từ ghép (ví dụ \textit{``bật\_quạt''}, \textit{``mở\_cửa''}).
-    \item Nguồn sai số chính tập trung ở các câu phủ định phức tạp (ví dụ \textit{``không mở cửa đâu nhé''}), câu hỏi trạng thái thiết bị (\textit{``quạt đang bật hay tắt?''}) hoặc câu cảm thán gián tiếp dễ chồng lấn từ vựng với lệnh điều khiển; đây là cơ sở để áp dụng ngưỡng lọc $\texttt{confidence} \ge 0.6$ tại Backend nhằm hạn chế kích hoạt thiết bị sai ý muốn.
+    \item \textbf{Đánh đổi giữa độ an toàn và độ tiện lợi:} Cả hai mô hình đều đạt độ chính xác tổng thể vượt mục tiêu đề ra ($92,50\% > 90\%$) với Macro F1 đồng nhất ($0,9245$). Tuy nhiên, Calibrated Linear SVM cho phân phối xác suất sắc nét hơn nên chỉ có $10$ mẫu đoán đúng bị rơi dưới ngưỡng $0.6$ (so với $45$ mẫu của Logistic Regression), đổi lại phát sinh $2$ ca \textit{Unsafe FP} đối với câu ngoài miền \texttt{UNKNOWN}.
+    \item \textbf{Lựa chọn cấu hình mặc định:} Do bài toán điều khiển thiết bị vật lý (đặc biệt là chốt cửa Servo và quạt) ưu tiên tuyệt đối nguyên tắc không kích hoạt nhầm ngoài ý muốn, nhóm chọn \textbf{Logistic Regression} làm mô hình mặc định cho dịch vụ \texttt{michan-ai} nhờ đạt \textbf{0 ca Unsafe FP} và tốc độ suy luận trung bình chỉ \textbf{4,91 ms/câu} trên CPU (nhanh gấp 2,46 lần SVM và nằm rất xa giới hạn timeout $2\text{ s}$ của Backend).
+    \item \textbf{Nguồn sai số còn tồn đọng:} Các mẫu nhầm lẫn chủ yếu nằm ở câu phủ định ngắn hoặc câu hỏi gián tiếp có từ vựng giao thoa với lệnh điều khiển; ngưỡng lọc $\tau = 0.6$ tại Backend đóng vai trò chốt chặn an toàn thứ hai trước khi tạo lệnh phần cứng.
 \end{itemize}
 
 \section{Sản phẩm hoàn thiện}
 
 \subsection{Mô hình phần cứng và Kịch bản mô phỏng trực quan}
-Trước khi nghiệm thu trên mô hình nhà vật lý gắn bộ Yolo:Home Kit, toàn bộ chuỗi tương tác từ cảm biến, màn hình LCD 16x2, quạt PWM, chốt cửa Servo SG90, chuỗi 4 LED RGB đến loa Buzzer đều được trực quan hóa và kiểm chứng từng bước thông qua công cụ \texttt{simulator/demo\_visual.py} qua cổng Linux PTY thật.
+Trước khi nghiệm thu trên mô hình nhà vật lý gắn bộ Yolo:Home Kit~\cite{ohstem_yolohome}, toàn bộ chuỗi tương tác từ cảm biến, màn hình LCD 16x2, quạt PWM, chốt cửa Servo SG90, chuỗi 4 LED RGB đến loa Buzzer đều được trực quan hóa và kiểm chứng từng bước thông qua chế độ giả lập \texttt{gateway.runner --simulate} và công cụ \texttt{simulator/demo\_visual.py}.
 
 \begin{figure}[H]
     \centering
     \fbox{\parbox{0.92\textwidth}{\centering\vspace{1.2cm}
-        \textbf{[Chèn Hình 5.2: Ảnh chụp mô hình ngôi nhà vật lý Yolo:Home Kit + Màn hình LCD 16x2]}\\[4pt]
+        \textbf{[Chèn Hình 5.3: Ảnh chụp mô hình ngôi nhà vật lý Yolo:Home Kit + Màn hình LCD 16x2]}\\[4pt]
         \small\textit{Lưu ảnh chụp mạch thực tế và mô hình nhà vào \texttt{figures/hw/finished\_hardware.jpg}}
     \vspace{1.2cm}}}
     % \includegraphics[width=0.9\textwidth]{figures/hw/finished_hardware.jpg}
@@ -152,12 +181,12 @@ Trước khi nghiệm thu trên mô hình nhà vật lý gắn bộ Yolo:Home Ki
 \end{figure}
 
 \subsection{Giao diện Web Dashboard hoàn thiện}
-Hình~\ref{fig:finished-ui} minh họa các màn hình chính của ứng dụng Web Dashboard khi vận hành thực tế (giám sát cảm biến, điều khiển thiết bị, trợ lý giọng nói tiếng Việt và tra cứu nhật ký lệnh).
+Hình~\ref{fig:finished-ui} minh họa các màn hình chính của ứng dụng Web Dashboard React~\cite{react_docs} khi vận hành thực tế kết nối đầy đủ Backend, Core AI và Gateway (giám sát cảm biến, điều khiển thiết bị, trợ lý giọng nói tiếng Việt~\cite{w3c_webspeech}, gợi ý tự động hóa và tra cứu lịch sử).
 
 \begin{figure}[H]
     \centering
     \fbox{\parbox{0.92\textwidth}{\centering\vspace{1.2cm}
-        \textbf{[Chèn Hình 5.3: Ảnh chụp thực tế các màn hình Web Dashboard (Dashboard, Voice, Alerts, History)]}\\[4pt]
+        \textbf{[Chèn Hình 5.4: Ảnh chụp thực tế các màn hình Web Dashboard (Dashboard, Voice, Alerts, History)]}\\[4pt]
         \small\textit{Lưu ảnh chụp trình duyệt khi chạy thật vào \texttt{figures/ui/finished\_dashboard.png}}
     \vspace{1.2cm}}}
     % \includegraphics[width=0.95\textwidth]{figures/ui/finished_dashboard.png}

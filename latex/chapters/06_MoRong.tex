@@ -4,11 +4,14 @@
 
 Qua quá trình phân tích, thiết kế, hiện thực và kiểm thử theo quy trình phát triển liên ngành, nhóm đã xây dựng và kết nối hoàn chỉnh hệ thống \textbf{Nhà thông minh và Trợ lý ảo Mi-chan} đáp ứng các mục tiêu cốt lõi của môn học Đồ án Đa ngành:
 \begin{itemize}
-    \item \textbf{Hoàn thiện kiến trúc IoT 4 lớp có độ tin cậy cao:} Kết nối xuyên suốt từ lớp phần cứng biên (Yolo:Bit + Yolo:Home Kit với lớp trừu tượng HAL và giao thức UART JSON+CRC-8-CCITT)~\cite{ohstem_yolohome, micropython_docs}, trạm trung chuyển cục bộ (Python Gateway v3 kết hợp sổ cái bền vững SQLite WAL và bộ phân xử \texttt{LedArbiter})~\cite{dariu_iot_python, sqlite_wal}, máy chủ điều phối FastAPI~\cite{fastapi_docs} đến ứng dụng Web Dashboard React~\cite{react_docs}.
+    \item \textbf{Hoàn thiện kiến trúc IoT 4 lớp có độ tin cậy cao:} Kết nối xuyên suốt từ lớp phần cứng biên (Yolo:Bit + Yolo:Home Kit với lớp trừu tượng HAL và giao thức UART JSON+CRC-8-CCITT)~\cite{ohstem_yolohome, micropython_docs}, trạm trung chuyển cục bộ (Python Gateway v3 kết hợp sổ cái bền vững SQLite WAL và bộ phân xử \texttt{LedArbiter})~\cite{sqlite_wal}, máy chủ điều phối FastAPI~\cite{fastapi_docs} đến ứng dụng Web Dashboard React~\cite{react_docs}.
     \item \textbf{Đáp ứng trọn vẹn 5 Module môn học và các trường hợp biên:} Thu thập 3 kênh cảm biến đầu vào (\texttt{dht-01}, \texttt{ldr-01}, \texttt{reed-01}), kiểm tra vượt ngưỡng nhiệt độ và an ninh \texttt{Away Mode}, điều khiển 5 ngoại vi đầu ra có xác nhận bằng chứng phần cứng, lưu vết lịch sử hai tầng (CSDL Backend và \texttt{ledger.db} biên), xử lý ghi đè thủ công (\texttt{Manual Override}) và tự vận hành dự phòng khi mất mạng (\textit{Offline Auto}).
     \item \textbf{Xây dựng và tích hợp đầy đủ phân hệ AI/NLP tiếng Việt và Gợi ý thói quen:} Tự thu thập tập dữ liệu 1.000 câu lệnh cho 8 ý định, xây dựng pipeline Underthesea + TF-IDF (1--3 grams) đối sánh Logistic Regression và Linear SVM hiệu chỉnh xác suất~\cite{underthesea, pedregosa2011scikit}, đồng thời triển khai thành công dịch vụ gợi ý tự động hóa 6 bước (\texttt{POST /recommend}) sử dụng thuật toán khai phá mẫu thời gian và luật kết hợp Apriori~\cite{agrawal1994apriori} kết nối trực tiếp với Backend.
     \item \textbf{Kiểm chứng chất lượng và tự động hóa vận hành:} Vượt qua bộ kiểm thử tự động trên cả 3 tầng (Phần cứng/Gateway với mô phỏng HIL, Backend trên cả SQLite/PostgreSQL kèm benchmark Chart API, và 98/98 kiểm thử tự động phía Core AI), đồng thời đóng gói kịch bản cài đặt và khởi chạy đồng thời toàn hệ thống bằng \texttt{uv} và \texttt{npm}.
 \end{itemize}
+
+\subsection{Mã nguồn và tài liệu dự án}
+Mã nguồn hệ thống Mi-chan cùng tài liệu hướng dẫn cài đặt, vận hành và kiểm thử được lưu trữ tại repositoty Github của nhóm: \url{https://github.com/minhqh/michan}. 
 
 \section{Mức độ đóng góp thực tiễn}
 

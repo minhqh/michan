@@ -24,7 +24,7 @@ Bảng~\ref{tab:test-scenarios-5m} tổng hợp bộ kịch bản kiểm thử t
 
     TC-M1 \newline (Module 1) & Thu thập 3 cảm biến đầu vào &
     Cấp dữ liệu nhiệt độ/độ ẩm (DHT20), cường độ sáng (LDR) và thay đổi khoảng cách cửa siêu âm từ $8\text{ cm} \rightarrow 14\text{ cm} \rightarrow 16\text{ cm}$ (2 mẫu). &
-    Dữ liệu truyền qua UART+CRC-8 hợp lệ; ở $14\text{ cm}$ cửa vẫn giữ đóng (hysteresis), ở $16\text{ cm}$ đủ 2 mẫu chuyển \texttt{door\_open = 1}. \\
+    Dữ liệu truyền qua UART+CRC-8 hợp lệ; ở $14\text{ cm}$ cửa vẫn giữ đóng (hysteresis), ở $16\text{ cm}$ đủ 2 mẫu chuyển \path{door_open = 1}. \\
     \hline
     TC-M2a \newline (Module 2) & Kiểm tra vượt ngưỡng nhiệt độ &
     Đặt ngưỡng $32^\circ\text{C}$, tăng nhiệt độ lên $34^\circ\text{C}$ ở lần lượt hai chế độ \texttt{Suggest} và \texttt{Auto}. &
@@ -32,23 +32,23 @@ Bảng~\ref{tab:test-scenarios-5m} tổng hợp bộ kịch bản kiểm thử t
     \hline
     TC-M2b \newline (Module 2) & Cảnh báo an ninh \& Lỗi cảm biến &
     (1) Bật \texttt{away\_mode} và mở cửa; (2) Ngắt kết nối DHT20 trả \texttt{-999}. &
-    (1) Sinh cảnh báo \texttt{SECURITY}, bật Buzzer và chớp LED Đỏ/Xanh; (2) Sinh cảnh báo \texttt{SENSOR\_FAULT}, không kích hoạt quạt nhầm. \\
+    (1) Sinh cảnh báo \texttt{SECURITY}, bật Buzzer và chớp LED Đỏ/Xanh; (2) Sinh cảnh báo \path{SENSOR_FAULT}, không kích hoạt quạt nhầm. \\
     \hline
     TC-M3 \newline (Module 3) & Điều khiển thiết bị đầu ra có ACK &
     Gửi lệnh bật quạt (\texttt{fan-01}), mở cửa (\texttt{servo-01}), bật đèn (\texttt{led-01}) từ Backend qua Gateway. &
-    Quạt xuất PWM 80\%, Servo quay $90^\circ$, LED sáng trắng ấm, LCD 16x2 cập nhật; trả \texttt{MICROBIT\_ACK} (\texttt{APPLIED}) xác nhận \texttt{SUCCEEDED}. \\
+    Quạt xuất PWM 80\%, Servo quay $90^\circ$, LED sáng trắng ấm, LCD 16x2 cập nhật; trả \path{MICROBIT_ACK} (\texttt{APPLIED}) xác nhận \texttt{SUCCEEDED}. \\
     \hline
     TC-M4 \newline (Module 4) & Ghi nhận lịch sử \& Bền vững biên &
     Thực hiện chuỗi lệnh thủ công/giọng nói; ngắt kết nối WebSocket khi có dữ liệu cảm biến mới rồi nối lại. &
-    CSDL lưu đủ nhật ký lệnh kèm bằng chứng; Gateway đệm dữ liệu vào SQLite WAL và phát lại (\texttt{is\_replay: true}) khi online. \\
+    CSDL lưu đủ nhật ký lệnh kèm bằng chứng; Gateway đệm dữ liệu vào SQLite WAL và phát lại (\path{is_replay: true}) khi online. \\
     \hline
     TC-M5 \newline (Module 5) & Vận hành Web Dashboard &
     Đăng nhập trên trình duyệt Chrome/Edge, bấm điều khiển thiết bị, xem biểu đồ Chart API, lọc nhật ký lệnh và ra lệnh bằng giọng nói. &
-    Giao diện cập nhật trạng thái qua WebSocket \texttt{/api/v1/events}, hiển thị biểu đồ Recharts, nhận dạng tiếng Việt qua Web Speech API và phản hồi TTS. \\
+    Giao diện cập nhật trạng thái qua WebSocket \path{/api/v1/events}, hiển thị biểu đồ Recharts, nhận dạng tiếng Việt qua Web Speech API và phản hồi TTS. \\
     \hline
     TC-EDGE \newline (Biên) & Xung đột lệnh, Quá hạn \& Độ tin cậy thấp &
-    (1) Người dùng tắt quạt rồi nhiệt độ tăng $> 32^\circ\text{C}$; (2) Gửi lệnh quá \texttt{execute\_before}; (3) Nói câu ngoài miền (\textit{``Hôm nay ăn gì?''}). &
-    (1) Luật tự động bị chặn (\texttt{PRIORITY\_BLOCKED}); (2) Gateway từ chối (\texttt{COMMAND\_EXPIRED}); (3) AI trả \texttt{UNKNOWN}/conf $< 0.6$, không kích thiết bị. \\
+    (1) Người dùng tắt quạt rồi nhiệt độ tăng $> 32^\circ\text{C}$; (2) Gửi lệnh quá \path{execute_before}; (3) Nói câu ngoài miền (\textit{``Hôm nay ăn gì?''}). &
+    (1) Luật tự động bị chặn (\path{PRIORITY_BLOCKED}); (2) Gateway từ chối (\path{COMMAND_EXPIRED}); (3) AI trả \texttt{UNKNOWN}/conf $< 0.6$, không kích thiết bị. \\
     \hline
 \end{xltabular}}
 
@@ -57,9 +57,9 @@ Bảng~\ref{tab:test-scenarios-5m} tổng hợp bộ kịch bản kiểm thử t
 \subsection{Tổng hợp kiểm thử tự động theo phân hệ}
 Toàn bộ 3 phân hệ phía máy chủ, AI và phần cứng đều được kiểm chứng bằng bộ kiểm thử tự động \texttt{pytest} (tổng hợp tại Bảng~\ref{tab:test-summary}):
 \begin{itemize}
-    \item \textbf{Phần cứng \& IoT Gateway (\texttt{src/hardware/}):} Hệ thống giả lập HIL chạy song song \texttt{VirtualYoloBit} (dùng đúng \texttt{FirmwareController} + \texttt{MockHAL}), đường truyền Serial ảo, \texttt{GatewayService} kết nối SQLite WAL~\cite{sqlite_wal} và \texttt{MockBackendV3} đạt \textbf{58/58 test cases PASS}.
-    \item \textbf{Backend Core (\texttt{src/backend/}):} Bộ kiểm thử hợp đồng OpenAPI 1.1.0 (20 HTTP operations), vòng đời lệnh, Chart API, phân trang cursor và tích hợp WebSocket \texttt{michan.gateway.v3}~\cite{rfc6455_websocket} đạt \textbf{167/167 PASS} trên bộ hồi quy chọn lọc SQLite và \textbf{80/80 PASS} trên PostgreSQL thật (kế thừa nền kiểm chứng tích hợp lõi 227 SQLite / 31 PostgreSQL trước đó).
-    \item \textbf{Core AI (\texttt{src/core-ai/michan-ai/}):} Vượt qua \textbf{98/98 test cases PASS}, bao phủ cả hai mô-đun NLP Intent Classifier (31 test phân lớp + 5 test API \texttt{/nlp}) và Automation Recommender (57 test pipeline/dữ liệu mô phỏng + 5 test API \texttt{/recommend}).
+    \item \textbf{Phần cứng \& IoT Gateway (\path{src/hardware/}):} Hệ thống giả lập HIL chạy song song \path{VirtualYoloBit} (dùng đúng \path{FirmwareController} + \texttt{MockHAL}), đường truyền Serial ảo, \path{GatewayService} kết nối SQLite WAL~\cite{sqlite_wal} và \path{MockBackendV3} đạt \textbf{58/58 test cases PASS}.
+    \item \textbf{Backend Core (\path{src/backend/}):} Bộ kiểm thử hợp đồng OpenAPI 1.1.0 (20 HTTP operations), vòng đời lệnh, Chart API, phân trang cursor và tích hợp WebSocket \path{michan.gateway.v3}~\cite{rfc6455_websocket} đạt \textbf{167/167 PASS} trên bộ hồi quy chọn lọc SQLite và \textbf{80/80 PASS} trên PostgreSQL thật (kế thừa nền kiểm chứng tích hợp lõi 227 SQLite / 31 PostgreSQL trước đó).
+    \item \textbf{Core AI (\path{src/core-ai/michan-ai/}):} Vượt qua \textbf{98/98 test cases PASS}, bao phủ cả hai mô-đun NLP Intent Classifier (31 test phân lớp + 5 test API \texttt{/nlp}) và Automation Recommender (57 test pipeline/dữ liệu mô phỏng + 5 test API \texttt{/recommend}).
 \end{itemize}
 
 \begin{table}[H]
@@ -67,30 +67,30 @@ Toàn bộ 3 phân hệ phía máy chủ, AI và phần cứng đều được k
     \caption{Tổng hợp kết quả chạy bộ kiểm thử tự động theo từng phân hệ}
     \label{tab:test-summary}
     \renewcommand{\arraystretch}{1.22}
-    \begin{tabularx}{\textwidth}{|>{\bfseries}L{2.8cm}|L{3.5cm}|c|Y|}
+    \begin{tabularx}{\textwidth}{|>{\bfseries}L{3.0cm}|L{3.5cm}|c|Y|}
         \hline
         \textbf{Phân hệ} & \textbf{Nhóm kiểm thử} & \textbf{Kết quả} & \textbf{Phạm vi đã kiểm chứng} \\
         \hline
-        Phần cứng \& Gateway & Bộ kiểm thử \texttt{src/hardware/tests/} (5 tệp) & 58/58 PASS & CRC-8-CCITT, firmware PWM/Servo/NeoPixel/LCD/Offline Auto, SQLite WAL \texttt{ledger.db}, \texttt{LedArbiter} và E2E v3 qua Serial ảo. \\
+        Phần cứng \& Gateway & Bộ kiểm thử \path{src/hardware/tests/} (5 tệp) & 58/58 PASS & CRC-8-CCITT, firmware PWM/\allowbreak Servo/\allowbreak NeoPixel/\allowbreak LCD/\allowbreak Offline Auto, SQLite WAL \texttt{ledger.db}, \texttt{LedArbiter} và E2E v3 qua Serial ảo. \\
         \hline
         Backend Core & Hồi quy chọn lọc (SQLite / PostgreSQL) & 167 / 80 PASS & OpenAPI 1.1.0 (20 operations), Chart API, cursor v2, vòng đời lệnh/evidence, Manual Override, Alerts và Abuse Control. \\
         \hline
-        Core AI (NLP) & \texttt{test\_classifier.py}, \texttt{test\_api.py} & 36/36 PASS & Nạp hai artifact, schema \texttt{/nlp}, xác thực Bearer, kiểm định đầu vào (HTTP 422), độ trễ và phân loại 8 nhãn. \\
+        Core AI (NLP) & \path{test_classifier.py}, \texttt{test\_api.py} & 36/36 PASS & Nạp hai artifact, schema \texttt{/nlp}, xác thực Bearer, kiểm định đầu vào (HTTP 422), độ trễ và phân loại 8 nhãn. \\
         \hline
-        Core AI (Recommender) & 6 tệp lõi + \texttt{test\_api\_recommend.py} & 62/62 PASS & Tiền xử lý múi giờ, 6 bộ dữ liệu mô phỏng, Apriori~\cite{agrawal1994apriori}, lọc xung đột, chống feedback loop và contract \texttt{/recommend}. \\
+        Core AI (Recommender) & 6 tệp lõi + \path{test_api_recommend.py} & 62/62 PASS & Tiền xử lý múi giờ, 6 bộ dữ liệu mô phỏng, Apriori~\cite{agrawal1994apriori}, lọc xung đột, chống feedback loop và contract \texttt{/recommend}. \\
         \hline
     \end{tabularx}
 \end{table}
 
 \subsection{Đánh giá hiệu năng truy vấn Biểu đồ cảm biến (Chart API)}
-Để tránh trình duyệt phải tải hàng chục nghìn bản ghi thô khi xem biểu đồ 24 giờ hoặc 7 ngày, Backend cung cấp endpoint \texttt{GET /api/v1/sensor-history/chart} tổng hợp theo $N \in \{11, 13, 15\}$ khung thời gian (\textit{bucket}) trực tiếp trong SQL. Bảng~\ref{tab:chart-benchmark} ghi nhận kết quả thực đo trên cơ sở dữ liệu PostgreSQL 18.4 với tập dữ liệu tổng hợp 60.480 sự kiện (80.640 đại lượng trong 7 ngày, chu kỳ 30 giây): Chart API cho tốc độ xử lý tầng dịch vụ nhanh hơn từ \textbf{8,6 đến 37,6 lần} và giảm dung lượng truyền tải JSON hơn \textbf{99,7\%} so với việc đọc toàn bộ trang nhật ký thô.
+Để tránh trình duyệt phải tải hàng chục nghìn bản ghi thô khi xem biểu đồ 24 giờ hoặc 7 ngày, Backend cung cấp endpoint \path{GET /api/v1/sensor-history/chart} tổng hợp theo $N \in \{11, 13, 15\}$ khung thời gian (\textit{bucket}) trực tiếp trong SQL. Bảng~\ref{tab:chart-benchmark} ghi nhận kết quả thực đo trên cơ sở dữ liệu PostgreSQL 18.4 với tập dữ liệu tổng hợp 60.480 sự kiện (80.640 đại lượng trong 7 ngày, chu kỳ 30 giây): Chart API cho tốc độ xử lý tầng dịch vụ nhanh hơn từ \textbf{8,6 đến 37,6 lần} và giảm dung lượng truyền tải JSON hơn \textbf{99,7\%} so với việc đọc toàn bộ trang nhật ký thô.
 
 \begin{table}[H]
     \centering
     \caption{So sánh hiệu năng dịch vụ giữa Chart API và đọc toàn bộ Sensor Logs trên PostgreSQL 18.4}
     \label{tab:chart-benchmark}
     \renewcommand{\arraystretch}{1.22}
-    \begin{tabularx}{\textwidth}{|>{\bfseries}L{2.9cm}|c|r|r|r|r|}
+    \begin{tabularx}{\textwidth}{|>{\bfseries}L{2.6cm}|>{\centering\arraybackslash}p{1.1cm}|R|R|R|R|}
         \hline
         \textbf{Cảm biến / Khoảng} & \textbf{Số điểm} & \textbf{Chart (ms)} & \textbf{Toàn bộ Logs (ms)} & \textbf{Chart JSON (B)} & \textbf{Logs JSON (B)} \\
         \hline
@@ -108,7 +108,7 @@ Toàn bộ 3 phân hệ phía máy chủ, AI và phần cứng đều được k
 \section{Đánh giá mô hình AI}
 
 \subsection{Thiết lập thực nghiệm và Chỉ số đánh giá}
-Mô hình phân loại ý định được đánh giá định lượng trên tập kiểm thử tách riêng 20\% (200 câu, phân tầng đều 25 câu cho mỗi lớp trong 8 nhãn, \texttt{random\_state = 42}) bằng thư viện \texttt{scikit-learn}~\cite{pedregosa2011scikit} và bộ tách từ \texttt{Underthesea}~\cite{underthesea}. Ngoài các chỉ số phân lớp chuẩn (\textbf{Accuracy}, \textbf{Macro F1-score}), nhóm đo thêm hai chỉ số an toàn đặc thù cho bài toán nhà thông minh tại ngưỡng tin cậy $\tau = 0.6$:
+Mô hình phân loại ý định được đánh giá định lượng trên tập kiểm thử tách riêng 20\% (200 câu, phân tầng đều 25 câu cho mỗi lớp trong 8 nhãn, \path{random_state = 42}) bằng thư viện \path{scikit-learn}~\cite{pedregosa2011scikit} và bộ tách từ \texttt{Underthesea}~\cite{underthesea}. Ngoài các chỉ số phân lớp chuẩn (\textbf{Accuracy}, \textbf{Macro F1-score}), nhóm đo thêm hai chỉ số an toàn đặc thù cho bài toán nhà thông minh tại ngưỡng tin cậy $\tau = 0.6$:
 \begin{enumerate}
     \item \textbf{Tỷ lệ đoán đúng dưới ngưỡng (\textit{Low-confidence Correct}):} Số câu mô hình đoán đúng nhãn nhưng có $\texttt{confidence} < 0.6$ (Backend sẽ từ chối thực thi, ảnh hưởng độ tiện lợi).
     \item \textbf{Số ca dương tính giả nguy hiểm (\textit{Unsafe False Positive}):} Số câu thuộc nhãn thực tế \texttt{UNKNOWN} nhưng bị dự đoán nhầm thành một lệnh điều khiển thiết bị với $\texttt{confidence} \ge 0.6$ (gây kích hoạt thiết bị ngoài ý muốn).
@@ -122,7 +122,7 @@ Bảng~\ref{tab:ai-eval-metrics} và Hình~\ref{fig:ai-model-compare} đối chi
     \caption{Kết quả đánh giá định lượng hai mô hình phân loại ý định trên tập Test (200 mẫu)}
     \label{tab:ai-eval-metrics}
     \renewcommand{\arraystretch}{1.22}
-    \begin{tabularx}{\textwidth}{|>{\bfseries}L{3.5cm}|c|c|c|c|c|}
+    \begin{tabularx}{\textwidth}{|>{\bfseries}L{2.9cm}|>{\hsize=.95\hsize\linewidth=\hsize}C|>{\hsize=.95\hsize\linewidth=\hsize}C|>{\hsize=1.1\hsize\linewidth=\hsize}C|>{\hsize=1.2\hsize\linewidth=\hsize}C|>{\hsize=.8\hsize\linewidth=\hsize}C|}
         \hline
         \textbf{Mô hình} & \textbf{Accuracy} & \textbf{Macro F1} & \textbf{Đúng nhưng conf $< 0.6$} & \textbf{Unsafe FP (UNKNOWN $\ge 0.6$)} & \textbf{Độ trễ TB (ms)} \\
         \hline
@@ -166,18 +166,23 @@ Từ kết quả thực nghiệm tại Bảng~\ref{tab:ai-eval-metrics}, nhóm r
 
 \section{Sản phẩm hoàn thiện}
 
-\subsection{Mô hình phần cứng và Kịch bản mô phỏng trực quan}
-Trước khi nghiệm thu trên mô hình nhà vật lý gắn bộ Yolo:Home Kit~\cite{ohstem_yolohome}, toàn bộ chuỗi tương tác từ cảm biến, màn hình LCD 16x2, quạt PWM, chốt cửa Servo SG90, chuỗi 4 LED RGB đến loa Buzzer đều được trực quan hóa và kiểm chứng từng bước thông qua chế độ giả lập \texttt{gateway.runner --simulate} và công cụ \texttt{simulator/demo\_visual.py}.
+\subsection{Phần cứng demo và Kết quả tích hợp hệ thống}
+Trước khi chạy demo trên phần cứng thực tế, nhóm kiểm tra chuỗi tương tác giữa cảm biến và các thiết bị đầu ra trong môi trường giả lập. Nhóm sử dụng chế độ \path{gateway.runner --simulate} và công cụ \path{simulator/demo_visual.py} để trực quan hóa quá trình này. Hình~\ref{fig:finished-hw} ghi lại bộ phần cứng sử dụng trong buổi demo, gồm mạch Yolo:Bit, mạch mở rộng, các cảm biến thu thập dữ liệu telemetry và các ngoại vi điều khiển, hiển thị thuộc hệ sinh thái OhStem~\cite{ohstem_yolohome}.
 
 \begin{figure}[H]
     \centering
-    \fbox{\parbox{0.92\textwidth}{\centering\vspace{1.2cm}
-        \textbf{[Chèn Hình 5.3: Ảnh chụp mô hình ngôi nhà vật lý Yolo:Home Kit + Màn hình LCD 16x2]}\\[4pt]
-        \small\textit{Lưu ảnh chụp mạch thực tế và mô hình nhà vào \texttt{figures/hw/finished\_hardware.jpg}}
-    \vspace{1.2cm}}}
-    % \includegraphics[width=0.9\textwidth]{figures/hw/finished_hardware.jpg}
-    \caption{Mô hình phần cứng hoàn thiện sử dụng Yolo:Bit và bộ Yolo:Home Kit}
+    \includegraphics[width=0.72\textwidth, height=0.59\textheight, keepaspectratio]{figures/demo/demo_hardware_setup.jpg}
+    \caption{Bộ phần cứng, cảm biến và ngoại vi sử dụng trong buổi demo Mi-chan}
     \label{fig:finished-hw}
+\end{figure}
+
+Sau khi kết nối thành công Frontend, Backend, Gateway và phần cứng trong buổi demo, màn hình LCD 16x2 hiển thị dữ liệu cảm biến cùng trạng thái thiết bị như Hình~\ref{fig:demo-lcd-connected}. Tại thời điểm chụp, nhiệt độ là $31{,}5\,^{\circ}\mathrm{C}$, độ ẩm là $67\%$, giá trị cảm biến ánh sáng là $712$ (\texttt{L:0712}); quạt đang tắt (\texttt{F:0}) và cửa đang đóng (\texttt{D:CLS}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth, height=0.45\textheight, keepaspectratio]{figures/demo/demo_lcd_connected.jpg}
+    \caption{Màn hình LCD hiển thị telemetry và trạng thái thiết bị sau khi kết nối hệ thống}
+    \label{fig:demo-lcd-connected}
 \end{figure}
 
 \subsection{Giao diện Web Dashboard hoàn thiện}
@@ -188,7 +193,7 @@ Các Hình~\ref{fig:ui-login-dashboard} đến Hình~\ref{fig:ui-admin-settings}
     {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/login_page.png}}}\\[4pt]
     {\small (a) Màn hình Đăng nhập (\texttt{LoginPage})}\\[10pt]
     {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/dashboard_page.png}}}\\[4pt]
-    {\small (b) Màn hình Tổng quan thời gian thực (\texttt{DashboardPage})}
+    {\small (b) Màn hình Tổng quan thời gian thực (\path{DashboardPage})}
     \caption{Giao diện Đăng nhập và Tổng quan cảm biến thời gian thực}
     \label{fig:ui-login-dashboard}
 \end{figure}
@@ -215,7 +220,7 @@ Các Hình~\ref{fig:ui-login-dashboard} đến Hình~\ref{fig:ui-admin-settings}
     {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/history_page.png}}}\\[4pt]
     {\small (a) Màn hình Biểu đồ và Lịch sử cảm biến (\texttt{HistoryPage})}\\[10pt]
     {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/command_log_page.png}}}\\[4pt]
-    {\small (b) Màn hình Nhật ký lệnh điều khiển (\texttt{CommandHistoryPage})}
+    {\small (b) Màn hình Nhật ký lệnh điều khiển (\path{CommandHistoryPage})}
     \caption{Giao diện Lịch sử cảm biến và Nhật ký lệnh điều khiển}
     \label{fig:ui-history-logs}
 \end{figure}
@@ -223,9 +228,9 @@ Các Hình~\ref{fig:ui-login-dashboard} đến Hình~\ref{fig:ui-admin-settings}
 \begin{figure}[H]
     \centering
     {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/user_management.png}}}\\[4pt]
-    {\small (a) Màn hình Quản trị tài khoản (\texttt{AdminUsersPage})}\\[10pt]
+    {\small (a) Màn hình Quản trị tài khoản (\path{AdminUsersPage})}\\[10pt]
     {\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.86\textwidth, height=0.37\textheight, keepaspectratio]{figures/ui/setting_page.png}}}\\[4pt]
-    {\small (b) Màn hình Cài đặt tham số hệ thống (\texttt{SettingsPage})}
+    {\small (b) Màn hình Cài đặt tham số hệ thống (\path{SettingsPage})}
     \caption{Giao diện Quản trị tài khoản và Cài đặt hệ thống dành cho Quản trị viên}
     \label{fig:ui-admin-settings}
 \end{figure}

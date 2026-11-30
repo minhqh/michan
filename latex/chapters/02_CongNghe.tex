@@ -38,7 +38,7 @@ Bảng~\ref{tab:hardware-catalog} tổng hợp toàn bộ 8 ngoại vi phần c�
     Cảm biến ánh sáng (LDR) &
     Cổng P1 \newline P1 (ADC) &
     \texttt{ldr-01} &
-    Cấu hình suy hao \texttt{ADC.ATTN\_11DB} đo toàn dải điện áp $0 \dots 3.3\text{ V}$, quy đổi sang giá trị số nguyên \texttt{light} trong miền $0 \dots 1023$ (\texttt{raw}) nhằm đánh giá cường độ sáng trong phòng. \\
+    Cấu hình suy hao \path{ADC.ATTN_11DB} đo toàn dải điện áp $0 \dots 3.3\text{ V}$, quy đổi sang giá trị số nguyên \texttt{light} trong miền $0 \dots 1023$ (\texttt{raw}) nhằm đánh giá cường độ sáng trong phòng. \\
     \hline
     Cảm biến siêu âm (Mô phỏng cửa) &
     Cổng P2/P12 \newline Trig: P2, Echo: P12 &
@@ -69,8 +69,8 @@ Bảng~\ref{tab:hardware-catalog} tổng hợp toàn bộ 8 ngoại vi phần c�
     \hline
     Loa Buzzer tích hợp &
     On-board Yolo:Bit &
-    \texttt{alarm.desired} &
-    Điều khiển qua đối tượng \texttt{yolobit.buzzer} hoặc PWM $2200\text{ Hz}$. Phát âm báo động ngắt quãng khi \texttt{sound\_requested = true}. \\
+    \path{alarm.desired} &
+    Điều khiển qua đối tượng \path{yolobit.buzzer} hoặc PWM $2200\text{ Hz}$. Phát âm báo động ngắt quãng khi \path{sound_requested = true}. \\
     \hline
 \end{xltabular}}
 
@@ -86,7 +86,7 @@ Giữa mạch Yolo:Bit và máy chạy Gateway sử dụng đường truyền n�
 Trong đó, phần thân \texttt{<JSON\_COMPACT>} là đối tượng JSON đã loại bỏ khoảng trắng thừa (không chấp nhận \texttt{NaN}/\texttt{Infinity}); hai ký tự thập lục phân sau dấu \texttt{*} là mã kiểm lỗi \textbf{CRC-8-CCITT} sử dụng đa thức sinh $x^8 + x^2 + x + 1$ (\texttt{0x07}, giá trị khởi tạo \texttt{0x00}, không đảo bit, kiểm chuẩn \texttt{crc8\_ccitt("123456789") == 0xF4}). Cơ chế này cho phép mở rộng trường dữ liệu linh hoạt (như gắn kèm \texttt{cmd\_id} UUID và trạng thái từng cảm biến) đồng thời loại bỏ triệt để gói tin bị cắt mảnh hoặc sai bit.
 
 \subsection{Giao thức WebSocket và Lý do thay thế MQTT/Adafruit IO}
-Ở giai đoạn thiết kế ý tưởng ban đầu, nhóm dự kiến dùng giao thức MQTT thông qua dịch vụ công cộng Adafruit IO làm trung gian. Tuy nhiên, khi thiết kế sâu các ràng buộc độ tin cậy cho hệ thống (xác nhận thực thi bằng bằng chứng phần cứng, kiểm soát thứ tự lệnh theo thiết bị, ghi đè thủ công và phân xử ưu tiên đèn LED), nhóm đã chuyển sang kiến trúc kết nối trực tiếp hai chiều qua \textbf{WebSocket}\cite{dariu_iot_python, rfc6455_websocket} tại endpoint \texttt{/ws/v1/gateway} với subprotocol tường minh \texttt{michan.gateway.v3} (\texttt{schema\_version: 3}). Bảng~\ref{tab:protocol-compare} đối chiếu hai phương án này.
+Ở giai đoạn thiết kế ý tưởng ban đầu, nhóm dự kiến dùng giao thức MQTT thông qua dịch vụ công cộng Adafruit IO làm trung gian~\cite{dariu_iot_python}. Tuy nhiên, khi thiết kế sâu các ràng buộc độ tin cậy cho hệ thống (xác nhận thực thi bằng bằng chứng phần cứng, kiểm soát thứ tự lệnh theo thiết bị, ghi đè thủ công và phân xử ưu tiên đèn LED), nhóm đã chuyển sang kiến trúc kết nối trực tiếp hai chiều qua \textbf{WebSocket}~\cite{rfc6455_websocket} tại endpoint \path{/ws/v1/gateway} với subprotocol tường minh \path{michan.gateway.v3} (\path{schema_version: 3}). Bảng~\ref{tab:protocol-compare} đối chiếu hai phương án này.
 
 \begin{table}[H]
     \centering
@@ -95,26 +95,26 @@ Trong đó, phần thân \texttt{<JSON\_COMPACT>} là đối tượng JSON đã 
     \renewcommand{\arraystretch}{1.22}
     \begin{tabularx}{\textwidth}{|>{\bfseries}L{2.9cm}|Y|Y|}
         \hline
-        \textbf{Tiêu chí đánh giá} & \textbf{MQTT qua Adafruit IO (Phương án ban đầu)} & \textbf{WebSocket~\texttt{michan.gateway.v3} (Lựa chọn thực tế)} \\
+        \textbf{Tiêu chí đánh giá} & \textbf{MQTT qua Adafruit IO (Phương án ban đầu)} & \textbf{WebSocket~\path{michan.gateway.v3} (Lựa chọn thực tế)} \\
         \hline
-        Kiểm soát hợp đồng dữ liệu (Schema) & Payload trên các feed rời rạc, khó cưỡng chế phiên bản khung tin và ràng buộc nghiêm ngặt từng trường. & Thương lượng subprotocol tường minh; mọi frame mang \texttt{schema\_version: 3}, cấm trường lạ và khóa trùng lặp. \\
+        Kiểm soát hợp đồng dữ liệu (Schema) & Payload trên các feed rời rạc, khó cưỡng chế phiên bản khung tin và ràng buộc nghiêm ngặt từng trường. & Thương lượng subprotocol tường minh; mọi frame mang \path{schema_version: 3}, cấm trường lạ và khóa trùng lặp. \\
         \hline
-        Xác nhận lệnh \& Chống lặp (Idempotency) & QoS 1 chỉ đảm bảo gói tin tới broker, không mang ngữ nghĩa xác nhận phần cứng đã xuất xung PWM/Servo. & Hỗ trợ trọn vòng đời \texttt{command.execute} $\rightarrow$ \texttt{command.evidence} gắn \texttt{cmd\_id} UUID và \texttt{device\_sequence}. \\
+        Xác nhận lệnh \& Chống lặp (Idempotency) & QoS 1 chỉ đảm bảo gói tin tới broker, không mang ngữ nghĩa xác nhận phần cứng đã xuất xung PWM/Servo. & Hỗ trợ trọn vòng đời \path{command.execute} $\rightarrow$ \path{command.evidence} gắn \texttt{cmd\_id} UUID và \path{device_sequence}. \\
         \hline
         Giới hạn băng thông \& Độ trễ & Phụ thuộc hạn mức API (rate-limit) của gói miễn phí Adafruit IO và trễ qua máy chủ trung gian bên thứ ba. & Kết nối trực tiếp Gateway $\leftrightarrow$ Backend; tự chủ tốc độ (20 ctrl/s, 10 tel/s) và heartbeat ưu tiên ($20\text{ s}/60\text{ s}$). \\
         \hline
-        Xử lý rớt mạng \& Đồng bộ lại & Dữ liệu mất khi offline khó đối soát thứ tự hoặc phân biệt mẫu phát lại (\textit{replay}). & Kết hợp sổ cái SQLite WAL tại biên (đệm 5.000 mẫu) và cơ chế đồng bộ trạng thái \texttt{control.sync}, \texttt{command.query}. \\
+        Xử lý rớt mạng \& Đồng bộ lại & Dữ liệu mất khi offline khó đối soát thứ tự hoặc phân biệt mẫu phát lại (\textit{replay}). & Kết hợp sổ cái SQLite WAL tại biên (đệm 5.000 mẫu) và cơ chế đồng bộ trạng thái \path{control.sync}, \path{command.query}. \\
         \hline
     \end{tabularx}
 \end{table}
 
 \subsection{Cơ sở dữ liệu bền vững tại biên: SQLite chế độ WAL}
-Tại lớp IoT Gateway, nhóm sử dụng \textbf{SQLite} tích hợp sẵn trong Python kết hợp chế độ ghi nhật ký \textbf{Write-Ahead Logging (WAL)} \cite{sqlite_wal} và cờ đồng bộ nguyên tử \texttt{PRAGMA synchronous = FULL} cho tệp \texttt{ledger.db}. Lựa chọn này giải quyết bài toán mất điện hoặc khởi động lại đột ngột của Gateway mà không cần cài đặt thêm dịch vụ CSDL nặng tại biên: mọi bản ghi cấu hình (\texttt{settings\_state}), sổ cái lệnh chỉ thêm (\texttt{command\_ledger}), khóa thủ công (\texttt{device\_control\_state}) và bộ đệm cảm biến (\texttt{telemetry\_buffer}) đều được lưu bền vững trước khi phát xác nhận ra ngoài.
+Tại lớp IoT Gateway, nhóm sử dụng \textbf{SQLite} tích hợp sẵn trong Python kết hợp chế độ ghi nhật ký \textbf{Write-Ahead Logging (WAL)} \cite{sqlite_wal} và cờ đồng bộ nguyên tử \path{PRAGMA synchronous = FULL} cho tệp \texttt{ledger.db}. Lựa chọn này giải quyết bài toán mất điện hoặc khởi động lại đột ngột của Gateway mà không cần cài đặt thêm dịch vụ CSDL nặng tại biên: mọi bản ghi cấu hình (\path{settings_state}), sổ cái lệnh chỉ thêm (\path{command_ledger}), khóa thủ công (\path{device_control_state}) và bộ đệm cảm biến (\path{telemetry_buffer}) đều được lưu bền vững trước khi phát xác nhận ra ngoài.
 
 \section{Nền tảng Backend \& Cơ sở dữ liệu}
 
 \subsection{Khung làm việc Backend: Python FastAPI}
-Máy chủ Backend đóng vai trò bộ điều phối trung tâm (\textit{Orchestrator}), đồng thời phục vụ REST API cho Frontend, hai kênh WebSocket (\texttt{/ws/v1/gateway} cho phần cứng và \texttt{/api/v1/events} cho thông báo làm mới giao diện) và giao tiếp HTTP tới dịch vụ Core AI. Nhóm lựa chọn \textbf{Python FastAPI} \cite{fastapi_docs} (chạy trên ASGI/Uvicorn với cấu hình 1 tiến trình/1 worker phù hợp phạm vi một hộ gia đình -- một Gateway) thay cho Node.js/Express dựa trên các tiêu chí tại Bảng~\ref{tab:backend-compare}.
+Máy chủ Backend đóng vai trò bộ điều phối trung tâm (\textit{Orchestrator}), đồng thời phục vụ REST API cho Frontend, hai kênh WebSocket (\path{/ws/v1/gateway} cho phần cứng và \path{/api/v1/events} cho thông báo làm mới giao diện) và giao tiếp HTTP tới dịch vụ Core AI. Nhóm lựa chọn \textbf{Python FastAPI} \cite{fastapi_docs} (chạy trên ASGI/Uvicorn với cấu hình 1 tiến trình/1 worker phù hợp phạm vi một hộ gia đình -- một Gateway) thay cho Node.js/Express dựa trên các tiêu chí tại Bảng~\ref{tab:backend-compare}.
 
 \begin{table}[H]
     \centering
@@ -129,7 +129,7 @@ Máy chủ Backend đóng vai trò bộ điều phối trung tâm (\textit{Orche
         \hline
         Kiểm định Schema \& Tài liệu API & Cần cấu hình bổ sung thư viện kiểm định và công cụ sinh đặc tả OpenAPI. & Kiểm định chặt chẽ qua kiểu dữ liệu/schema và sinh đặc tả OpenAPI chuẩn hóa làm hợp đồng giao tiếp cho Frontend. \\
         \hline
-        Xử lý bất đồng bộ (WebSocket) & Hỗ trợ tốt qua mô hình Event Loop. & Hỗ trợ gốc \texttt{asyncio} cho WebSocket kết hợp \texttt{run\_in\_threadpool} tách các giao dịch CSDL đồng bộ khỏi vòng lặp sự kiện chính. \\
+        Xử lý bất đồng bộ (WebSocket) & Hỗ trợ tốt qua mô hình Event Loop. & Hỗ trợ gốc \texttt{asyncio} cho WebSocket kết hợp \path{run_in_threadpool} tách các giao dịch CSDL đồng bộ khỏi vòng lặp sự kiện chính. \\
         \hline
     \end{tabularx}
 \end{table}
@@ -140,14 +140,14 @@ Hệ thống Backend sử dụng \textbf{SQLAlchemy ORM} kết hợp công cụ 
 \section{Công nghệ AI/NLP tiếng Việt}
 
 \subsection{Bài toán phân loại ý định (Intent Classification) tiếng Việt}
-Chức năng cốt lõi của trợ lý ảo Mi-chan là chuyển đổi câu nói tự nhiên bằng tiếng Việt của người dùng (nhận được dưới dạng văn bản từ trình duyệt) thành một trong \textbf{8 nhãn ý định cố định}: \texttt{TURN\_ON\_FAN}, \texttt{TURN\_OFF\_FAN}, \texttt{OPEN\_DOOR}, \texttt{CLOSE\_DOOR}, \texttt{TURN\_ON\_LIGHT}, \texttt{TURN\_OFF\_LIGHT}, \texttt{GET\_ENV\_STATUS} và \texttt{UNKNOWN}. Dịch vụ Core AI được đóng gói thành một microservice độc lập không trạng thái (\textit{stateless}) viết bằng FastAPI, nhận văn bản qua HTTP và trả về cặp \texttt{\{intent, confidence\}}.
+Chức năng cốt lõi của trợ lý ảo Mi-chan là chuyển đổi câu nói tự nhiên bằng tiếng Việt của người dùng (nhận được dưới dạng văn bản từ trình duyệt) thành một trong \textbf{8 nhãn ý định cố định}: \texttt{TURN\_ON\_FAN}, \path{TURN_OFF_FAN}, \texttt{OPEN\_DOOR}, \texttt{CLOSE\_DOOR}, \path{TURN_ON_LIGHT}, \path{TURN_OFF_LIGHT}, \path{GET_ENV_STATUS} và \texttt{UNKNOWN}. Dịch vụ Core AI được đóng gói thành một microservice độc lập không trạng thái (\textit{stateless}) viết bằng FastAPI, nhận văn bản qua HTTP và trả về cặp \texttt{\{intent, confidence\}}.
 
 \subsection{Chuỗi xử lý (Pipeline) và Lập luận lựa chọn mô hình Học máy}
 Thay vì sử dụng các mô hình ngôn ngữ lớn (LLM qua API trả phí) hoặc mô hình học sâu nặng như PhoBERT đòi hỏi GPU và có độ trễ cao, nhóm lựa chọn pipeline Học máy cổ điển gồm:
 \begin{enumerate}
-    \item \textbf{Chuẩn hóa và Tách từ tiếng Việt (\texttt{Underthesea})\cite{underthesea, pedregosa2011scikit}:} Chuẩn hóa bảng mã Unicode, chuyển chữ thường, lọc dấu câu và thực hiện tách từ (\textit{Word Segmentation}) bằng thư viện \texttt{Underthesea} nhằm giữ nguyên ngữ nghĩa các từ ghép tiếng Việt (ví dụ: \textit{``bật quạt''}, \textit{``nhiệt\_độ''}, \textit{``mở cửa''}).
-    \item \textbf{Trích xuất đặc trưng (\texttt{TF-IDF}):} Sử dụng \texttt{TfidfVectorizer} của thư viện \texttt{scikit-learn} để biểu diễn câu văn thành vector số học theo trọng số tần suất từ -- tần suất nghịch tài liệu, làm nổi bật các từ khóa hành động và tên thiết bị.
-    \item \textbf{Mô hình phân lớp có hiệu chỉnh xác suất:} Huấn luyện và đối sánh thực nghiệm hai thuật toán chủ lực là \textbf{Logistic Regression} và \textbf{Linear SVM kết hợp hiệu chỉnh xác suất (\texttt{CalibratedClassifierCV})}. Việc hiệu chỉnh xác suất trên Linear SVM đặc biệt quan trọng để mô hình trả ra điểm tin cậy (\textit{confidence score}) có ý nghĩa xác suất chuẩn hóa, phục vụ trực tiếp cho ngưỡng từ chối $0.6$ đối với các câu ngoài miền (\texttt{UNKNOWN}).
+    \item \textbf{Chuẩn hóa và Tách từ tiếng Việt (\texttt{Underthesea})\cite{underthesea}:} Chuẩn hóa bảng mã Unicode, chuyển chữ thường, lọc dấu câu và thực hiện tách từ (\textit{Word Segmentation}) bằng thư viện \texttt{Underthesea} nhằm giữ nguyên ngữ nghĩa các từ ghép tiếng Việt (ví dụ: \textit{``bật quạt''}, \textit{``nhiệt\_độ''}, \textit{``mở cửa''}).
+    \item \textbf{Trích xuất đặc trưng (\texttt{TF-IDF}):} Sử dụng \path{TfidfVectorizer} của thư viện \path{scikit-learn}~\cite{pedregosa2011scikit} để biểu diễn câu văn thành vector số học theo trọng số tần suất từ -- tần suất nghịch tài liệu, làm nổi bật các từ khóa hành động và tên thiết bị.
+    \item \textbf{Mô hình phân lớp có hiệu chỉnh xác suất:} Huấn luyện và đối sánh thực nghiệm hai thuật toán chủ lực là \textbf{Logistic Regression} và \textbf{Linear SVM kết hợp hiệu chỉnh xác suất (\path{CalibratedClassifierCV})}. Việc hiệu chỉnh xác suất trên Linear SVM đặc biệt quan trọng để mô hình trả ra điểm tin cậy (\textit{confidence score}) có ý nghĩa xác suất chuẩn hóa, phục vụ trực tiếp cho ngưỡng từ chối $0.6$ đối với các câu ngoài miền (\texttt{UNKNOWN}).
 \end{enumerate}
 
 Bảng~\ref{tab:ai-compare} phân tích sự phù hợp của hướng tiếp cận này so với các phương pháp thay thế trong ràng buộc của đồ án.
@@ -178,7 +178,7 @@ Bảng~\ref{tab:ai-compare} phân tích sự phù hợp của hướng tiếp c�
 Ứng dụng Web Dashboard được phát triển theo mô hình ứng dụng trang đơn (SPA -- Single Page Application) sử dụng \textbf{React} \cite{react_docs} kết hợp hệ thống kiểu dáng CSS hiện đại và thư viện vẽ biểu đồ thời gian thực. Mã nguồn Frontend được tổ chức chặt chẽ theo kiến trúc phân tầng \texttt{pages $\rightarrow$ services $\rightarrow$ apiClient}:
 \begin{itemize}
     \item Tách biệt hoàn toàn giao diện hiển thị khỏi cơ chế gọi mạng, cho phép bật/tắt linh hoạt giữa \textbf{Mock API} (phục vụ phát triển và kiểm thử giao diện độc lập ngay từ giai đoạn đầu) và \textbf{HTTP/WebSocket API thật} kết nối Backend mà không phải sửa mã nguồn trang React.
-    \item Kết hợp giao tiếp \textbf{HTTP REST} (gửi lệnh điều khiển, truy vấn lịch sử, cập nhật cấu hình) với kênh \textbf{WebSocket Invalidation} (\texttt{/api/v1/events}) để cập nhật trạng thái thiết bị, cảm biến và cảnh báo theo thời gian thực ngay khi có thay đổi từ phần cứng.
+    \item Kết hợp giao tiếp \textbf{HTTP REST} (gửi lệnh điều khiển, truy vấn lịch sử, cập nhật cấu hình) với kênh \textbf{WebSocket Invalidation} (\path{/api/v1/events}) để cập nhật trạng thái thiết bị, cảm biến và cảnh báo theo thời gian thực ngay khi có thay đổi từ phần cứng.
 \end{itemize}
 
 \subsection{Tích hợp giọng nói hai chiều: Web Speech API và Text-to-Speech}
@@ -203,12 +203,12 @@ Bảng~\ref{tab:tech-stack-summary} tóm tắt toàn bộ ngôn ngữ, thư vi�
         Phần cứng \& Gateway &
         Edge (Yolo:Bit) + Local (PC/RPi) &
         MicroPython, Python &
-        HAL trừu tượng, UART \texttt{JSON+CRC-8-CCITT}, WebSocket~\texttt{michan.gateway.v3}, SQLite WAL (\texttt{ledger.db}), Hysteresis/Debounce, \texttt{LedArbiter}, Offline Auto. \\
+        HAL trừu tượng, UART \path{JSON+CRC-8-CCITT}, WebSocket~\path{michan.gateway.v3}, SQLite WAL (\texttt{ledger.db}), Hysteresis/Debounce, \texttt{LedArbiter}, Offline Auto. \\
         \hline
         Backend Core &
         Cloud / Host Server &
         Python (FastAPI), SQL &
-        HTTP REST API, WebSocket (\texttt{/ws/v1/gateway}, \texttt{/api/v1/events}), SQLAlchemy + Alembic (SQLite/PostgreSQL), Rule Engine, Evidence Verification, Manual Override, Rate-limit. \\
+        HTTP REST API, WebSocket (\path{/ws/v1/gateway}, \path{/api/v1/events}), SQLAlchemy + Alembic (SQLite/PostgreSQL), Rule Engine, Evidence Verification, Manual Override, Rate-limit. \\
         \hline
         Core AI / NLP &
         Cloud / Local Microservice &

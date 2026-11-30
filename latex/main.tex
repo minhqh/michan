@@ -5,20 +5,26 @@
 \begin{document}
 
 \hypersetup{pageanchor=false}
-% Title page and Table of Content
+% Bìa và trang phân công nhóm
 \input{cover}
 \clearpage
 
-\hypersetup{pageanchor=true}
-\pagenumbering{roman}
-
+% Phần đầu không hiển thị số trang; chỉ bật neo trang từ Chương 1.
+\pagenumbering{gobble}
 \setstretch{1.3}
-\begin{center}
-    \tableofcontents
-\end{center}
-\thispagestyle{fancy}
+\tableofcontents
+\clearpage
+
+\listoftables
+\clearpage
+
+\listoffigures
+\clearpage
 
 \pagenumbering{arabic}
+\reportnumberedtrue
+\pagestyle{report}
+\hypersetup{pageanchor=true}
 
 % Include content
 \include{chapters/01_GioiThieu}
@@ -30,7 +36,6 @@
 
 
 % Reference
-\nocite{*}
 \bibliographystyle{plain}
 \bibliography{references}
 

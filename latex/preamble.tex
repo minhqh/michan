@@ -5,13 +5,25 @@
 % --- CÁC THƯ VIỆN CẦN THIẾT CHO BÌA VÀ HEADER ---
 \usepackage{graphicx}
 \usepackage{tikz}
+\usepackage{geometry}
+\geometry{
+    a4paper,
+    left=3cm,
+    right=2cm,
+    top=2.5cm,
+    bottom=2.5cm,
+}
+
 \usepackage{fancyhdr}
 \usepackage{color}
 \usepackage{lastpage}
 \usepackage{setspace}
 % --- CẤU HÌNH HEADER & FOOTER ---
 \setlength{\headheight}{40pt}
-\pagestyle{fancy}
+\newif\ifreportnumbered
+\reportnumberedfalse
+\newcommand{\reportheaderfooter}{%
+\fancyhf{}
 \fancyhead{} % Xóa mặc định
 \fancyhead[L]{
  \begin{tabular}{rl}
@@ -28,27 +40,15 @@
 \fancyhead[R]{} % Góc phải header để trống
 \fancyfoot{} % Xóa mặc định
 \fancyfoot[L]{\scriptsize \ttfamily \textcolor{blue}{Đồ án Đa ngành hướng Trí tuệ Nhân tạo, HK261, Năm học 2026-2027}}
-\fancyfoot[R]{\scriptsize \ttfamily Trang {\thepage}/\pageref{LastPage}}
+\ifreportnumbered
+    \fancyfoot[R]{\scriptsize \ttfamily Trang \thepage/\pageref*{LastPage}}
+\fi
 \renewcommand{\headrulewidth}{0.3pt}
 \renewcommand{\footrulewidth}{0.3pt}
-
-\usepackage{geometry}
-\geometry{
-    a4paper,
-    left=3cm,
-    right=2cm,
-    top=2.5cm,
-    bottom=2.5cm,
 }
-
-\usepackage{hyperref}
-\hypersetup{
-    colorlinks=true,
-    linkcolor=blue,
-    filecolor=magenta,      
-    urlcolor=cyan,
-    citecolor=red,
-}
+\fancypagestyle{report}{\reportheaderfooter}
+\fancypagestyle{plain}{\reportheaderfooter}
+\pagestyle{report}
 
 % --- CẤU HÌNH IMAGE & TABLE ---
 \usepackage{float}
@@ -58,3 +58,23 @@
 
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+
+% Cho phép ngắt các đường dẫn và định danh dài mà không đổi nội dung.
+\usepackage[obeyspaces,spaces]{xurl}
+\setlength{\emergencystretch}{2em}
+
+% Nạp sau float và xltabular để liên kết hình/bảng trỏ đúng đích.
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+    citecolor=red,
+}
+\addto\captionsvietnamese{
+    \renewcommand{\listtablename}{Danh mục bảng}
+    \renewcommand{\listfigurename}{Danh mục hình ảnh}
+}

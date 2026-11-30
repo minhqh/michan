@@ -51,10 +51,10 @@ Hệ thống Mi-chan được xây dựng theo kiến trúc phân tầng gồm 4
     Rule Engine tại Backend và cơ chế dự phòng tại biên liên tục đối chiếu nhiệt độ với ngưỡng cấu hình (mặc định $32^\circ\text{C}$), kiểm tra trạng thái mở cửa khi bật chế độ Vắng nhà (\texttt{away\_mode}), và lọc giá trị lỗi cảm biến (\texttt{-999}, quá hạn). \\
     \hline
     Module 3 & Kết nối thiết bị đầu ra (tối thiểu 2 thiết bị chấp hành) &
-    Điều khiển 5 ngoại vi đầu ra: quạt mini điều tốc PWM (\texttt{fan-01}), động cơ RC Servo SG90 đóng/mở chốt cửa (\texttt{servo-01}), chuỗi 4 đèn LED RGB NeoPixel (\texttt{led-01}), màn hình LCD 16x2 hiển thị tại chỗ và loa Buzzer báo động (\texttt{alarm.desired}). \\
+    Điều khiển 5 ngoại vi đầu ra: quạt mini điều tốc PWM (\texttt{fan-01}), động cơ RC Servo SG90 đóng/mở chốt cửa (\texttt{servo-01}), chuỗi 4 đèn LED RGB NeoPixel (\texttt{led-01}), màn hình LCD 16x2 hiển thị tại chỗ và loa Buzzer báo động (\path{alarm.desired}). \\
     \hline
     Module 4 & Ghi nhận hoạt động thiết bị và lưu vết lịch sử &
-    Lưu trữ tập trung lịch sử dữ liệu cảm biến (\texttt{sensor\_logs}), nhật ký toàn bộ lệnh điều khiển từ giao diện/giọng nói/tự động kèm bằng chứng xác nhận phần cứng (\texttt{command\_evidence}) và sổ cái bền vững SQLite tại Gateway; hỗ trợ tra cứu và xuất dữ liệu trên giao diện Web. \\
+    Lưu trữ tập trung lịch sử dữ liệu cảm biến (\texttt{sensor\_logs}), nhật ký toàn bộ lệnh điều khiển từ giao diện/giọng nói/tự động kèm bằng chứng xác nhận phần cứng (\path{command_evidence}) và sổ cái bền vững SQLite tại Gateway; hỗ trợ tra cứu và xuất dữ liệu trên giao diện Web. \\
     \hline
     Module 5 & Ứng dụng Web/Mobile giám sát và điều khiển &
     Web Dashboard xây dựng trên React gồm các màn hình: Tổng quan thời gian thực, Điều khiển thiết bị, Trợ lý giọng nói (Web Speech API + TTS), Cảnh báo \& Gợi ý, Lịch sử cảm biến, Nhật ký lệnh và Cài đặt hệ thống. \\
@@ -81,7 +81,7 @@ Hệ thống Mi-chan được xây dựng theo kiến trúc phân tầng gồm 4
     \item \textbf{FR-APP-02 (Giám sát thời gian thực và lịch sử):} Hiển thị trực quan các chỉ số nhiệt độ, độ ẩm, ánh sáng, trạng thái cửa và trạng thái kết nối Gateway; cung cấp biểu đồ lịch sử cảm biến và bảng nhật ký lệnh theo khoảng thời gian.
     \item \textbf{FR-APP-03 (Điều khiển thủ công và bằng giọng nói tiếng Việt):} Cho phép bật/tắt thiết bị trực tiếp trên giao diện hoặc thu âm câu lệnh tiếng Việt qua trình duyệt, chuyển thành văn bản, gọi dịch vụ AI phân loại ý định (8 nhãn), thực thi lệnh và phản hồi bằng giọng nói (Text-to-Speech).
     \item \textbf{FR-APP-04 (Tự động hóa, gợi ý và an ninh):} Cho phép quản trị viên cấu hình ngưỡng nhiệt độ, chế độ tự động (\texttt{Auto}) hoặc gợi ý có xác nhận (\texttt{Suggest}), và chế độ Vắng nhà (\texttt{Away Mode}) kích hoạt báo động khi phát hiện mở cửa trái phép.
-    \item \textbf{FR-APP-05 (Xử lý các trường hợp biên):} Từ chối thực thi và yêu cầu nói lại khi độ tin cậy AI $< 0.6$ hoặc nhãn \texttt{UNKNOWN}; áp dụng cơ chế ghi đè thủ công (\texttt{Manual Override}) ngăn luật tự động ghi đè thao tác của người dùng; lọc dữ liệu cảm biến hỏng (\texttt{-999}) và chặn spam thao tác bấm liên tục.
+    \item \textbf{FR-APP-05 (Xử lý các trường hợp biên):} Từ chối thực thi và yêu cầu nói lại khi độ tin cậy AI $< 0.6$ hoặc nhãn \texttt{UNKNOWN}; áp dụng cơ chế ghi đè thủ công (\path{Manual Override}) ngăn luật tự động ghi đè thao tác của người dùng; lọc dữ liệu cảm biến hỏng (\texttt{-999}) và chặn spam thao tác bấm liên tục.
 \end{itemize}
 
 \subsection{Yêu cầu phi chức năng (Non-Functional Requirements)}
@@ -103,7 +103,7 @@ Hệ thống Mi-chan được xây dựng theo kiến trúc phân tầng gồm 4
 Hệ thống Mi-chan phục vụ và tương tác với 3 nhóm tác nhân chính:
 \begin{enumerate}
     \item \textbf{Người dùng gia đình (Home User):} Truy cập Web Dashboard để theo dõi chỉ số môi trường, xem lịch sử cảm biến và nhật ký lệnh, điều khiển bật/tắt thiết bị thủ công, ra lệnh bằng giọng nói tiếng Việt và xác nhận/từ chối các gợi ý từ hệ thống.
-    \item \textbf{Quản trị viên (Admin):} Kế thừa toàn bộ quyền của Người dùng gia đình, đồng thời có quyền quản trị tài khoản người dùng, theo dõi nhật ký hệ thống toàn cục và cấu hình các tham số vận hành cốt lõi (ngưỡng nhiệt độ, chế độ \texttt{Suggest/Auto}, chế độ Vắng nhà \texttt{Away Mode}).
+    \item \textbf{Quản trị viên (Admin):} Kế thừa toàn bộ quyền của Người dùng gia đình, đồng thời có quyền quản trị tài khoản người dùng, theo dõi nhật ký hệ thống toàn cục và cấu hình các tham số vận hành cốt lõi (ngưỡng nhiệt độ, chế độ \path{Suggest/Auto}, chế độ Vắng nhà \texttt{Away Mode}).
     \item \textbf{Hệ thống cốt lõi và Thiết bị IoT (Core System \& Hardware Gateway):} Tác nhân tự động chịu trách nhiệm thu thập liên tục dữ liệu từ cảm biến biên, chạy luật kiểm tra vượt ngưỡng và an ninh, phát cảnh báo/gợi ý và thực thi cơ chế dự phòng khi mất kết nối mạng.
 \end{enumerate}
 
@@ -113,7 +113,7 @@ Hệ thống Mi-chan phục vụ và tương tác với 3 nhóm tác nhân chín
 Dự án được triển khai theo mô hình liên ngành (\textit{cross-functional}), phân chia rõ trách nhiệm theo từng phân hệ cốt lõi nhưng vẫn phối hợp chéo trong khâu thống nhất hợp đồng giao tiếp (OpenAPI, WebSocket v3, REST AI) và kiểm thử tích hợp. Bảng~\ref{tab:work-distribution} trình bày chi tiết vai trò, nhiệm vụ và sản phẩm bàn giao của 5 thành viên trong nhóm.
 
 {\renewcommand{\arraystretch}{1.25}
-\begin{xltabular}{\textwidth}{|L{3.1cm}|L{2.5cm}|Y|c|}
+\begin{xltabular}{\textwidth}{|L{3.1cm}|L{2.7cm}|Y|c|}
     \caption{Bảng phân công công việc chi tiết của nhóm phát triển Mi-chan}
     \label{tab:work-distribution} \\
     \hline
@@ -135,12 +135,12 @@ Dự án được triển khai theo mô hình liên ngành (\textit{cross-functi
     Hiện thực firmware MicroPython trên Yolo:Bit (lớp HAL, cảm biến DHT20/LDR/siêu âm, cơ cấu chấp hành, LCD 16x2); phát triển Python IoT Gateway v3 (\texttt{ledger.db} SQLite WAL, \texttt{LedArbiter}), bộ giả lập HIL và phối hợp Backend chốt hợp đồng ghi nhận log/bằng chứng. & 20\% \\
     \hline
     Trịnh Xuân Minh \newline (2412130) & Backend \& Database &
-    Xây dựng máy chủ điều phối FastAPI (\texttt{michan\_backend}): định danh \& phân quyền (Identity/RBAC), thiết kế CSDL quan hệ cùng Alembic migrations, chuẩn hóa đặc tả OpenAPI 1.1.0, xây dựng Rule Engine, Chart API, WebSocket và bàn giao tài liệu tích hợp cho các phân hệ. & 20\% \\
+    Xây dựng máy chủ điều phối FastAPI (\path{michan_backend}): định danh \& phân quyền (Identity/RBAC), thiết kế CSDL quan hệ cùng Alembic migrations, chuẩn hóa đặc tả OpenAPI 1.1.0, xây dựng Rule Engine, Chart API, WebSocket và bàn giao tài liệu tích hợp cho các phân hệ. & 20\% \\
     \hline
     Phạm Phùng Đăng Khoa \newline (2433156) & Frontend (UI/UX Web) &
     Thiết kế giao diện mẫu trên Figma; hiện thực Web Dashboard bằng React + Vite + Tailwind + Recharts với chế độ chạy độc lập (Mock API) và tích hợp đầy đủ 20 API thật, WebSocket thời gian thực cùng Web Speech API (STT/TTS). & 20\% \\
     \hline
     Võ Hoài Nam \newline (2412204) & AI Engineer (NLP \& Recommender) &
-    Thu thập và làm sạch tập dữ liệu 1.000 câu lệnh tiếng Việt; lựa chọn, huấn luyện và đánh giá hai mô hình phân loại ý định (Logistic Regression, Calibrated Linear SVM); phát triển pipeline Recommender 6 bước (\texttt{POST /recommend}) và tích hợp HTTP với Backend. & 20\% \\
+    Thu thập và làm sạch tập dữ liệu 1.000 câu lệnh tiếng Việt; lựa chọn, huấn luyện và đánh giá hai mô hình phân loại ý định (Logistic Regression, Calibrated Linear SVM); phát triển pipeline Recommender 6 bước (\path{POST /recommend}) và tích hợp HTTP với Backend. & 20\% \\
     \hline
 \end{xltabular}}

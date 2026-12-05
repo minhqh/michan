@@ -1,23 +1,23 @@
 # Backend API Contract
 
-## HTTP contract chính thức 1.0.0
+## HTTP contract chính thức 1.1.0
 
-**[openapi.json](openapi.json)** là nguồn HTTP contract chính thức duy nhất: **19 operations**, `info.version = 1.0.0`, `x-status = PUBLISHED`. Trường `openapi = 3.1.0` là phiên bản chuẩn OpenAPI, không phải phiên bản API. Các endpoint vẫn dưới `/api/v1`.
+**[openapi.json](openapi.json)** là nguồn HTTP contract chính thức duy nhất: **20 operations**, `info.version = 1.1.0`, `x-status = PUBLISHED`. Trường `openapi = 3.1.0` là phiên bản chuẩn OpenAPI, không phải phiên bản API. Các endpoint vẫn nằm dưới `/api/v1`.
 
-Ngày 2026-11-23, người dùng quyết định promote trong repository và thay thế yêu cầu cũ giữ baseline 12 operations. `x-publication` ghi phạm vi và nguồn candidate; không có reviewer/chữ ký đối tác được tạo. Công bố contract và nghiệm thu tích hợp là hai trạng thái riêng: **review FE/HW/AI và nghiệm thu bên ngoài vẫn pending**. Không promote contract Gateway/AI, không tạo Git release hay deploy.
+Version 1.1.0 mở rộng artifact 1.0.0 với operation đọc chart lịch sử cảm biến và hỗ trợ query `order=asc|desc` cho logs/cursor. Việc công bố HTTP contract và nghiệm thu tích hợp FE/HW/AI là hai trạng thái riêng; không suy luận review/acceptance của các phân hệ hoặc Gateway/AI contract chỉ từ trạng thái PUBLISHED của HTTP contract.
 
-FE đọc [API guide](frontend-api-guide.md) và [bàn giao/mock mapping](../../../docs/BACKEND_FE_INTEGRATION_HANDOFF.md). WebSocket FE `/api/v1/events` có [hướng dẫn riêng theo runtime](frontend-api-guide.md#websocket), không tính vào 19 HTTP operations. FE vẫn cần adapter, auth/session, realtime và browser acceptance.
+FE đọc [API guide](frontend-api-guide.md) và [bàn giao/mock mapping](../../../docs/BACKEND_FE_INTEGRATION_HANDOFF.md). WebSocket FE `/api/v1/events` có [hướng dẫn riêng theo runtime](frontend-api-guide.md#websocket), không tính vào 20 HTTP operations. Frontend hiện có API client, Auth adapter và realtime service; mapping/kiểm thử browser vẫn cần được nghiệm thu theo từng feature flag.
 
-## Thay đổi so với baseline 0.5.0-draft
+## Lịch sử contract
 
-- Thêm mô tả 7 operation đã có ở runtime: `createCommand`, `getCommand`, `listCommandLogs`, `createVoiceCommand`, `listSuggestions`, `decideSuggestion`, `listAlerts`. Không thêm endpoint hoặc nghiệp vụ runtime.
-- `Device` bổ sung hai field required: `last_updated_source` nullable và `led_alert` theo loại thiết bị (object với LED, null với loại khác); giữ enum và ý nghĩa lịch sử của `confirmed_state`.
-- Giữ auth/roles, Problem errors/headers, quota, settings PATCH với `expected_version`, pagination, request identity, retry và manual lock. Alerts vẫn ACTIVE/RESOLVED; không có acknowledge hoặc API preferences.
-- Đưa vào bản chính thức các descriptions, constraints, examples và metadata đã đối chiếu: DecisionInput chỉ một giá trị không-null; suggestion nhóm có trường nullable, `recommendation.actions[]`, `commands[]` và kết quả từng command độc lập. Không sửa hành vi để khớp mock FE.
+- Version `1.0.0` công bố 19 operations, bao gồm các operation Commands, Voice, Suggestions và Alerts đã có ở runtime.
+- Version `1.1.0` bổ sung `readSensorHistoryChart` và query logs `order=asc|desc`; cursor v2 giữ order, đồng thời tiếp tục chấp nhận cursor v1 theo thứ tự asc.
+- Các schema vẫn giữ auth/roles, Problem errors/headers, quota, settings PATCH với `expected_version`, pagination, request identity, retry và manual lock. Alerts dùng ACTIVE/RESOLVED; không có operation acknowledge hoặc API preferences.
+- `Device` có `last_updated_source` nullable và `led_alert` theo loại thiết bị. Suggestion nhóm có các action/command và kết quả riêng theo schema công bố.
 
 Baseline 12 operations được lưu trong Git tại `b0879a72b815d4c404f6c8377c424637ddefef57`; [candidate core](drafts/core/openapi.core.draft.json) giữ schema/examples lịch sử, trạng thái `SUPERSEDED`, trỏ về bản chính thức. [Các draft Gateway](drafts/README.md) và [tích hợp AI](../../../docs/BACKEND_AI_INTEGRATION.md) giữ phạm vi review riêng.
 
-## Danh mục 19 HTTP operations
+## Danh mục 20 HTTP operations
 
 | Method/path | operationId |
 | --- | --- |
@@ -40,6 +40,7 @@ Baseline 12 operations được lưu trong Git tại `b0879a72b815d4c404f6c8377c
 | `GET /api/v1/suggestions` | `listSuggestions` |
 | `POST /api/v1/suggestions/{suggestion_id}/decision` | `decideSuggestion` |
 | `GET /api/v1/alerts` | `listAlerts` |
+| `GET /api/v1/sensor-history/chart` | `readSensorHistoryChart` |
 
 ## Ví dụ và kiểm chứng
 

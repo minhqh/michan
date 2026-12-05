@@ -155,7 +155,7 @@ Admin có thể tự hạ nếu còn Admin khác: request trả user mới 200, 
 
 ## Giao diện HTTP, CLI và ví dụ
 
-Tất cả HTTP thành công ở đây dùng `Cache-Control: no-store`. Ngoài lỗi riêng trong bảng, mỗi endpoint có thể 429, 500, 503; lỗi dùng [Problem Details](../common/README.md). Contract tích hợp hiện hành: [OpenAPI chính thức 1.0.0](../../contracts/openapi.json), PUBLISHED / 19 operations, và [API guide/session policy](../../contracts/frontend-api-guide.md). Review/nghiệm thu FE vẫn pending.
+Tất cả HTTP thành công ở đây dùng `Cache-Control: no-store`. Ngoài lỗi riêng trong bảng, mỗi endpoint có thể 429, 500, 503; lỗi dùng [Problem Details](../common/README.md). Contract tích hợp hiện hành: [OpenAPI chính thức 1.1.0](../../contracts/openapi.json), PUBLISHED / 20 operations, và [API guide/session policy](../../contracts/frontend-api-guide.md). Review/nghiệm thu FE vẫn pending.
 
 | Method | Path | Quyền | Tác dụng / lỗi chính |
 | --- | --- | --- | --- |

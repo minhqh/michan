@@ -83,7 +83,7 @@ Wire source biểu thị **ưu tiên thực thi**; nguồn gốc AI đối chi�
 
 ## Contract và kiểm chứng
 
-[HTTP OpenAPI chính thức 1.0.0](../src/backend/contracts/openapi.json) đã PUBLISHED, đủ 19 operations khớp runtime; candidate core giữ lịch sử với SUPERSEDED. Bản chính thức bảo toàn suggestion.recommendation, commands[] và device_id/intent nullable cho nhóm; cmd_id cấp ngoài chỉ có cho một action. FE review nhóm, AI/HW review mapping provenance và nghiệm thu tích hợp vẫn pending. Quyết định publication chỉ áp dụng HTTP API cho FE; contract AI/Gateway không được promote hoặc đổi trong nhiệm vụ này.
+[HTTP OpenAPI chính thức 1.1.0](../src/backend/contracts/openapi.json) hiện PUBLISHED, đủ 20 operations; version 1.0.0 là publication ban đầu trước khi bổ sung sensor-history chart và query order; candidate core giữ lịch sử với SUPERSEDED. Bản chính thức bảo toàn suggestion.recommendation, commands[] và device_id/intent nullable cho nhóm; cmd_id cấp ngoài chỉ có cho một action. FE review nhóm, AI/HW review mapping provenance và nghiệm thu tích hợp vẫn pending. Quyết định publication chỉ áp dụng HTTP API cho FE; contract AI/Gateway không được promote hoặc đổi trong nhiệm vụ này.
 
 ```powershell
 # src/backend

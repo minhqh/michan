@@ -392,7 +392,7 @@ Chẩn đoán thường gặp:
 - Event bị sửa cùng ID: tìm diagnostic qua [`repository.inspect_diagnostics`](repository.py), internal/deployer-only, không có route công khai. Diagnostic trả ID/path/reason, không raw value; raw canonical evidence của event có thể chứa measurement được gửi nên không dump tùy tiện.
 - Cursor 422: dùng đúng user/catalog, chỉ truyền continuation, không sửa token hoặc tái dùng sau restore DB không còn fence/last key tương ứng.
 
-Runtime đã nối [Gateway](../gateway/README.md), [commands](../commands/README.md) và core flows. Contract observation 002 cũ chỉ có hai nguồn; code hiện có COMMAND_ACK và nguồn timestamp. HTTP OpenAPI 1.0.0 đã công bố các field device hiện có theo quyết định người dùng; contract Gateway giữ trạng thái review riêng. Peer kiểm thử không thay nghiệm thu mapping FE/HW, timestamp sensor, durability Gateway hoặc ACK thiết bị thật.
+Runtime đã nối [Gateway](../gateway/README.md), [commands](../commands/README.md) và core flows. Contract observation 002 cũ chỉ có hai nguồn; code hiện có COMMAND_ACK và nguồn timestamp. HTTP OpenAPI 1.1.0 đã công bố các field device hiện có theo quyết định người dùng; contract Gateway giữ trạng thái review riêng. Peer kiểm thử không thay nghiệm thu mapping FE/HW, timestamp sensor, durability Gateway hoặc ACK thiết bị thật.
 
 ## Chart API (1.1.0)
 

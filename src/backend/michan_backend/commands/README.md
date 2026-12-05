@@ -195,6 +195,6 @@ Command history dùng [from,to) trên created_at, mặc định 24 giờ, tối 
 | Recovery/query | Không phát lại execution sau restart | [recovery.py](recovery.py); [recovery tests](../../tests/integration/test_command_recovery.py) |
 | Manual/LED policy | Giữ khóa, ưu tiên cảnh báo riêng ON/OFF | [control.py](control.py); [override](../../tests/integration/test_command_override.py), [LED](../../tests/integration/test_command_led.py) |
 
-Điều kiện test ở [README package](../README.md); transport test cần loopback/subprocess và peer giả. [HTTP contract chính thức 1.0.0](../../contracts/openapi.json) mô tả schema request/response hiện hành; candidate commands chỉ là lịch sử. HW approval và ma trận mở rộng vẫn chưa được xác nhận.
+Điều kiện test ở [README package](../README.md); transport test cần loopback/subprocess và peer giả. [HTTP contract chính thức 1.1.0](../../contracts/openapi.json) mô tả schema request/response hiện hành; candidate commands chỉ là lịch sử. HW approval và ma trận mở rộng vẫn chưa được xác nhận.
 
 Khi 409, đọc code/cmd_id: DEVICE_BUSY đợi command hiện tại; DEVICE_RESULT_UNRESOLVED cần proof gốc; GATEWAY_UNAVAILABLE kiểm readiness từng gate. Khi source revision conflict, kiểm ledger và original proof trước khi nghĩ tới sửa dữ liệu. Không xóa ledger/control/UNKNOWN để thử lại: code không cung cấp thao tác đó. Recovery giữ trạng thái bất định để đối soát bằng chứng; code không bảo đảm tác động vật lý đúng một lần trong mọi sự cố.

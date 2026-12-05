@@ -1,6 +1,6 @@
 # Hướng dẫn API backend cho frontend
 
-Cập nhật 2026-11-24: Chart API và Sensor Logs giảm dần. Bản sửa thử nghiệm Gateway LED resync đã hoàn tác; HW-04 đang [chờ nhóm HW xử lý](../../../docs/HARDWARE_FRONTEND_FEEDBACK_HANDOFF.md). [Bàn giao triển khai, chạy tích hợp và kiểm chứng](../../../docs/FRONTEND_FEEDBACK_IMPLEMENTATION.md) phân biệt kết quả trước/sau hoàn tác. Không sửa UI hoặc kiểm thử browser Frontend trong nhiệm vụ này.
+Ghi chú trạng thái Backend/HW tại ngày 2026-11-24: Chart API và Sensor Logs đang được theo dõi; bản sửa thử nghiệm Gateway LED resync đã hoàn tác; HW-04 được ghi nhận trong [bàn giao HW](../../../docs/HARDWARE_FRONTEND_FEEDBACK_HANDOFF.md). [Tài liệu triển khai và kiểm chứng](../../../docs/FRONTEND_FEEDBACK_IMPLEMENTATION.md) lưu lại kết quả theo thời điểm đó. Đây là ghi chú bàn giao theo mốc thời gian, không phải trạng thái xác nhận mới nhất của toàn bộ repository. Tài liệu này là nguồn tra cứu HTTP/WebSocket contract; trạng thái adapter và cấu hình Frontend hiện tại xem [Frontend README](../../frontend/README.md) và [Integration Status](../../frontend/INTEGRATION-STATUS.md).
 
 ## Bộ contract dùng để tích hợp
 
@@ -58,11 +58,11 @@ Content-Type: application/json
 {"username":"Demo Admin","password":"<PASSWORD_FROM_LOCAL_BOOTSTRAP>"}
 ```
 
-Thay placeholder bằng tài khoản local do người triển khai tạo. `token_type` là `bearer`; lưu `access_token`, `expires_at`, `user` trong **memory của trang**. Policy hiện có không cho lưu token trong localStorage/sessionStorage, URL, log hay telemetry; reload phải login lại. Không có cookie auth/JWT/refresh token. TTL cố định **3600 giây** từ login, không gia hạn theo hoạt động; tại đúng `expires_at` session đã hết hạn. Xem [policy identity](../../../specs/001-backend-identity-settings/research.md) và [runtime identity](../michan_backend/identity/README.md).
+Thay placeholder bằng tài khoản local do người triển khai tạo. `token_type` là `bearer`; lưu `access_token`, `expires_at`, `user` trong **memory của trang**. Policy hiện có không cho lưu token trong localStorage/sessionStorage, URL, log hay telemetry; reload phải login lại. Không có cookie auth/JWT/refresh token. TTL cố định **3600 giây** từ login, không gia hạn theo hoạt động; tại đúng `expires_at` session đã hết hạn. Xem [policy identity](../michan_backend/identity/README.md) và [runtime identity](../michan_backend/identity/README.md).
 
 Gửi `Authorization: Bearer <access_token>` cho mọi HTTP operation còn lại. Dùng `/auth/me` để đọc user/quyền; đừng suy ra role từ token opaque. Username trim và casefold để lookup, 1–64 ký tự sau trim; password 8–128 ký tự, **không trim/normalize password**. Role chỉ `HOME_USER`/`ADMIN`.
 
-401 `SESSION_INVALID`: xóa session memory, đóng socket, về màn đăng nhập; không tự replay hành động sau login. 401 `INVALID_CREDENTIALS` ở login: báo thông tin đăng nhập sai. 403: giữ session, báo thiếu quyền và khóa/ẩn control Admin; không lặp login để né quyền. Thay role thật thu hồi mọi phiên của user bị đổi; request kế tiếp có thể 401. Logout 204 thu hồi phiên hiện tại và đóng socket tương ứng; logout bị 429/503 chưa xác nhận thu hồi phía server. Không parse JSON bắt buộc ở 204. FE chưa có UI login/session/role guard và cần bổ sung.
+401 `SESSION_INVALID`: xóa session memory, đóng socket, đưa người dùng về màn đăng nhập; không tự replay hành động sau login. 401 `INVALID_CREDENTIALS` ở login: báo thông tin đăng nhập sai. 403: giữ session, báo thiếu quyền và khóa/ẩn control Admin; không lặp login để né quyền. Thay role thật thu hồi mọi phiên của user bị đổi; request kế tiếp có thể 401. Logout 204 thu hồi phiên hiện tại và đóng socket tương ứng; logout bị 429/503 chưa xác nhận thu hồi phía server. Không parse JSON bắt buộc ở 204. Frontend hiện có LoginPage/Auth service, giữ token trong memory và có role gate cho User Management; cần đối chiếu [Frontend Integration Status](../../frontend/INTEGRATION-STATUS.md) để biết nhóm API/Realtime nào được bật. Đây là mô tả contract/policy; không khẳng định mọi luồng UI đã được nghiệm thu browser.
 
 ## Command, voice và retry identity
 
@@ -236,6 +236,6 @@ Server gửi `{"type":"ping"}` mỗi 20 giây; trả đúng `{"type":"pong"}` tr
 
 Backend `CORS_ORIGINS` là JSON array các **origin FE**, ví dụ `["http://localhost:5173","http://127.0.0.1:5173"]`; hai hostname khác nhau. Không wildcard, path hay slash cuối. HTTP cho GET/POST/PATCH, headers Authorization/Content-Type, expose Retry-After, không cookie credentials. Cùng allowlist được WebSocket kiểm tra độc lập; cấu hình CORS HTTP không tự xác thực socket.
 
-Hướng dẫn cho người sửa FE: đặt `VITE_API_BASE_URL=http://127.0.0.1:8000` (origin, không thêm `/api/v1` nếu endpoint constants đã chứa prefix); sau khi hoàn tất adapter/auth mới đặt `VITE_USE_MOCK_API=false`. Derive ws/wss từ base URL và thêm `/api/v1/events`, hoặc tạo biến WS URL riêng phía FE. Hiện code FE chưa có biến WS. Không đưa Gateway/AI credential vào biến `VITE_*`.
+Cấu hình Frontend hiện tại: đặt `VITE_API_BASE_URL=http://127.0.0.1:8000` (origin, không thêm `/api/v1` vì endpoint constants đã có prefix). Backend mode dùng `VITE_USE_MOCK_API=false`; Auth endpoints được API client cho phép mặc định, còn các nhóm chức năng cần feature flag riêng. Realtime service hiện tự đổi `http/https` thành `ws/wss` và nối `/api/v1/events` từ `VITE_API_BASE_URL`; không cần biến WebSocket URL riêng. Chỉ bật flag sau khi kiểm thử adapter/service và browser flow tương ứng. Không đưa Gateway/AI credential vào biến `VITE_*`—xem [Frontend README](../../frontend/README.md) và [Integration Status](../../frontend/INTEGRATION-STATUS.md) để biết danh sách flag hiện hành.
 
 Triển khai sau: backend origin `https://<BACKEND_HOST>`, FE origin `https://<FRONTEND_HOST>`, event URL `wss://<BACKEND_HOST>/api/v1/events`; thay placeholder bằng cấu hình thật sau này. Chưa cần cloud URL/Vercel domain để kiểm thử local; chưa có deploy trong gói bàn giao.

@@ -143,7 +143,7 @@ Hệ thống phần cứng được xây dựng dựa trên bộ **Yolo:Home Kit
 
 ### 3.2. Sơ đồ Cắm dây Chi tiết (Pinout Mapping)
 
-Toàn bộ cấu hình chân cắm dưới đây được khai báo tập trung tại [`src/hardware/firmware/config.py`](file:///media/kien/Data/Học tập/hoc_tren_truong/HK261/Đồ án đa ngành/michan/src/hardware/firmware/config.py):
+Toàn bộ cấu hình chân cắm dưới đây được khai báo tập trung tại [`src/hardware/firmware/config.py`](../../src/hardware/firmware/config.py):
 
 ```text
                         +---------------------------------------+
@@ -183,7 +183,7 @@ Toàn bộ cấu hình chân cắm dưới đây được khai báo tập trung 
 
 ## 4. Giao thức Truyền thông Serial UART (`JSON Compact + CRC-8-CCITT`)
 
-Bởi vì đường truyền cáp nối tiếp (Serial UART) trong môi trường thực tế có thể bị nhiễu điện từ khi động cơ Quạt hoặc Servo khởi động, chúng tôi đã thiết kế một giao thức khung truyền riêng biệt tại [`src/hardware/firmware/serial_protocol.py`](file:///media/kien/Data/Học tập/hoc_tren_truong/HK261/Đồ án đa ngành/michan/src/hardware/firmware/serial_protocol.py) dùng chung cho cả Yolo:Bit và Gateway.
+Bởi vì đường truyền cáp nối tiếp (Serial UART) trong môi trường thực tế có thể bị nhiễu điện từ khi động cơ Quạt hoặc Servo khởi động, chúng tôi đã thiết kế một giao thức khung truyền riêng biệt tại [`src/hardware/firmware/serial_protocol.py`](../../src/hardware/firmware/serial_protocol.py) dùng chung cho cả Yolo:Bit và Gateway.
 
 ### 4.1. Định dạng Khung truyền (Frame Format)
 
@@ -222,7 +222,7 @@ Mỗi bản tin trên đường UART là một dòng văn bản UTF-8 kết thú
 
 ## 5. Thiết kế Chi tiết Firmware Yolo:Bit (`src/hardware/firmware/`)
 
-Mã nguồn lõi của vi điều khiển nằm tại [`src/hardware/firmware/controller.py`](file:///media/kien/Data/Học tập/hoc_tren_truong/HK261/Đồ án đa ngành/michan/src/hardware/firmware/controller.py) (`FirmwareController`). Dưới đây là các giải thuật quan trọng đã được cài đặt:
+Mã nguồn lõi của vi điều khiển nằm tại [`src/hardware/firmware/controller.py`](../../src/hardware/firmware/controller.py) (`FirmwareController`). Dưới đây là các giải thuật quan trọng đã được cài đặt:
 
 ### 5.1. Giải thuật Hysteresis & Debounce cho Cảm biến Siêu âm Cửa (`reed-01`)
 
@@ -339,7 +339,7 @@ Lớp `LedArbiter` quản lý bản tin `led.alert.state` cho thiết bị `led-
 
 ## 7. Thiết kế Cơ sở dữ liệu Bền vững SQLite tại Biên (`ledger.db`)
 
-Lớp [`DurableStorage`](file:///media/kien/Data/Học tập/hoc_tren_truong/HK261/Đồ án đa ngành/michan/src/hardware/gateway/storage.py) quản lý cơ sở dữ liệu SQLite với cấu hình `PRAGMA journal_mode = WAL` và `PRAGMA synchronous = FULL`, bọc mọi thao tác ghi trong giao dịch `BEGIN IMMEDIATE`.
+Lớp [`DurableStorage`](../../src/hardware/gateway/storage.py) quản lý cơ sở dữ liệu SQLite với cấu hình `PRAGMA journal_mode = WAL` và `PRAGMA synchronous = FULL`, bọc mọi thao tác ghi trong giao dịch `BEGIN IMMEDIATE`.
 
 ```mermaid
 erDiagram
@@ -521,7 +521,7 @@ Khi có bộ **Yolo:Home Kit + Mạch Yolo:Bit**:
 
 ## 11. Biến Môi trường & Tham số Cấu hình
 
-Gateway đọc cấu hình tự động qua `GatewayConfig.from_env()` tại [`src/hardware/gateway/config.py`](file:///media/kien/Data/Học tập/hoc_tren_truong/HK261/Đồ án đa ngành/michan/src/hardware/gateway/config.py):
+Gateway đọc cấu hình tự động qua `GatewayConfig.from_env()` tại [`src/hardware/gateway/config.py`](../../src/hardware/gateway/config.py):
 
 | Biến môi trường | Giá trị mặc định | Mô tả chi tiết |
 | :--- | :--- | :--- |
@@ -552,7 +552,7 @@ Gateway đọc cấu hình tự động qua `GatewayConfig.from_env()` tại [`s
 
 ## 12. Bảng Đối chiếu & Xác nhận Tích hợp với Backend (`BACKEND_HW_INTEGRATION.md`)
 
-Dưới đây là phần trả lời chính thức của nhóm Phần cứng / Gateway cho mẫu đối chiếu ở mục **§12** của tài liệu [`docs/BACKEND_HW_INTEGRATION.md`](file:///media/kien/Data/Học tập/hoc_tren_truong/HK261/Đồ án đa ngành/michan/docs/BACKEND_HW_INTEGRATION.md):
+Dưới đây là phần trả lời chính thức của nhóm Phần cứng / Gateway cho mẫu đối chiếu ở mục **§12** của tài liệu [`docs/BACKEND_HW_INTEGRATION.md`](../../docs/BACKEND_HW_INTEGRATION.md):
 
 ```text
 Người phản hồi / ngày / firmware / phiên bản tài liệu:

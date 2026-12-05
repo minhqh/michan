@@ -19,7 +19,7 @@ Backend điều phối giữa **người dùng, Gateway và dịch vụ NLP**: n
 
 [HTTP OpenAPI chính thức 1.1.0](../src/backend/contracts/openapi.json) đã PUBLISHED, khớp 20 operations runtime và thay baseline 12 operations theo quyết định người dùng. Candidate core đã SUPERSEDED. Review FE/HW/AI và nghiệm thu tích hợp vẫn pending; Gateway/AI contract không được promote. Các nguồn command `HW_BUTTON`, `OFFLINE_RULE`, `SECURITY` chưa có đầy đủ ingress trong backend.
 
-Đội FE dùng [API guide hiện hành](../src/backend/contracts/frontend-api-guide.md) cùng OpenAPI chính thức cho toàn bộ API; [bảng bàn giao FE/mock và chạy local](BACKEND_FE_INTEGRATION_HANDOFF.md) ghi rõ các khác biệt cần sửa phía client. Offline execution/ingress và Gateway v4 ngoài phạm vi bàn giao này; frontend chưa được nối/kiểm thử thật.
+FE hiện có API client, Auth adapter, service adapters và feature flags riêng cho Dashboard, History, Commands, Settings, Alerts/Suggestions, Voice, Users và Realtime. Mặc định Frontend vẫn chạy Mock API; mỗi nhóm chỉ gọi Backend khi được bật, và cần kiểm thử browser/mapping tương ứng trước khi triển khai. Đội FE dùng [API guide hiện hành](../src/backend/contracts/frontend-api-guide.md) cùng OpenAPI chính thức; [bảng bàn giao FE/mock và chạy local](BACKEND_FE_INTEGRATION_HANDOFF.md) giữ các khác biệt theo giai đoạn. Offline execution/ingress và Gateway v4 ngoài phạm vi bàn giao này.
 
 ## 2. Overall Architecture
 

@@ -23,7 +23,6 @@ michan-ai/
 ├── .env                              # Cấu hình local; không commit secrets
 ├── .gitignore
 ├── config.py
-├── requirements.txt
 ├── data/
 │   ├── commands.csv
 │   ├── intents.csv                   # Dataset train/evaluate NLP
@@ -92,8 +91,8 @@ michan-ai/
 
 ## 3. Yêu cầu & Cài đặt môi trường (Installation)
 
-- Khuyến nghị Python **3.12**; code dùng cú pháp yêu cầu Python 3.10 trở lên.
-- Các dependency được liệt kê trong `requirements.txt` (hiện không pin phiên bản).
+- Khuyến nghị Python **3.12**; các module sử dụng cú pháp Python 3.10 trở lên.
+- Snapshot repository hiện tại không chứa `requirements.txt` hoặc lockfile riêng cho AI service. Cài dependencies trong virtual environment riêng như hướng dẫn dưới đây; các package chính được suy ra từ imports của service, training và tests.
 - Recommender dùng `ZoneInfo("Asia/Ho_Chi_Minh")`. Trên Windows, nếu môi trường thiếu cơ sở dữ liệu múi giờ, cài thêm `tzdata` vào virtual environment.
 
 Tạo môi trường và cài dependencies từ thư mục gốc `michan-ai`:
@@ -103,20 +102,18 @@ Tạo môi trường và cài dependencies từ thư mục gốc `michan-ai`:
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-# Chỉ cần nếu ZoneInfo không tìm thấy múi giờ trên Windows:
-python -m pip install tzdata
+python -m pip install fastapi uvicorn pydantic numpy pandas scikit-learn joblib underthesea matplotlib python-dotenv pytest httpx tzdata
 ```
 
-**Linux**
+**macOS / Linux**
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install fastapi uvicorn pydantic numpy pandas scikit-learn joblib underthesea matplotlib python-dotenv pytest httpx
 ```
 
-API khởi động sẽ warm-up NLP model. Đảm bảo hai artifact `models/logistic_regression.joblib` và `models/svm.joblib` có mặt; có thể tạo chúng bằng lệnh huấn luyện ở phần 7.
+API khởi động sẽ warm-up NLP model. Repository snapshot có hai artifact `models/logistic_regression.joblib` và `models/svm.joblib`; nếu artifact bị thiếu hoặc cần huấn luyện lại, xem lệnh ở phần 7.
 
 ## 4. Cấu hình biến môi trường (Configuration)
 

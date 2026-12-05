@@ -1,6 +1,6 @@
 # Historical HTTP candidates and Gateway drafts
 
-For frontend HTTP integration, use **[../openapi.json](../openapi.json)**: published version **1.0.0**, all **19 operations**. Read the [frontend API / WebSocket guide](../frontend-api-guide.md) and [local handoff and mock mapping](../../../../docs/BACKEND_FE_INTEGRATION_HANDOFF.md).
+For frontend HTTP integration, use **[../openapi.json](../openapi.json)**: published version **1.1.0**, all **20 operations**. Read the [frontend API / WebSocket guide](../frontend-api-guide.md) and [local handoff and mock mapping](../../../../docs/BACKEND_FE_INTEGRATION_HANDOFF.md).
 
 The core HTTP candidate `0.7.1-core-draft` is **SUPERSEDED** by the published artifact. Its schemas and examples remain as historical evidence. The 15-operation command candidate is also a historical review/regression artifact, not a current integration source. The former 12-operation baseline is available in Git at `b0879a72b815d4c404f6c8377c424637ddefef57`.
 

@@ -1,357 +1,228 @@
 # Mi-chan – Frontend
 
-Ứng dụng Web Dashboard cho dự án **Trợ lý ảo Mi-chan – Nhà thông minh**, cung cấp giao diện giám sát môi trường, điều khiển thiết bị, tương tác bằng giọng nói tiếng Việt và quản lý lịch sử/cảnh báo/cấu hình hệ thống.
+Frontend là ứng dụng Web Dashboard của Mi-chan, xây dựng bằng React và Vite. Giao diện cho phép người dùng giám sát môi trường, điều khiển thiết bị, dùng trợ lý giọng nói, xem cảnh báo/lịch sử và cấu hình hệ thống.
 
-> **Trạng thái hiện tại:** Frontend đã được tổ chức theo mô hình `pages → services → apiClient`. Mặc định ứng dụng sử dụng **Mock API** để phát triển và kiểm thử độc lập. Nhóm Auth đã được nối theo shared OpenAPI baseline của Backend; các API chức năng còn lại chỉ được bật sau khi Backend phát hành contract tích hợp cuối và FE cập nhật adapters tương ứng. Xem [INTEGRATION-STATUS.md](./INTEGRATION-STATUS.md).
+> **Chế độ mặc định:** Frontend chạy bằng Mock API (`VITE_USE_MOCK_API=true`). Khi chạy với Backend thật, Auth được hỗ trợ qua `/api/v1/auth/*`; các nhóm API chức năng còn lại được bật độc lập bằng feature flag. Không đồng nghĩa mọi service/page đã được nghiệm thu end-to-end chỉ vì Backend có endpoint tương ứng. Xem [INTEGRATION-STATUS.md](INTEGRATION-STATUS.md).
 
----
+## 1. Vai trò trong kiến trúc
 
-## 1. Vai trò trong kiến trúc Mi-chan
+Frontend thuộc Application Layer. Trình duyệt giao tiếp với Backend qua HTTP API và WebSocket events; không kết nối trực tiếp tới Gateway, Yolo:Bit, Serial, cơ sở dữ liệu hoặc AI service.
 
-Frontend thuộc lớp **Application Layer**. Ứng dụng giao tiếp với Backend thông qua HTTP API; trình duyệt không kết nối trực tiếp tới Microbit, MQTT Broker hoặc cơ sở dữ liệu.
-
-Luồng tổng quát:
-
-```text
-Người dùng
-    │
-    ▼
-React Web Dashboard
-    │
-    ▼
-Pages / Components
-    │
-    ▼
-Services
-    │
-    ▼
-API Client
-    ├── Mock API (mặc định)
-    └── HTTP Backend (khi cấu hình)
+```mermaid
+flowchart TB
+    USER[Người dùng] --> PAGE[Pages]
+    PAGE --> COMPONENT[Components]
+    PAGE --> SERVICE[Services]
+    COMPONENT --> SERVICE
+    SERVICE --> CLIENT[API Client]
+    CLIENT -->|Mock mode| MOCK[Mock API]
+    CLIENT -->|Backend mode| HTTP[HTTP Backend]
+    HTTP <-->|Events WebSocket| REALTIME[Realtime Service]
 ```
 
-Trong kiến trúc tổng thể, Backend/Gateway chịu trách nhiệm xử lý nghiệp vụ và giao tiếp với các lớp IoT/Hardware. Frontend chỉ gửi yêu cầu và hiển thị dữ liệu/kết quả do lớp dịch vụ trả về.
+Các page không nên tự gọi `fetch()` hoặc phụ thuộc trực tiếp vào schema transport. Service chịu trách nhiệm gom lời gọi API, kiểm tra dữ liệu và chuyển kết quả cho giao diện.
 
-## 2. Chức năng
+## 2. Các trang và chức năng
 
-| Trang | Chức năng chính |
+Các mục được hiển thị trên Sidebar trong source hiện tại:
+
+| Trang | Mục đích |
 |---|---|
-| **Dashboard** | Hiển thị nhiệt độ, độ ẩm, ánh sáng, biểu đồ môi trường và trạng thái thiết bị. |
-| **Devices** | Theo dõi và gửi lệnh điều khiển quạt, cửa và đèn cảnh báo. |
-| **Voice Assistant** | Nhận diện câu lệnh tiếng Việt bằng Web Speech API, gửi nội dung nhận diện đến `voiceService`, hiển thị intent/kết quả và phản hồi bằng TTS. |
-| **Alerts** | Hiển thị cảnh báo, lọc theo trạng thái, xác nhận cảnh báo và chấp nhận/từ chối đề xuất điều khiển thiết bị. |
-| **Sensor History** | Xem biểu đồ và nhật ký cảm biến theo khoảng thời gian; hỗ trợ xuất CSV. |
-| **Command Log** | Xem, tìm kiếm, lọc và xuất CSV lịch sử lệnh; ghi nhận các nguồn lệnh như Manual, Voice và Alert. |
-| **Settings** | Cấu hình Home/Away Mode, ngưỡng nhiệt độ, ngôn ngữ nhận diện, TTS và các nhóm thông báo. |
-| **System Status** | Có component `SystemPage.jsx` trong source. Trang hiện đang tạm ẩn khỏi điều hướng trong `App.jsx`, chưa được tính là chức năng đang hoạt động trên giao diện. |
+| **Dashboard** | Tổng quan Gateway/thiết bị, số đo môi trường mới nhất và các thông tin giám sát. |
+| **Devices** | Danh sách thiết bị và giao diện gửi lệnh điều khiển; khi dùng Backend thật, trạng thái cuối phải dựa trên command result/evidence chứ không chỉ dựa vào HTTP response tiếp nhận. |
+| **Voice Assistant** | Nhận diện giọng nói qua Web Speech API, hiển thị transcript và kết quả xử lý; dùng Speech Synthesis để đọc phản hồi nếu trình duyệt hỗ trợ. |
+| **Alerts** | Xem cảnh báo và đề xuất; quyết định với suggestion qua flow xác nhận/từ chối tương ứng. Backend contract hiện có API list alerts và decisions cho suggestions, không có API acknowledge riêng. |
+| **Sensor History** | Xem biểu đồ/nhật ký cảm biến theo khoảng thời gian và xuất dữ liệu CSV. |
+| **Command Log** | Xem, tìm kiếm/lọc và xuất CSV lịch sử điều khiển. |
+| **User Management** | Quản trị tài khoản/role; chỉ hiển thị khi chạy Backend mode, Users API được bật và user hiện tại có role `ADMIN`. |
+| **Settings** | Cấu hình nghiệp vụ hệ thống; các tùy chọn giọng nói và thông báo phía trình duyệt được lưu riêng dưới local preferences. |
 
-### Voice Assistant
+`SystemPage.jsx` còn trong source nhưng đang bị ẩn khỏi Sidebar, không được tính là trang hoạt động trong điều hướng mặc định.
 
-- Speech-to-Text sử dụng `SpeechRecognition` hoặc `webkitSpeechRecognition` nếu trình duyệt cung cấp.
-- Ngôn ngữ nhận diện được cấu hình là `vi-VN`.
-- Text sau nhận diện được gửi qua `voiceService.processCommand()`.
-- Tại chế độ Mock API, việc phân loại intent và thực thi lệnh được mô phỏng trong `mockApi.js`; đây chưa phải mô hình NLP chạy trên Backend.
-- Text-to-Speech sử dụng `SpeechSynthesis`.
-- Tùy chọn `voice.ttsEnabled` trong Settings điều khiển cả phản hồi tự động và nút **Phát lại phản hồi** trên Voice Assistant.
+## 3. Voice và local preferences
 
-> Khả năng Speech Recognition phụ thuộc trình duyệt, hệ điều hành, quyền microphone và dịch vụ nhận diện mà trình duyệt sử dụng. Giao diện có xử lý trường hợp trình duyệt không hỗ trợ hoặc người dùng chưa cấp quyền microphone.
+- Speech-to-Text dựa trên `SpeechRecognition` hoặc `webkitSpeechRecognition`, ngôn ngữ mặc định `vi-VN`.
+- Hỗ trợ nhận diện giọng nói phụ thuộc browser, OS, microphone và quyền truy cập. Nên thử Chrome/Edge mới; giao diện có xử lý trường hợp không hỗ trợ hoặc chưa được cấp quyền.
+- Text nhận diện đi qua `voiceService`. Trong Mock mode, xử lý được mô phỏng; trong Backend mode, Frontend gửi text tới endpoint Voice của Backend khi `VITE_VOICE_API_ENABLED=true`.
+- Backend có thể trả command cần theo dõi tiếp; luồng theo dõi kết quả command cũng cần `VITE_COMMANDS_API_ENABLED=true`.
+- Text-to-Speech dùng `SpeechSynthesis` của trình duyệt. TTS không phải tính năng phát audio từ Backend.
+- Ngôn ngữ giọng nói, bật/tắt TTS và nhóm thông báo được lưu qua `localStorage` bởi `localPreferencesService`; đây không phải sáu system settings được lưu trong Backend.
 
-## 3. Công nghệ sử dụng
+## 4. Công nghệ
 
 | Công nghệ | Vai trò |
 |---|---|
-| React 19 | Xây dựng giao diện theo component và quản lý trạng thái. |
-| Vite 8 | Công cụ phát triển và build ứng dụng. |
-| Tailwind CSS 4 | Thiết kế giao diện. |
-| Recharts 3 | Biểu đồ dữ liệu cảm biến. |
-| Web Speech API | Speech Recognition và Speech Synthesis trên trình duyệt. |
-| JavaScript ES Modules | Ngôn ngữ và hệ thống module của ứng dụng. |
+| React 19 | Component và UI state. |
+| Vite 8 | Dev server và build. |
+| Tailwind CSS 4 | Styling. |
+| Recharts 3 | Biểu đồ cảm biến. |
+| Web Speech API | Speech Recognition/Speech Synthesis trên trình duyệt. |
+| JavaScript ES Modules | Ngôn ngữ và module system. |
 
-Các phiên bản package cụ thể được quản lý trong `package.json` và `package-lock.json`.
+Phiên bản cụ thể xem [`package.json`](package.json), [`package-lock.json`](package-lock.json), [`.nvmrc`](.nvmrc) và [`.env.example`](.env.example). `package.json` yêu cầu Node `>=22.12.0`.
 
-## 4. Cấu trúc thư mục
+## 5. Cấu trúc thư mục
 
 ```text
-frontend/
-├── public/                       # Tài nguyên tĩnh
+src/frontend/
+├── public/                         # Favicon và static assets
 ├── src/
 │   ├── api/
-│   │   ├── client.js             # Chọn Mock API hoặc HTTP Backend
-│   │   ├── endpoints.js          # Khai báo các endpoint đề xuất
-│   │   └── mockApi.js            # Mô phỏng phản hồi và trạng thái API
-│   │
-│   ├── assets/                   # Hình ảnh, SVG và tài nguyên giao diện
-│   │
+│   │   ├── authEndpoints.js        # Auth routes
+│   │   ├── client.js               # Mock/HTTP selection, auth, timeout, allowlist
+│   │   ├── endpoints.js            # Route constants; có cả legacy Mock routes
+│   │   └── mockApi.js              # Mock handlers và dữ liệu mô phỏng
+│   ├── assets/                     # Hình ảnh và asset giao diện
 │   ├── components/
-│   │   ├── common/               # Component dùng chung
-│   │   ├── icons/                # Icon
-│   │   └── layout/               # Header, Sidebar và layout
-│   │
-│   ├── data/
-│   │   └── mockData.js           # Dữ liệu mẫu ban đầu
-│   │
-│   ├── pages/                    # Các trang chức năng
-│   │   ├── DashboardPage.jsx
-│   │   ├── DevicesPage.jsx
-│   │   ├── VoicePage.jsx
-│   │   ├── AlertsPage.jsx
-│   │   ├── HistoryPage.jsx
-│   │   ├── CommandHistoryPage.jsx
-│   │   ├── SettingsPage.jsx
-│   │   └── SystemPage.jsx
-│   │
-│   ├── services/                 # Lớp nghiệp vụ/gọi API
-│   │   ├── sensorService.js
-│   │   ├── deviceService.js
-│   │   ├── voiceService.js
-│   │   ├── alertService.js
-│   │   ├── historyService.js
-│   │   ├── commandHistoryService.js
-│   │   └── settingsService.js
-│   │
-│   ├── App.jsx                   # Điều phối trang và Sidebar
+│   │   ├── common/                 # Component dùng chung
+│   │   ├── icons/                  # Icon components
+│   │   └── layout/                 # Header, Sidebar và layout
+│   ├── data/mockData.js            # Seed data cho Mock mode
+│   ├── hooks/                      # Reusable React hooks
+│   ├── pages/                      # Các trang Dashboard/Devices/Voice/...
+│   ├── services/                   # Auth, dashboard, command, history, settings,...
+│   ├── App.jsx                     # Điều phối page và session
 │   ├── App.css
 │   ├── index.css
-│   └── main.jsx                  # Điểm khởi chạy React
-│
-├── .env.example                  # Mẫu biến môi trường
+│   └── main.jsx                    # React entry point
+├── .env.example
+├── INTEGRATION-STATUS.md
 ├── index.html
 ├── package.json
 ├── package-lock.json
+├── vercel.json                     # SPA fallback khi deploy Vercel
 ├── vite.config.js
-├── eslint.config.js
-└── README.md
+└── eslint.config.js
 ```
 
-**Nguyên tắc tổ chức code:**
+### Nguyên tắc tổ chức
 
-- `pages/` chịu trách nhiệm hiển thị trang và quản lý trạng thái giao diện.
-- `services/` đóng gói nghiệp vụ và lời gọi API theo từng nhóm chức năng.
-- `api/client.js` quyết định sử dụng Mock API hay gửi HTTP request.
-- `api/mockApi.js` mô phỏng phản hồi Backend để Frontend có thể phát triển trước khi Backend hoàn tất.
-- `data/mockData.js` chứa dữ liệu mẫu ban đầu; trạng thái mô phỏng có thể được quản lý tiếp trong `mockApi.js`.
+- `pages/`: tổ chức từng màn hình và state liên quan.
+- `components/`: các thành phần UI dùng lại.
+- `services/`: API/business adapter cho từng domain.
+- `api/client.js`: điểm đi qua chung cho HTTP/Mock, token, timeout, error mapping và feature allowlist.
+- `api/mockApi.js`: môi trường mô phỏng độc lập, không phải Backend thật.
+- `services/realtimeService.js`: WebSocket event invalidation; page/service đọc lại snapshot HTTP để lấy dữ liệu chuẩn.
+- `services/localPreferencesService.js`: lưu các tuỳ chọn giao diện/giọng nói tại browser.
 
-## 5. Yêu cầu môi trường
+## 6. Cài đặt và chạy local
 
-- Node.js và npm tương thích với các phiên bản package trong `package.json`.
-- Trình duyệt hiện đại. Nên sử dụng phiên bản Chrome hoặc Edge mới để kiểm thử Speech Recognition.
-- Microphone và quyền truy cập microphone của trình duyệt nếu kiểm thử Voice Assistant.
-
-Không cần cài đặt `node_modules` hoặc đưa thư mục này lên Git. Mỗi thành viên cài dependencies tại máy của mình theo hướng dẫn bên dưới.
-
-## 6. Cài đặt và chạy dự án
-
-Mở Terminal tại **thư mục Frontend** (thư mục chứa `package.json`).
-
-### Bước 1 – Cài dependencies
-
-Khuyến nghị dùng `npm ci` khi repository có `package-lock.json`:
+Mở Terminal tại `src/frontend` (nơi có `package.json`). Cần Node `>=22.12.0` và npm.
 
 ```bash
 npm ci
 ```
 
-Nếu đang thiết lập dự án lần đầu và chưa có lockfile, có thể dùng:
+Có thể tạo file `.env.local` từ `.env.example`:
 
-```bash
-npm install
-```
-
-### Bước 2 – Tạo file môi trường
-
-macOS/Linux:
-
-```bash
-cp .env.example .env
-```
-
-Windows PowerShell:
+**Windows PowerShell**
 
 ```powershell
-Copy-Item .env.example .env
+Copy-Item .env.example .env.local
 ```
 
-### Bước 3 – Kiểm tra cấu hình `.env`
+**macOS / Linux**
+
+```bash
+cp .env.example .env.local
+```
+
+Để chạy giao diện độc lập, đặt:
 
 ```env
 VITE_USE_MOCK_API=true
-VITE_API_BASE_URL=http://localhost:3000
+VITE_API_BASE_URL=http://127.0.0.1:8000
+VITE_API_TIMEOUT_MS=15000
 ```
 
-### Bước 4 – Khởi chạy môi trường phát triển
+Khởi động Vite:
 
 ```bash
 npm run dev
 ```
 
-Mở URL local được Vite hiển thị trong Terminal (thông thường là `http://localhost:5173`).
-
-### Bước 5 – Kiểm tra build và lint
+Mở URL local được hiển thị trong Terminal (mặc định `http://localhost:5173`). Các lệnh kiểm tra/build:
 
 ```bash
-npm run build
 npm run lint
-```
-
-Có thể xem thử bản build bằng:
-
-```bash
+npm run build
 npm run preview
 ```
 
-## 7. Biến môi trường
+Hướng dẫn chạy backend, AI và Gateway ở [SETUP.md](../../SETUP.md).
 
-| Biến | Giá trị mẫu | Ý nghĩa |
+## 7. Cấu hình API và feature flags
+
+Các biến được đọc tại thời điểm Vite build/dev startup. Hai biến sensor ID là tùy chọn và có thể thêm vào `.env.local` khi catalog Backend dùng ID khác mặc định. Sau khi thay đổi `.env`, cần restart dev server; trên Vercel cần build/deploy lại.
+
+| Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `VITE_USE_MOCK_API` | `true` | Dùng Mock API. Mọi giá trị khác `"false"` cũng được xử lý là bật Mock API. |
-| `VITE_API_BASE_URL` | `http://localhost:3000` | Địa chỉ gốc của Backend khi dùng HTTP API. |
+| `VITE_USE_MOCK_API` | `true` nếu không đặt `false` | `true`: dùng Mock API. Chỉ giá trị chính xác `false` mới chuyển sang chế độ Backend. |
+| `VITE_API_BASE_URL` | `http://127.0.0.1:8000` | Base URL Backend. |
+| `VITE_API_TIMEOUT_MS` | `15000` | Timeout HTTP tính bằng milliseconds; giá trị thực thi tối thiểu 1000 ms. |
+| `VITE_HISTORY_DHT_SENSOR_ID` | `dht-01` | Sensor ID dùng cho chuỗi biểu đồ nhiệt độ/độ ẩm trong Sensor History. |
+| `VITE_HISTORY_LDR_SENSOR_ID` | `ldr-01` | Sensor ID dùng cho chuỗi biểu đồ ánh sáng trong Sensor History. |
+| `VITE_DASHBOARD_API_ENABLED` | `false` | Bật GET gateways, devices, latest sensors. |
+| `VITE_HISTORY_API_ENABLED` | `false` | Bật GET sensor logs và chart history. |
+| `VITE_COMMANDS_API_ENABLED` | `false` | Bật device reads, command create/read và command logs. |
+| `VITE_SETTINGS_API_ENABLED` | `false` | Bật GET/PATCH system settings. |
+| `VITE_ALERTS_SUGGESTIONS_API_ENABLED` | `false` | Bật list alerts/suggestions và submit suggestion decision. |
+| `VITE_VOICE_API_ENABLED` | `false` | Bật POST voice command tới Backend. |
+| `VITE_USERS_API_ENABLED` | `false` | Bật User Management API. UI vẫn yêu cầu ADMIN. |
+| `VITE_REALTIME_API_ENABLED` | `false` | Bật WebSocket `/api/v1/events`. |
 
-### Chuyển từ Mock API sang Backend
+### Auth và feature gating
 
-Khi Backend đã sẵn sàng và hai nhóm thống nhất endpoint/response:
+Khi `VITE_USE_MOCK_API=false`, Auth routes `/api/v1/auth/login`, `/api/v1/auth/me` và `/api/v1/auth/logout` được API client cho phép mà không cần feature flag riêng. Token opaque của Backend được giữ trong memory của tab, không được ghi vào `localStorage`/`sessionStorage`; refresh trang sẽ yêu cầu đăng nhập lại.
 
-```env
-VITE_USE_MOCK_API=false
-VITE_API_BASE_URL=http://localhost:3000
+Các nhóm API khác phải bật flag riêng. Khi chưa bật, một số service tiếp tục Mock hoặc trả lỗi `API_FEATURE_NOT_INTEGRATED`/lỗi module tương ứng. Không bật flag cho tới khi endpoint, payload, response schema và luồng browser đã được đối chiếu với [OpenAPI v1.1.0](../backend/contracts/openapi.json) và [API guide](../backend/contracts/frontend-api-guide.md).
+
+**Lưu ý tương thích:** `VITE_API_INTEGRATION_READY` còn xuất hiện trong `.env.example`/tài liệu cũ nhưng không được `src/api/client.js` hiện tại đọc. Cơ chế hiện tại dùng các feature flag liệt kê ở trên; không dùng biến cũ này làm bằng chứng rằng toàn bộ API đã tích hợp.
+
+### Lưu ý về bảo mật
+
+- Không commit `.env`, token hoặc secret.
+- Không đặt password, Gateway credential, AI credential hoặc database URL trong biến `VITE_*`; các biến này được đóng gói vào JavaScript phía browser.
+- Không lưu session token Backend vào localStorage/sessionStorage nếu chưa thay đổi chính sách xác thực và threat model.
+- CORS Backend phải liệt kê origin Frontend chính xác, ví dụ `http://localhost:5173`; không sử dụng wildcard.
+
+## 8. Vercel deployment
+
+Frontend là ứng dụng Vite static. Khi tạo project Vercel:
+
+| Thiết lập | Giá trị |
+|---|---|
+| Root Directory | `src/frontend` |
+| Framework Preset | Vite |
+| Install Command | `npm ci` |
+| Build Command | `npm run build` |
+| Output Directory | `dist` |
+| Node.js | `22.x` (tối thiểu `22.12.0`) |
+
+[`vercel.json`](vercel.json) định tuyến URL ứng dụng về `index.html` để hỗ trợ SPA fallback khi mở trực tiếp hoặc refresh.
+
+Environment Variables phải được đặt theo môi trường deploy. Khi dùng Backend thật, cấu hình `VITE_USE_MOCK_API=false`, `VITE_API_BASE_URL` là HTTPS URL của Backend và chỉ bật các feature flag đã được đối chiếu/nghiệm thu. Backend cần thêm domain Vercel vào `CORS_ORIGINS`. Sau khi đổi bất kỳ `VITE_*` nào, cần tạo deployment/build mới.
+
+Xem [INTEGRATION-STATUS.md](INTEGRATION-STATUS.md) để biết checklist trước khi bật API thật.
+
+## 9. Giới hạn và điểm cần lưu ý
+
+- Mock state được mô phỏng ở phía Frontend; không chứng minh phần cứng đã nhận lệnh hoặc dữ liệu đã được lưu vào Backend.
+- Các API allowlist trong `api/client.js` và các feature flags là cổng bảo vệ request, không thay thế kiểm thử mapping giữa service và contract. Một page có thể chứa cả thao tác Mock và Backend tùy feature đã bật.
+- `VITE_VOICE_API_ENABLED` bật request voice; theo dõi command phát sinh từ voice cần cả `VITE_COMMANDS_API_ENABLED`.
+- Realtime WebSocket gửi invalidation/resource updates; nó không phải nguồn dữ liệu snapshot thay cho HTTP.
+- Alert contract hiện dùng trạng thái `ACTIVE`/`RESOLVED` và suggestion decision; không giả định có API acknowledge tùy ý.
+- Speech Recognition/Synthesis phụ thuộc browser và thiết bị đầu vào/đầu ra.
+
+## 10. Kiểm thử và tài liệu tiếp theo
+
+```bash
+npm run lint
+npm run build
 ```
 
-Sau khi thay đổi `.env`, cần khởi động lại Vite dev server để nạp lại biến môi trường.
-
-> Không đưa file `.env` thật lên Git. Chỉ commit `.env.example`; không đặt mật khẩu, token, API key hoặc thông tin nhạy cảm trong biến `VITE_*`, vì các biến này được đưa vào bundle phía trình duyệt.
-
-## 8. API contract dự kiến
-
-Các endpoint dưới đây được khai báo trong `src/api/endpoints.js` và được gọi thông qua các service. Đây là **contract đề xuất từ phía Frontend**, chưa mặc định là API đã được Backend triển khai. Nhóm cần thống nhất method, query, payload và response trước khi chuyển `VITE_USE_MOCK_API=false`.
-
-| Chức năng | Method | Endpoint |
-|---|---|---|
-| Dữ liệu cảm biến hiện tại | GET | `/api/sensors/current` |
-| Lịch sử cảm biến | GET | `/api/sensors/history?range={range}` |
-| Nhật ký cảm biến | GET | `/api/sensors/logs?range={range}` |
-| Danh sách thiết bị | GET | `/api/devices` |
-| Chi tiết thiết bị | GET | `/api/devices/{deviceId}` |
-| Gửi lệnh điều khiển | POST | `/api/devices/{deviceId}/command` |
-| Xử lý câu lệnh giọng nói | POST | `/api/voice-command` |
-| Lịch sử lệnh | GET | `/api/commands/history` |
-| Danh sách cảnh báo | GET | `/api/alerts?status={status}` |
-| Xác nhận cảnh báo | POST | `/api/alerts/{alertId}/acknowledge` |
-| Lấy cấu hình | GET | `/api/settings` |
-| Cập nhật cấu hình | PUT | `/api/settings` |
-
-Một số payload dự kiến:
-
-**Gửi lệnh thiết bị**
-
-```json
-{
-  "action": "turn_on",
-  "source": "manual"
-}
-```
-
-Các action phụ thuộc thiết bị, ví dụ:
-
-- `fan`: `turn_on`, `turn_off`
-- `door`: `open`, `close`
-- `warning_led`: `turn_on`, `turn_off`
-
-**Gửi câu lệnh giọng nói**
-
-```json
-{
-  "text": "Bật quạt giúp tôi"
-}
-```
-
-**Cập nhật Settings**
-
-```json
-{
-  "operationMode": "home",
-  "temperatureThreshold": 32,
-  "voice": {
-    "language": "vi-VN",
-    "ttsEnabled": true
-  },
-  "notifications": {
-    "temperatureAlerts": true,
-    "securityEvents": true,
-    "deviceOffline": true,
-    "aiRecommendations": true
-  }
-}
-```
-
-Response thực tế cần được thống nhất với Backend. Frontend hiện đang sử dụng response dạng bao gồm `success` và `data` trong Mock API.
-
-## 9. Dữ liệu Mock và giới hạn hiện tại
-
-- Mock API mô phỏng dữ liệu cảm biến, thiết bị, cảnh báo, lịch sử lệnh và Settings.
-- Một số thao tác thay đổi trạng thái được giữ trong bộ nhớ JavaScript khi ứng dụng đang chạy.
-- Dữ liệu mô phỏng trong bộ nhớ sẽ trở về trạng thái khởi tạo khi tải lại toàn bộ trang hoặc khởi động lại ứng dụng.
-- Intent và confidence trong Mock API được xác định bằng logic mô phỏng, không phải kết quả dự đoán từ mô hình NLP thực tế.
-- Frontend chưa kết nối trực tiếp Microbit, MQTT, Gateway hoặc Database.
-- Chưa có cam kết rằng dữ liệu Mock phản ánh trạng thái phần cứng thật.
-
-## 10. Kiểm thử chức năng đề xuất
-
-Sau khi chạy ứng dụng, nên kiểm tra các luồng liên trang sau:
-
-| Luồng | Thao tác | Kết quả mong đợi |
-|---|---|---|
-| Manual control | Điều khiển thiết bị trong Devices | Dashboard cập nhật trạng thái; Command Log ghi nhận lệnh. |
-| Voice control | Nói câu lệnh bật/tắt thiết bị | Hiển thị transcript, intent và kết quả; trạng thái thiết bị cập nhật; Command Log ghi nhận lệnh. |
-| TTS Settings | Tắt TTS, lưu cấu hình rồi sang Voice Assistant | Không tự đọc phản hồi và nút Phát lại bị vô hiệu hóa. |
-| TTS Settings | Bật lại TTS và lưu | Có thể tự đọc và phát lại phản hồi. |
-| Alerts | Xác nhận một cảnh báo | Danh sách và badge số cảnh báo chưa xử lý được cập nhật. |
-| Alert recommendation | Chấp nhận đề xuất điều khiển | Gửi lệnh thiết bị và cập nhật trạng thái cảnh báo. |
-| Sensor History | Đổi khoảng thời gian, tải lại, xuất CSV | Giao diện cập nhật theo response của service; tải được CSV. |
-| Command Log | Tìm kiếm, lọc và xuất CSV | Hiển thị các bản ghi phù hợp với điều kiện lọc. |
-| Settings | Thay đổi và lưu cấu hình | Hiển thị kết quả lưu; các trang liên quan sử dụng cấu hình mới. |
-
-## 11. Xử lý một số lỗi thường gặp
-
-**Không chạy được `npm run dev`**
-
-- Kiểm tra Terminal đang ở đúng thư mục có `package.json`.
-- Chạy lại `npm ci`.
-- Kiểm tra thông báo lỗi và phiên bản Node.js/npm.
-
-**Không gọi được Backend**
-
-- Kiểm tra `VITE_USE_MOCK_API` trong `.env`.
-- Nếu đặt là `false`, kiểm tra `VITE_API_BASE_URL` và Backend có đang chạy hay không.
-- Đối chiếu endpoint, payload và response với Backend.
-- Nếu chỉ muốn chạy giao diện độc lập, đặt `VITE_USE_MOCK_API=true`.
-
-**Microphone không hoạt động**
-
-- Kiểm tra trình duyệt có hỗ trợ Speech Recognition không.
-- Cấp quyền microphone cho trang web.
-- Kiểm tra microphone hệ điều hành và thiết bị đầu vào.
-- Thử Chrome hoặc Edge phiên bản mới.
-
-**Settings hoặc trạng thái thiết bị trở về mặc định sau khi refresh**
-
-Đây là giới hạn hiện tại của Mock API vì dữ liệu mô phỏng được giữ trong bộ nhớ. Khi Backend và cơ sở dữ liệu được tích hợp, dữ liệu mới có thể được lưu bền vững theo thiết kế của Backend.
-
-## 12. Quy tắc đóng góp
-
-- Tuân thủ quy tắc commit, branch, Pull Request và review được quy định trong `CONTRIBUTE.md` ở repository gốc.
-- Không commit `node_modules/`, `dist/`, file `.env` hoặc thông tin bí mật.
-- Khi bổ sung API, cập nhật endpoint và adapter/service tương ứng; tránh gọi `fetch()` trực tiếp rải rác trong các page.
-- Chỉ đặt `VITE_API_INTEGRATION_READY=true` sau khi Backend promote contract cuối và FE hoàn tất mapping; nếu chưa, API client chủ động chặn request chức năng thay vì gọi endpoint draft.
-- Token phiên Backend chỉ lưu trong bộ nhớ trang; không chuyển token sang localStorage/sessionStorage nếu không thay đổi chính sách Auth với Backend.
-- Khi thay đổi response/payload, thống nhất với nhóm Backend và cập nhật contract/tài liệu.
-- Giữ dữ liệu Mock tách biệt khỏi UI để có thể chuyển sang HTTP Backend mà không phải viết lại các page.
-
-## 13. Tích hợp Backend và triển khai Vercel
-
-- [INTEGRATION-STATUS.md](./INTEGRATION-STATUS.md): trạng thái phần đã chuẩn bị, biến môi trường, checklist API contract và hướng dẫn cấu hình Vercel.
-- `vercel.json` cung cấp SPA fallback để các URL nội bộ của React vẫn hoạt động khi refresh.
-- Dùng Node.js `>=22.12` (xem `.nvmrc` và `package.json`).
-
----
-
-**Mi-chan – Smart Home Assistant**  
-Frontend module – React, Vite, Tailwind CSS, Recharts và Web Speech API.
+- [INTEGRATION-STATUS.md](INTEGRATION-STATUS.md) – API allowlist, feature flags, triển khai và checklist tích hợp.
+- [Backend HTTP OpenAPI contract](../backend/contracts/openapi.json) – contract HTTP chính thức.
+- [Backend Frontend API guide](../backend/contracts/frontend-api-guide.md) – query, payload, error, Auth và WebSocket events.
+- [Backend ↔ Frontend handoff](../../docs/BACKEND_FE_INTEGRATION_HANDOFF.md) – mapping và lưu ý tích hợp theo giai đoạn.
+- [CONTRIBUTING.md](../../CONTRIBUTING.md) – quy trình Git/PR toàn repository.

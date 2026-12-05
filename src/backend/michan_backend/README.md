@@ -297,7 +297,7 @@ PostgreSQL cần `TEST_DATABASE_KIND=postgresql` và `TEST_DATABASE_URL` riêng,
 
 ## Contract, chẩn đoán và giới hạn
 
-[OpenAPI chính thức 1.1.0](../contracts/openapi.json), trạng thái **PUBLISHED**, là nguồn HTTP duy nhất cho 20 operations hiện có. Đọc [API guide/WebSocket](../contracts/frontend-api-guide.md), [delta baseline](../contracts/frontend-api-guide.md#thay-đổi-từ-baseline) và [bàn giao FE/mock, kết quả promotion](../../../docs/BACKEND_FE_INTEGRATION_HANDOFF.md). Candidate core đã SUPERSEDED; candidate 004 là lịch sử. Review FE/HW/AI và nghiệm thu tích hợp vẫn pending, tách biệt với publication theo quyết định người dùng. FE còn adapter/auth/realtime và browser acceptance; Gateway/AI contract không đổi.
+[OpenAPI chính thức 1.1.0](../contracts/openapi.json), trạng thái **PUBLISHED**, là nguồn HTTP duy nhất cho 20 operations hiện có. Đọc [API guide/WebSocket](../contracts/frontend-api-guide.md), [delta baseline](../contracts/frontend-api-guide.md#thay-đổi-từ-baseline) và [bàn giao FE/mock, kết quả promotion](../../../docs/BACKEND_FE_INTEGRATION_HANDOFF.md). Candidate core đã SUPERSEDED; candidate 004 là lịch sử. Review FE/HW/AI và nghiệm thu tích hợp vẫn pending, tách biệt với publication theo quyết định người dùng. Frontend hiện có API client, Auth adapter và realtime service; mapping từng nhóm API và browser acceptance vẫn cần nghiệm thu theo feature flag. Gateway/AI contract không đổi.
 
 | Dấu hiệu | Hướng kiểm tra |
 | --- | --- |

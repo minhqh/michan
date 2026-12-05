@@ -35,3 +35,11 @@ latex/
 └── references/
     └── refs.bib                     # Tài liệu tham khảo (Underthesea, scikit-learn, Yolo:Bit, FastAPI...)
 ```
+
+## Đọc và biên dịch
+
+- Mở [`main.pdf`](main.pdf) để xem bản báo cáo hiện được lưu trong repository.
+- `main.tex` là file gốc để biên dịch; các chương được tách trong `chapters/` và hình đặt trong `figures/`.
+- Cài LaTeX distribution có hỗ trợ XeLaTeX và các package được khai báo trong `preamble.tex` nếu muốn biên dịch lại. Chạy lệnh từ thư mục `latex/` và kiểm tra log nếu thiếu package/font.
+
+Bản PDF được commit là hiện vật báo cáo; thay đổi mã nguồn LaTeX không tự cập nhật file PDF cho tới khi biên dịch và thay thế bản PDF.
